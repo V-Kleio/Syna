@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -27,4 +28,14 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+
+    api(project(":core:model"))
+    api(libs.kotlinx.coroutines.android)
+
+    implementation(libs.play.services.nearby)
+    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.tink.android)
+
+    testImplementation(libs.kotlinx.coroutines.test)
 }
