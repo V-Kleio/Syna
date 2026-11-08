@@ -27,4 +27,6 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    api(project(":core:model"))
+    api(libs.kotlinx.coroutines.android)
 }
