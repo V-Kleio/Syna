@@ -1,4 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Permissions Nearby Connections needs, carried by the library so :app gets them automatically
+  (manifest merger). Source: developers.google.com/nearby/connections/android/get-started
+  With minSdk 31 the legacy BLUETOOTH / BLUETOOTH_ADMIN / COARSE-only entries are not needed.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Wi-Fi upgrade path, only used by Nearby on API 31 -->
+    <uses-permission
+        android:name="android.permission.ACCESS_WIFI_STATE"
+        android:maxSdkVersion="31" />
+    <uses-permission
+        android:name="android.permission.CHANGE_WIFI_STATE"
+        android:maxSdkVersion="31" />
 
+    <!-- Bluetooth discovery, advertising and connections (API 31+, runtime "Nearby devices") -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+
+    <!-- Nearby over Wi-Fi on Android 13+ (runtime permission; does not exist on API 31-32) -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+
+    <!--
+      Location: Nearby needs it on API 31, and our GPS sharing needs it on every version.
+      Declared without maxSdkVersion so it does not clash with :core:sensors later.
+      Android 12+ requires asking for COARSE together with FINE.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 </manifest>
