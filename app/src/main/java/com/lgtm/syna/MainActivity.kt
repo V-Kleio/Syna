@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.lgtm.syna.dev.DevHome
 import com.lgtm.syna.ui.theme.SynaTheme
 
 /**
@@ -20,7 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SynaTheme {
-                DevHome()
+                SynaApp()
             }
         }
     }
