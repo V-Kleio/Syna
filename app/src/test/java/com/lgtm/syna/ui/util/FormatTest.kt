@@ -3,6 +3,8 @@ package com.lgtm.syna.ui.util
 import com.lgtm.core.network.api.PeerState
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
 
 class FormatTest {
 
@@ -70,5 +72,28 @@ class FormatTest {
         assertEquals("Connected", Format.peerState(PeerState.SECURED))
         assertEquals("Nearby", Format.peerState(PeerState.DISCOVERED))
         assertEquals("Lost", Format.peerState(PeerState.LOST))
+    }
+
+    @Test
+    fun clockTimePadsToHoursAndMinutes() {
+        val epoch = Instant.parse("2026-11-16T09:05:00Z").toEpochMilli()
+        assertEquals("09:05", Format.clockTime(epoch, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun clockTimeMidnight() {
+        assertEquals("00:00", Format.clockTime(0L, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun coordinatesUseDegreeMinuteSecondHemispheres() {
+        assertEquals(
+            "46°51'10\" N · 121°45'32\" W",
+            Format.coordinates(46.8527778, -121.7588889),
+        )
+        assertEquals(
+            "37°39'27\" S · 126°58'44\" E",
+            Format.coordinates(-37.6575, 126.9790),
+        )
     }
 }

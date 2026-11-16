@@ -1,28 +1,43 @@
 package com.lgtm.syna.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaGlow
-import com.lgtm.syna.ui.theme.SynaSurfaceHigh
+import androidx.compose.ui.unit.sp
+import com.lgtm.syna.ui.theme.SynaBubbleMine
+import com.lgtm.syna.ui.theme.SynaGlowBright
+import com.lgtm.syna.ui.theme.SynaHairlineSoft
+import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
+import com.lgtm.syna.ui.theme.SynaTextMine
 import com.lgtm.syna.ui.theme.SynaTheme
 
 /**
- * One chat message: mine right + teal, theirs left + dark surface.
- * [delivered] only applies to outgoing messages; null = incoming (no ticks).
+ * One Stitch chat message (PLAN.md §2.6).
+ *
+ * The bubble itself is 82 % wide at most; the timestamp and delivery ticks live
+ * *outside* the bubble, below it, because that is how the design reads. Incoming
+ * bubbles use [SynaSurface] with a 2 dp top-left corner, outgoing bubbles use
+ * [SynaBubbleMine] with a 2 dp top-right corner.
+ *
+ * [delivered] only applies to outgoing messages: true renders a double tick,
+ * false a single sent tick. [showTicks] lets a caller hide ticks while keeping
+ * the timestamp.
  */
 @Composable
 fun ChatBubble(
@@ -31,43 +46,100 @@ fun ChatBubble(
     modifier: Modifier = Modifier,
     senderName: String? = null,
     delivered: Boolean? = null,
+    timeLabel: String? = null,
+    showTicks: Boolean = false,
+    maxWidth: Dp? = null,
 ) {
+    val bubbleShape = if (fromMe) {
+        RoundedCornerShape(topStart = 16.dp, topEnd = 2.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+    } else {
+        RoundedCornerShape(topStart = 2.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+    }
+
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start,
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (fromMe) SynaGlow else SynaSurfaceHigh,
+        Column(
+            modifier = if (maxWidth != null) {
+                Modifier.widthIn(max = maxWidth)
+            } else {
+                Modifier.fillMaxWidth(0.82f)
+            },
+            horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start,
         ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                if (!fromMe && senderName != null) {
-                    Text(senderName, style = MaterialTheme.typography.labelSmall, color = SynaTextLo)
-                }
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (fromMe) SynaBg else SynaTextHi,
-                )
-                if (fromMe && delivered != null) {
+            Surface(
+                shape = bubbleShape,
+                color = if (fromMe) SynaBubbleMine else SynaSurface,
+                border = if (fromMe) {
+                    BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+                } else {
+                    BorderStroke(1.dp, SynaHairlineSoft)
+                },
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    if (!fromMe && senderName != null) {
+                        Text(
+                            text = senderName,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = SynaTextLo,
+                        )
+                    }
                     Text(
-                        if (delivered) "✓✓ delivered" else "✓ sent",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SynaBg.copy(alpha = 0.75f),
+                        text = text,
+                        fontSize = 15.sp,
+                        lineHeight = 24.sp,
+                        color = if (fromMe) SynaTextMine else SynaTextHi,
                     )
+                }
+            }
+            if (timeLabel != null || (fromMe && showTicks)) {
+                Row(
+                    modifier = Modifier.padding(top = 4.dp, start = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (timeLabel != null) {
+                        Text(
+                            text = timeLabel,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = SynaTextLo,
+                        )
+                    }
+                    if (fromMe && showTicks) {
+                        SynaGlyph(
+                            kind = if (delivered == true) SynaGlyphKind.DoneAll else SynaGlyphKind.Done,
+                            size = 14.dp,
+                            tint = SynaGlowBright,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF151922)
 @Composable
 private fun ChatBubblePreview() {
     SynaTheme {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChatBubble(text = "At the trail fork.", fromMe = false, senderName = "Mina")
-            ChatBubble(text = "On my way.", fromMe = true, delivered = true)
+            ChatBubble(
+                text = "Hey Elena, made it past the timberline. Radio silence on cell towers.",
+                fromMe = false,
+                senderName = "Rafael",
+                timeLabel = "16:40",
+            )
+            ChatBubble(
+                text = "Same here, fully offline. Mesh hopped through Ahsan's beacon.",
+                fromMe = true,
+                delivered = true,
+                timeLabel = "16:41",
+                showTicks = true,
+            )
         }
     }
 }

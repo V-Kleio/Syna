@@ -86,7 +86,11 @@ fun SynaNav(container: AppContainer) {
                 container = container,
                 peer = peer,
                 onBack = { navController.popBackStack() },
-                onOpenFinder = { navController.navigate("${Routes.FINDER}/${peer.value}") },
+                onOpenFinder = {
+                    navController.navigate("${Routes.FINDER}/${peer.value}") {
+                        launchSingleTop = true
+                    }
+                },
             )
         }
         composable(
@@ -94,7 +98,16 @@ fun SynaNav(container: AppContainer) {
             arguments = listOf(navArgument("peerId") { type = NavType.StringType }),
         ) { entry ->
             val peer = PeerId(entry.arguments?.getString("peerId") ?: error("missing peerId"))
-            FinderScreen(container = container, peer = peer, onBack = { navController.popBackStack() })
+            FinderScreen(
+                container = container,
+                peer = peer,
+                onBack = { navController.popBackStack() },
+                onOpenChat = {
+                    navController.navigate("${Routes.CHAT}/${peer.value}") {
+                        launchSingleTop = true
+                    }
+                },
+            )
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(container = container, onBack = { navController.popBackStack() })
