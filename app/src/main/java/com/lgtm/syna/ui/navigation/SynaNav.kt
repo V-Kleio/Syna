@@ -110,7 +110,20 @@ fun SynaNav(container: AppContainer) {
             )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(container = container, onBack = { navController.popBackStack() })
+            SettingsScreen(
+                container = container,
+                displayName = displayName.ifBlank { "Your Node" },
+                onBack = { navController.popBackStack() },
+                onWipeComplete = {
+                    // The identity key is gone: clear the in-memory name and return to
+                    // a genuinely empty onboarding state rather than a dead Settings page.
+                    displayName = ""
+                    navController.navigate(Routes.ONBOARDING) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+            )
         }
     }
 }
