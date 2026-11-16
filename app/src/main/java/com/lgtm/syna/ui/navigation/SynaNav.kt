@@ -1,6 +1,11 @@
 package com.lgtm.syna.ui.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -11,11 +16,14 @@ import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.screen.chat.ChatScreen
 import com.lgtm.syna.ui.screen.home.HomeScreen
 import com.lgtm.syna.ui.screen.onboarding.OnboardingScreen
+import com.lgtm.syna.ui.screen.onboarding.PairDevicesScreen
 import com.lgtm.syna.ui.screen.radar.FinderScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
 
 object Routes {
     const val ONBOARDING = "onboarding"
+    const val ONBOARDING_PAIR = "onboarding-pair"
+    const val ONBOARDING_PAIR_ROUTE = "onboarding-pair/{name}"
     const val HOME = "home"
     const val CHAT = "chat"
     const val FINDER = "finder"
@@ -26,15 +34,39 @@ object Routes {
 fun SynaNav(container: AppContainer) {
     val navController = rememberNavController()
 
+    // The display name is part of the onboarding flow only; rememberSaveable keeps
+    // it across process death without adding a field to AppContainer.
+    var displayName by rememberSaveable { mutableStateOf("") }
+
+    fun enterMesh() {
+        navController.navigate(Routes.HOME) {
+            popUpTo(Routes.ONBOARDING) { inclusive = true }
+        }
+    }
+
     NavHost(navController = navController, startDestination = Routes.ONBOARDING) {
         composable(Routes.ONBOARDING) {
             OnboardingScreen(
                 container = container,
-                onDone = {
-                    navController.navigate(Routes.HOME) {
-                        popUpTo(Routes.ONBOARDING) { inclusive = true }
-                    }
+                onReturning = { enterMesh() },
+                onContinue = { name ->
+                    displayName = name
+                    navController.navigate("${Routes.ONBOARDING_PAIR}/${Uri.encode(name)}")
                 },
+            )
+        }
+        composable(
+            Routes.ONBOARDING_PAIR_ROUTE,
+            arguments = listOf(navArgument("name") { type = NavType.StringType }),
+        ) { entry ->
+            val name = entry.arguments?.getString("name")
+                ?.takeIf { it.isNotBlank() }
+                ?: displayName.ifBlank { "Explorer" }
+            PairDevicesScreen(
+                container = container,
+                name = name,
+                onBack = { navController.popBackStack() },
+                onDone = { enterMesh() },
             )
         }
         composable(Routes.HOME) {
