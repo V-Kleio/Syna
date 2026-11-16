@@ -1,22 +1,79 @@
 package com.lgtm.syna.ui.screen.home
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.IdentityManager
 import com.lgtm.core.network.api.NetworkStatus
+import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
+import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.fake.FakeChatLine
 import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.core.network.fake.FakeSynaNetwork
+import com.lgtm.core.sensors.LocationSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-class HomeViewModel(private val network: FakeSynaNetwork) : ViewModel() {
+class HomeViewModel(
+    private val network: FakeSynaNetwork,
+    location: LocationSource,
+    private val identity: IdentityManager,
+) : ViewModel() {
     val status: StateFlow<NetworkStatus> = network.status
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val lastLocations: StateFlow<Map<PeerId, GeoFix>> = network.lastLocations
     val transcript: StateFlow<List<FakeChatLine>> = network.transcript
     val friends: List<FakeFriend> = network.friends
 
+    /** The device's current fix, used for live row distances and check-in broadcasts. */
+    val myLocation: StateFlow<GeoFix?> = location.updates()
+        .map<GeoFix, GeoFix?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _checkInMessage = MutableStateFlow<String?>(null)
+
+    /** Transient confirmation line for the check-in ribbon; null when idle. */
+    val checkInMessage: StateFlow<String?> = _checkInMessage.asStateFlow()
+
     fun start() = network.start()
+
     fun nameOf(peer: PeerId): String = network.nameOf(peer)
+
+    /**
+     * The real QR payload when an identity exists. Null means the node has not
+     * completed onboarding, so the caller can show an honest explanation instead
+     * of a placeholder QR.
+     */
+    fun myQrPayload(name: String): String? =
+        if (identity.hasIdentity()) identity.myQrPayload(name) else null
+
+    /**
+     * Broadcast the current fix with the existing [FakeSynaNetwork.broadcastLocation]
+     * API. Only 1:1 sends have delivery reports, so this reports how many nodes the
+     * radio accepted the broadcast for, never a fake ACK.
+     */
+    fun checkIn() {
+        val fix = myLocation.value
+        if (fix == null) {
+            _checkInMessage.value = "Waiting for a location fix"
+            return
+        }
+        viewModelScope.launch {
+            val results = network.broadcastLocation(
+                Outgoing.Location(fix.lat, fix.lon, fix.accuracyM, fix.fixTime),
+            )
+            val sent = results.values.count { it is SendResult.Sent }
+            _checkInMessage.value = "Location broadcast to $sent node${if (sent == 1) "" else "s"}"
+            delay(3_000)
+            _checkInMessage.value = null
+        }
+    }
 }

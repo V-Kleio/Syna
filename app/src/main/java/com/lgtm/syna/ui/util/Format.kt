@@ -25,6 +25,22 @@ object Format {
         return String.format(Locale.US, "%03.0f°", normalized)
     }
 
+    /**
+     * Compact relative time for chat rows (PLAN.md §2.3):
+     * "Just now", "3m ago", "14m ago", "2h ago", "3d ago".
+     * A missing timestamp (<= 0) renders as an em dash.
+     */
+    fun shortAgo(fixTime: Long, now: Long): String {
+        if (fixTime <= 0L) return "—"
+        val secs = (now - fixTime) / 1000
+        return when {
+            secs < 60 -> "Just now"
+            secs < 3600 -> "${secs / 60}m ago"
+            secs < 86400 -> "${secs / 3600}h ago"
+            else -> "${secs / 86400}d ago"
+        }
+    }
+
     /** "Updated X ago" from an epoch-millis fix time; <=0 means "Never". */
     fun freshness(fixTime: Long, now: Long): String {
         if (fixTime <= 0L) return "Never"
