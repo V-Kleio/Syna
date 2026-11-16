@@ -116,8 +116,16 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 0 -> ChatsTab(vm = vm, onOpenChat = onOpenChat, onSelectTab = { tab = it })
-                1 -> MapTab(container = container, onOpenFinder = onOpenFinder)
-                2 -> RadarTab(container = container, onOpenFinder = onOpenFinder)
+                1 -> MapTab(
+                    container = container,
+                    onOpenFinder = onOpenFinder,
+                    onOpenChat = onOpenChat,
+                )
+                2 -> RadarTab(
+                    container = container,
+                    onOpenFinder = onOpenFinder,
+                    onOpenChat = onOpenChat,
+                )
             }
         }
     }

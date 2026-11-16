@@ -2,6 +2,7 @@ package com.lgtm.syna.ui.util
 
 import com.lgtm.core.model.GeoFix
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RadarMathTest {
@@ -50,5 +51,56 @@ class RadarMathTest {
     fun distanceOneDegreeLatitudeIsAbout111Km() {
         val oneNorth = GeoFix(1.0, 0.0, 0f, 0L)
         assertEquals(111_000.0, RadarMath.distanceMeters(origin, oneNorth), 1_000.0)
+    }
+
+    @Test
+    fun cardinalUsesSixteenPointRose() {
+        assertEquals("NE", RadarMath.cardinal(42f))
+        assertEquals("SSW", RadarMath.cardinal(195f))
+        assertEquals("NW", RadarMath.cardinal(310f))
+        assertEquals("ESE", RadarMath.cardinal(118f))
+    }
+
+    @Test
+    fun cardinalWrapsAroundNorth() {
+        assertEquals("N", RadarMath.cardinal(0f))
+        assertEquals("N", RadarMath.cardinal(360f))
+        assertEquals("NNW", RadarMath.cardinal(-22f))
+    }
+
+    @Test
+    fun cardinalLongUsesEightPointRose() {
+        assertEquals("Northeast", RadarMath.cardinalLong(42f))
+        assertEquals("South", RadarMath.cardinalLong(180f))
+        assertEquals("Northwest", RadarMath.cardinalLong(310f))
+    }
+
+    @Test
+    fun projectToMapPutsCardinalsAroundTheCentre() {
+        val north = RadarMath.projectToMap(0f, 50.0, 100.0)
+        assertEquals(0.5f, north.x, 0.001f)
+        assertTrue("north must be above centre", north.y < 0.58f)
+
+        val east = RadarMath.projectToMap(90f, 50.0, 100.0)
+        assertTrue("east must be right of centre", east.x > 0.5f)
+        assertEquals(0.58f, east.y, 0.001f)
+
+        val south = RadarMath.projectToMap(180f, 50.0, 100.0)
+        assertEquals(0.5f, south.x, 0.001f)
+        assertTrue("south must be below centre", south.y > 0.58f)
+
+        val west = RadarMath.projectToMap(270f, 50.0, 100.0)
+        assertTrue("west must be left of centre", west.x < 0.5f)
+        assertEquals(0.58f, west.y, 0.001f)
+    }
+
+    @Test
+    fun projectToMapClampsDistanceAndStaysOnCanvas() {
+        val near = RadarMath.projectToMap(45f, 1.0, 1_000.0)
+        val far = RadarMath.projectToMap(45f, 5_000.0, 1_000.0)
+        assertTrue(near.x in 0.08f..0.92f && near.y in 0.08f..0.92f)
+        assertTrue(far.x in 0.08f..0.92f && far.y in 0.08f..0.92f)
+        assertEquals(0.12f, kotlin.math.hypot(near.x - 0.5f, near.y - 0.58f), 0.002f)
+        assertEquals(0.42f, kotlin.math.hypot(far.x - 0.5f, far.y - 0.58f), 0.002f)
     }
 }
