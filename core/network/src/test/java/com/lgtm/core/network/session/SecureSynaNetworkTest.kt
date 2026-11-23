@@ -4,18 +4,10 @@ import com.lgtm.core.network.InternalSynaApi
 import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.api.PublicIdentity
-import com.lgtm.core.network.crypto.SoftwareIdentityKeyStore
-import com.lgtm.core.network.crypto.peerIdFor
 import com.lgtm.core.network.fake.FakeTrustStore
 import com.lgtm.core.network.transport.LoopbackAir
-import com.lgtm.core.network.transport.TransportEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -32,37 +24,7 @@ class SecureSynaNetworkTest {
 
     private val air = LoopbackAir()
 
-    private inner class Phone(val name: String, test: TestScope) {
-        private val keys = SoftwareIdentityKeyStore().also { it.create(name) }
-        val identity = keys.publicKey(name)!!.let { PublicIdentity(peerIdFor(it), it) }
-        val trust = FakeTrustStore()
-        val transport = air.newPhone()
-        val net = SecureSynaNetwork(transport, keys, test.backgroundScope, clock = { test.testScheduler.currentTime })
-        val events = mutableListOf<TransportEvent>()
-
-        init {
-            test.backgroundScope.launch(UnconfinedTestDispatcher(test.testScheduler)) { transport.events.toList(events) }
-        }
-
-        fun scans(other: Phone) = trust.add(other.identity)
-        fun start() = net.start(NetworkSession(name, trust))
-        fun stateOf(other: Phone) = net.peers.value[other.identity.peerId]
-        fun connections() = events.count { it is TransportEvent.Connected }
-    }
-
-    private fun TestScope.friends(): Pair<Phone, Phone> {
-        val alice = Phone("alice", this)
-        val bob = Phone("bob", this)
-        alice.scans(bob)
-        bob.scans(alice)
-        return alice to bob
-    }
-
-    /** Run everything due within [ms] of virtual time. */
-    private fun TestScope.wait(ms: Long) {
-        advanceTimeBy(ms)
-        runCurrent()
-    }
+    private fun TestScope.friends() = friends(air)
 
     @Test
     fun `mutual friends reach SECURED at once, without waiting for the fallback`() = runTest {
@@ -91,8 +53,8 @@ class SecureSynaNetworkTest {
 
     @Test
     fun `strangers never connect`() = runTest {
-        val alice = Phone("alice", this)
-        val bob = Phone("bob", this)
+        val alice = Phone("alice", air, this)
+        val bob = Phone("bob", air, this)
         alice.start()
         bob.start()
         wait(120_000)
@@ -104,8 +66,8 @@ class SecureSynaNetworkTest {
 
     @Test
     fun `one-sided scan shows NOT_MUTUAL without redialling, then SECURED once they scan back`() = runTest {
-        val alice = Phone("alice", this)
-        val bob = Phone("bob", this)
+        val alice = Phone("alice", air, this)
+        val bob = Phone("bob", air, this)
         alice.scans(bob)                                        // T3: only alice scanned
         alice.start()
         bob.start()
@@ -197,7 +159,7 @@ class SecureSynaNetworkTest {
 
     @Test
     fun `an account without an identity key fails to start`() = runTest {
-        val alice = Phone("alice", this)
+        val alice = Phone("alice", air, this)
         alice.net.start(NetworkSession("nokey", FakeTrustStore()))
         runCurrent()
         assertTrue(alice.net.status.value is NetworkStatus.Failed)

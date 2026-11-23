@@ -20,10 +20,16 @@ import com.lgtm.core.network.protocol.HandshakeFailure
 import com.lgtm.core.network.protocol.HandshakeStep
 import com.lgtm.core.network.protocol.InitiatorHandshake
 import com.lgtm.core.network.protocol.ResponderHandshake
+import com.lgtm.core.network.protocol.SecureChannel.Opened
 import com.lgtm.core.network.protocol.SecureSession
+import com.lgtm.core.network.protocol.WireCodec
+import com.lgtm.core.network.protocol.WireMessage
+import com.lgtm.core.network.protocol.toIncoming
+import com.lgtm.core.network.protocol.toWire
 import com.lgtm.core.network.transport.Transport
 import com.lgtm.core.network.transport.TransportEvent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -53,6 +59,12 @@ import java.security.SecureRandom
  * - They rejected us as not trusted: NOT_MUTUAL, no redial until my friend list changes
  *   (or they dial me once they have scanned my QR). A deleted friend's session is closed (T9).
  *
+ * Messages (plan 9): chats and locations travel as sealed DATA frames. A received chat is emitted
+ * on [incoming] and ACKed, even if M2 has seen its messageId before, so the sender stops retrying.
+ * An ACK gives a [DeliveryReport] with delivered = true; none within [ACK_TIMEOUT_MS] gives false.
+ * Collect [incoming] before [start]: a chat that arrives while nobody collects is not ACKed, so
+ * the sender keeps it in its outbox instead of believing it was delivered.
+ *
  * Threading: every state change runs one at a time in a single command loop (an "actor"), so the
  * maps below need no locks. Callbacks and timers only post commands to it.
  */
@@ -80,8 +92,11 @@ internal class SecureSynaNetwork(
 
     // ------------------------------------------------------------------ command loop
 
-    /** [run] null: always runs. Otherwise dropped unless that run is still the current one. */
-    private class Command(val run: Run?, val block: suspend () -> Unit)
+    /**
+     * [run] null: always runs. Otherwise dropped unless that run is still the current one, and then
+     * [onDrop] tells a waiting caller.
+     */
+    private class Command(val run: Run?, val onDrop: () -> Unit, val block: suspend () -> Unit)
 
     private val commands = Channel<Command>(Channel.UNLIMITED)
 
@@ -94,7 +109,10 @@ internal class SecureSynaNetwork(
         scope.launch {
             for (command in commands) {
                 val run = command.run
-                if (run != null && run !== current) continue
+                if (run != null && run !== current) {
+                    command.onDrop()
+                    continue
+                }
                 try {
                     command.block()
                     if (run != null && run === current) run.publishPeers()
@@ -102,13 +120,22 @@ internal class SecureSynaNetwork(
                     throw e
                 } catch (e: Exception) {
                     log("internal error: ${e.javaClass.simpleName}")   // never the message: it may hold data
+                    command.onDrop()
                 }
             }
         }
     }
 
-    private fun post(run: Run?, block: suspend () -> Unit) {
-        commands.trySend(Command(run, block))
+    private fun post(run: Run?, onDrop: () -> Unit = {}, block: suspend () -> Unit) {
+        commands.trySend(Command(run, onDrop, block))
+    }
+
+    /** Run [block] in the loop and wait for its answer; [whenStopped] if the session ends first. */
+    private suspend fun <T> ask(whenStopped: T, block: suspend Run.() -> T): T {
+        val run = current ?: return whenStopped
+        val answer = CompletableDeferred<T>()
+        post(run, onDrop = { answer.complete(whenStopped) }) { answer.complete(run.block()) }
+        return answer.await()
     }
 
     // ------------------------------------------------------------------ public API
@@ -129,10 +156,11 @@ internal class SecureSynaNetwork(
         post(null) { run.end() }
     }
 
-    // Step 7d: encrypted chat and locations, ACKs and delivery reports.
-    override suspend fun send(to: PeerId, message: Outgoing): SendResult = SendResult.NotConnected
+    override suspend fun send(to: PeerId, message: Outgoing): SendResult =
+        ask(SendResult.NotConnected) { send(to, message) }
 
-    override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> = emptyMap()
+    override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
+        ask(emptyMap()) { broadcast(location) }
 
     // ------------------------------------------------------------------ one logged-in session
 
@@ -171,6 +199,9 @@ internal class SecureSynaNetwork(
         private val notMutual = mutableSetOf<PeerId>()
         private val lost = mutableSetOf<PeerId>()
         private val failures = FailureWindow(clock)
+
+        /** Chats sent and not ACKed yet, keyed by (friend, messageId), with their timeout. */
+        private val awaitingAck = mutableMapOf<Pair<PeerId, String>, Job>()
 
         suspend fun begin() {
             val publicKey = keys.publicKey(session.accountId)
@@ -291,7 +322,10 @@ internal class SecureSynaNetwork(
 
         private suspend fun onBytes(link: Link, bytes: ByteArray) {
             if (!link.connected) return
-            if (link.session != null) return                   // DATA frames: step 7d
+            link.session?.let {
+                onSecureFrame(link, it, bytes)
+                return
+            }
 
             if (link.initiator != null && frameType(bytes) == FrameType.HS1) {
                 // Glare: both sides dialled and both sent HS1. The lower hint stays initiator.
@@ -318,6 +352,83 @@ internal class SecureSynaNetwork(
                     }
                 }
                 HandshakeStep.Ignored -> Unit
+            }
+        }
+
+        // -------------------------------------------------------------- messages
+
+        suspend fun send(to: PeerId, message: Outgoing): SendResult {
+            val link = links.values.firstOrNull { it.securedPeer == to } ?: return SendResult.NotConnected
+            val result = sendSecure(link, message.toWire())
+            if (result == SendResult.Sent && message is Outgoing.Chat) expectAck(to, message.messageId)
+            return result
+        }
+
+        suspend fun broadcast(location: Outgoing.Location): Map<PeerId, SendResult> {
+            val wire = location.toWire()
+            val results = mutableMapOf<PeerId, SendResult>()
+            for (link in links.values.toList()) {
+                val peer = link.securedPeer ?: continue
+                results[peer] = sendSecure(link, wire)
+            }
+            return results
+        }
+
+        private suspend fun sendSecure(link: Link, message: WireMessage): SendResult {
+            val channel = link.session?.channel ?: return SendResult.NotConnected
+            val frame = try {
+                channel.seal(WireCodec.encode(message))
+            } catch (e: IllegalArgumentException) {
+                return SendResult.Error(e)                     // breaks the wire rules, e.g. a blank id
+            } catch (e: IllegalStateException) {
+                return SendResult.Error(e)                     // channel closed or worn out
+            }
+            return transport.send(link.endpointId, frame).fold({ SendResult.Sent }, { SendResult.Error(it) })
+        }
+
+        private fun expectAck(to: PeerId, messageId: String) {
+            val key = to to messageId
+            awaitingAck.remove(key)?.cancel()                  // a resend restarts the clock
+            awaitingAck[key] = scope.launch(job) {
+                delay(ACK_TIMEOUT_MS)
+                post(this@Run) {
+                    if (awaitingAck.remove(key) != null) _deliveryReports.emit(DeliveryReport(to, messageId, delivered = false))
+                }
+            }
+        }
+
+        private suspend fun onSecureFrame(link: Link, secure: SecureSession, bytes: ByteArray) {
+            when (val opened = secure.channel.open(bytes)) {
+                is Opened.Ok -> onMessage(link, secure.peer.peerId, opened.plaintext)
+                is Opened.Dropped -> log("dropped a frame from ${link.hint}: ${opened.reason}")
+                Opened.Closed -> {
+                    log("too many bad frames from ${link.hint}, closing the session")
+                    transport.disconnect(link.endpointId)
+                }
+            }
+        }
+
+        private suspend fun onMessage(link: Link, from: PeerId, plaintext: ByteArray) {
+            val decoded = WireCodec.decode(plaintext)
+            if (decoded !is WireCodec.Decoded.Ok) {
+                if (decoded is WireCodec.Decoded.Malformed) log("malformed message from ${link.hint}")
+                return                                         // UnknownKind: a newer app; ignore (plan 6.4)
+            }
+            when (val message = decoded.message) {
+                is WireMessage.Chat -> {
+                    if (_incoming.subscriptionCount.value == 0) {
+                        log("nobody collects incoming; chat from ${link.hint} not ACKed")
+                        return
+                    }
+                    message.toIncoming(from)?.let { _incoming.emit(it) }
+                    sendSecure(link, WireMessage.Ack(message.id))
+                }
+                is WireMessage.Location -> message.toIncoming(from)?.let { _incoming.emit(it) }
+                is WireMessage.Ack -> awaitingAck.remove(from to message.id)?.let {
+                    it.cancel()
+                    _deliveryReports.emit(DeliveryReport(from, message.id, delivered = true))
+                }
+                WireMessage.Ping -> Unit                       // step 9: liveness
             }
         }
 
@@ -434,6 +545,7 @@ internal class SecureSynaNetwork(
         const val FALLBACK_DIAL_MS = 10_000L
         const val HANDSHAKE_TIMEOUT_MS = 10_000L
         const val REJECT_LINGER_MS = 2_000L
+        const val ACK_TIMEOUT_MS = 10_000L
 
         /** When one friend shows up on several links, the most advanced state wins. */
         private val RANK = mapOf(
