@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
  * [Transport.connect] links two phones at once, bytes arrive in order.
  *
  * Tests control the world: [setInRange] walks phones apart, [onTheAir] can tamper with or drop
- * any payload in flight (return null to drop it).
+ * any payload in flight (return null to drop it), [bothThinkTheyDialled] simulates glare.
  *
  * Everything happens synchronously under one lock; events are buffered without limit, so a test
  * collecting [Transport.events] never misses one.
@@ -27,6 +27,10 @@ internal class LoopbackAir {
     private val phones = mutableListOf<LoopbackTransport>()
     private val apart = mutableSetOf<Set<String>>()
     private val links = mutableSetOf<Set<String>>()
+
+    /** Simulate "glare": both phones dialled at the same moment, so both think they are the caller. */
+    @Volatile
+    var bothThinkTheyDialled = false
 
     @Volatile
     var onTheAir: (from: String, to: String, bytes: ByteArray) -> ByteArray? = { _, _, bytes -> bytes }
@@ -64,7 +68,7 @@ internal class LoopbackAir {
     internal fun link(caller: LoopbackTransport, target: LoopbackTransport) {
         links += setOf(caller.id, target.id)
         caller.connected(target, outgoing = true)
-        target.connected(caller, outgoing = false)
+        target.connected(caller, outgoing = bothThinkTheyDialled)
     }
 
     internal fun unlink(a: LoopbackTransport, b: LoopbackTransport) {
