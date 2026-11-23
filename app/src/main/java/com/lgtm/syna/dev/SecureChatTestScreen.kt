@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,23 +39,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lgtm.core.model.GeoFix
+import com.lgtm.core.model.Heading
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.NearbyPermissions
 import com.lgtm.core.network.SynaNetworks
 import com.lgtm.core.network.api.Incoming
+import com.lgtm.core.network.api.LocationThrottle
 import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PublicIdentity
+import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.fake.FakeTrustStore
+import com.lgtm.core.sensors.FusedLocationSource
+import com.lgtm.core.sensors.RotationHeadingSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /**
  * Debug screen for tests T2 and T3 (plan 10.3) on two real phones: the whole secure stack
@@ -82,7 +94,17 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
     var draft by remember { mutableStateOf("") }
     val status by network.status.collectAsState()
     val peers by network.peers.collectAsState()
+    val sharing by network.locationSharing.collectAsState()
     val log = remember { mutableStateListOf<String>() }
+
+    // Step 11b: real GPS and compass. Friends' fixes are kept with the time WE received them (NFR-09).
+    val location = remember { FusedLocationSource(context) }
+    val compass = remember { RotationHeadingSource(context, location) }
+    val throttle = remember { LocationThrottle() }
+    var myFix by remember { mutableStateOf<GeoFix?>(null) }
+    var myHeading by remember { mutableStateOf<Heading?>(null) }
+    val friendFixes = remember { mutableStateMapOf<PeerId, Pair<Incoming.Location, Long>>() }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     var missing by remember { mutableStateOf(missingPermissions(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -109,7 +131,10 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
         network.incoming.collect { message ->
             when (message) {
                 is Incoming.Chat -> addLog("← ${nameOf(message.from)}: ${message.text}")
-                is Incoming.Location -> addLog("← ${nameOf(message.from)}: location ${message.lat}, ${message.lon}")
+                is Incoming.Location -> {
+                    friendFixes[message.from] = message to System.currentTimeMillis()
+                    addLog("← ${nameOf(message.from)}: location ± ${message.accuracyM.roundToInt()} m")
+                }
             }
         }
     }
@@ -119,6 +144,35 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
         }
     }
     LaunchedEffect(network) { network.status.collect { addLog("status: ${it.label()}") } }
+    LaunchedEffect(sharing) { if (sharing) throttle.reset() }        // first fix after switching on goes at once
+    LaunchedEffect(missing) {
+        if (!hasLocationPermission(context)) return@LaunchedEffect
+        try {
+            location.updates(intervalMs = 5_000).collect { fix ->
+                myFix = fix
+                val out = Outgoing.Location(fix.lat, fix.lon, fix.accuracyM, fix.fixTime)
+                if (network.locationSharing.value && throttle.shouldSend(out, System.currentTimeMillis())) {
+                    val results = network.broadcastLocation(out)
+                    addLog("→ GPS fix ± ${fix.accuracyM.roundToInt()} m to ${results.count { it.value == SendResult.Sent }} friend(s)")
+                }
+            }
+        } catch (e: SecurityException) {
+            addLog("GPS: location permission missing")
+        }
+    }
+    LaunchedEffect(Unit) {
+        try {
+            compass.heading().collect { myHeading = it }
+        } catch (e: IllegalStateException) {
+            addLog("compass: ${e.message}")
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
 
     val payload = me?.let { identities.qrPayload(DEV_ACCOUNT, myName.ifBlank { "Syna tester" }) }
 
@@ -188,11 +242,13 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
         items(DevContacts.names.keys.toList(), key = { it.value }) { peer ->
             val identity = DevContacts.identities.getValue(peer)
             val code = remember(peer) { identities.safetyCode(DEV_ACCOUNT, identity) }
-            Text(
-                "${if (peer == selected) "▶ " else ""}${nameOf(peer)} · ${peers[peer] ?: "not seen"} · safety $code",
-                fontWeight = if (peer == selected) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier.fillMaxWidth().clickable { selected = peer }.padding(vertical = 4.dp),
-            )
+            Column(Modifier.fillMaxWidth().clickable { selected = peer }.padding(vertical = 4.dp)) {
+                Text(
+                    "${if (peer == selected) "▶ " else ""}${nameOf(peer)} · ${peers[peer] ?: "not seen"} · safety $code",
+                    fontWeight = if (peer == selected) FontWeight.Bold else FontWeight.Normal,
+                )
+                friendFixes[peer]?.let { (theirs, receivedAt) -> FriendDirection(theirs, receivedAt, myFix, myHeading, now) }
+            }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,9 +265,8 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        item { Section("4 · Location (fixed test point until :core:sensors lands)") }
+        item { Section("4 · Location (real GPS while Share is on; test fix for indoors)") }
         item {
-            val sharing by network.locationSharing.collectAsState()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = sharing, onCheckedChange = { network.setLocationSharing(it) })
                 Text("Share")
@@ -243,6 +298,28 @@ private object DevContacts {
         trust.add(identity)
         identities[identity.peerId] = identity
         names[identity.peerId] = name
+    }
+}
+
+/** Distance, direction and an arrow to a friend: what M3's map and compass will show (W3 acceptance). */
+@Composable
+private fun FriendDirection(theirs: Incoming.Location, receivedAt: Long, mine: GeoFix?, heading: Heading?, now: Long) {
+    val age = DevGeo.formatAge((now - receivedAt).coerceAtLeast(0))
+    if (mine == null) {
+        Text("   their fix ± ${theirs.accuracyM.roundToInt()} m, received $age (no own GPS fix yet)", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val distance = DevGeo.distanceM(mine.lat, mine.lon, theirs.lat, theirs.lon)
+    val bearing = DevGeo.bearingDeg(mine.lat, mine.lon, theirs.lat, theirs.lon)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (heading != null) {
+            // Arrow relative to where the top of the phone points; hold the phone flat.
+            Text("↑", fontSize = 28.sp, modifier = Modifier.rotate(DevGeo.normalize(bearing - heading.azimuthDeg)))
+        }
+        Text(
+            "${DevGeo.formatDistance(distance)} · bearing ${bearing.roundToInt()}° · ± ${(theirs.accuracyM + mine.accuracyM).roundToInt()} m · received $age",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
