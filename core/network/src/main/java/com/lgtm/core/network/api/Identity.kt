@@ -5,13 +5,16 @@ import com.lgtm.core.model.PeerId
 /**
  * Identity keys and QR friend exchange (plan section 4). One identity per local account (4.6):
  * the real implementation keeps one Keystore key per account, alias `syna_identity_<accountId>`.
- * Use FakeIdentityManager until the Keystore version lands.
+ * Real implementation: crypto.KeystoreIdentityManager. Previews and JVM tests: fake.FakeIdentityManager.
  */
 interface IdentityManager {
     fun hasIdentity(accountId: String): Boolean
 
-    /** Called once per account, by M2, at registration. Fails if the account already has a key. */
-    fun createIdentity(accountId: String): PublicIdentity
+    /**
+     * Called once per account, by M2, at registration. Fails if the account already has a key.
+     * Suspends because Keystore key generation can take seconds (StrongBox); it runs off the main thread.
+     */
+    suspend fun createIdentity(accountId: String): PublicIdentity
 
     fun identityOf(accountId: String): PublicIdentity
 
