@@ -1,6 +1,11 @@
 package com.lgtm.core.network.crypto
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.TrustStore
+import com.lgtm.core.network.protocol.HandshakeStep
+import com.lgtm.core.network.protocol.InitiatorHandshake
+import com.lgtm.core.network.protocol.ResponderHandshake
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +43,36 @@ class AndroidIdentityKeyStoreTest {
         store.delete(accountId)
         assertFalse(store.has(accountId))
         assertNull(store.publicKey(accountId))
+    }
+
+    @Test
+    fun keystoreSignatureVerifiesWithThePublicKey() {
+        val publicKey = P256.decodePublicKey(store.create(accountId))
+        val data = "syna-v1-R test".encodeToByteArray()
+
+        val signature = store.sign(accountId, data)
+
+        assertTrue(P256.verify(publicKey, data, signature))
+        assertFalse(P256.verify(publicKey, data + 1, signature))
+    }
+
+    /** Plan 10.2 asks for signing while the screen is locked: run this test once with the phone locked. */
+    @Test
+    fun handshakeWithKeystoreKeyOnOneSide() = runBlocking {
+        store.create(accountId)
+        val alice = StoreSigner(store, accountId)
+        val bobStore = SoftwareIdentityKeyStore().also { it.create("bob") }
+        val bob = StoreSigner(bobStore, "bob")
+        val trustAll = object : TrustStore {
+            override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray) = true
+        }
+
+        val i = InitiatorHandshake(alice, trustAll)
+        val r = ResponderHandshake(bob, trustAll)
+        val hs2 = (r.onFrame(i.start()) as HandshakeStep.Send).bytes
+        val hs3 = (i.onFrame(hs2) as HandshakeStep.Secured).bytes!!
+
+        assertTrue(r.onFrame(hs3) is HandshakeStep.Secured)
     }
 
     @Test

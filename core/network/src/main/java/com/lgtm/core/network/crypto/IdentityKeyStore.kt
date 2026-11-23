@@ -2,13 +2,14 @@ package com.lgtm.core.network.crypto
 
 import java.security.KeyPair
 import java.security.KeyPairGenerator
+import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where identity key pairs live, one per local account (plan sections 2 and 4.6).
  * The real one is [AndroidIdentityKeyStore]; [SoftwareIdentityKeyStore] lets JVM tests and the fake
- * use ordinary software keys. The handshake step adds `sign()` here.
+ * use ordinary software keys.
  *
  * Callers validate accountId first (see [requireValidAccountId]).
  */
@@ -22,6 +23,9 @@ internal interface IdentityKeyStore {
     fun publicKey(accountId: String): ByteArray?
 
     fun delete(accountId: String)
+
+    /** ECDSA P-256 with SHA-256 over [data], DER-encoded. @throws IllegalStateException if there is no key. */
+    fun sign(accountId: String, data: ByteArray): ByteArray
 }
 
 private val ACCOUNT_ID = Regex("[A-Za-z0-9_-]{1,64}")
@@ -49,5 +53,14 @@ internal class SoftwareIdentityKeyStore : IdentityKeyStore {
 
     override fun delete(accountId: String) {
         keys.remove(accountId)
+    }
+
+    override fun sign(accountId: String, data: ByteArray): ByteArray {
+        val pair = keys[accountId] ?: error("No identity key for account $accountId")
+        return Signature.getInstance("SHA256withECDSA").run {
+            initSign(pair.private)
+            update(data)
+            sign()
+        }
     }
 }

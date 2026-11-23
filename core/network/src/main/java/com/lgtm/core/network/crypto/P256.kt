@@ -4,6 +4,8 @@ import java.math.BigInteger
 import java.security.AlgorithmParameters
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
+import java.security.Signature
+import java.security.SignatureException
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECFieldFp
 import java.security.spec.ECGenParameterSpec
@@ -42,6 +44,26 @@ internal object P256 {
         require(isOnCurve(key.w)) { "Public key point is not on curve P-256" }
         return key
     }
+
+    /** ECDSA-SHA256 check. A malformed signature is simply "not valid", never an exception. */
+    fun verify(publicKey: ECPublicKey, data: ByteArray, signature: ByteArray): Boolean =
+        try {
+            Signature.getInstance("SHA256withECDSA").run {
+                initVerify(publicKey)
+                update(data)
+                verify(signature)
+            }
+        } catch (e: SignatureException) {
+            false
+        }
+
+    /** [decodePublicKey], but null instead of an exception. */
+    fun decodeOrNull(x509: ByteArray): ECPublicKey? =
+        try {
+            decodePublicKey(x509)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
 
     private fun isP256(other: ECParameterSpec): Boolean =
         other.curve == params.curve &&

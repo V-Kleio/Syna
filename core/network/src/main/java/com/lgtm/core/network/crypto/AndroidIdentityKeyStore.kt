@@ -4,7 +4,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.PrivateKey
 import java.security.ProviderException
+import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 
 /**
@@ -41,6 +43,17 @@ internal class AndroidIdentityKeyStore : IdentityKeyStore {
     override fun delete(accountId: String) {
         val alias = alias(accountId)
         if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+    }
+
+    /** The private key never leaves secure hardware: the Keystore signs inside it and returns only the signature. */
+    override fun sign(accountId: String, data: ByteArray): ByteArray {
+        val key = keyStore.getKey(alias(accountId), null) as? PrivateKey
+            ?: error("No identity key for account $accountId")
+        return Signature.getInstance("SHA256withECDSA").run {
+            initSign(key)
+            update(data)
+            sign()
+        }
     }
 
     private fun generate(alias: String, strongBox: Boolean): ByteArray {
