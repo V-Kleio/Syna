@@ -7,8 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Moves raw bytes between nearby devices. Knows nothing about friends, keys or messages.
  *
- * Two implementations (plan section 2): [NearbyTransport] for real phones, and (W2) a
- * LoopbackTransport so the handshake can be unit-tested on the JVM.
+ * Two implementations (plan section 2): [NearbyTransport] for real phones, and LoopbackTransport
+ * (JVM tests only) so the code that drives a transport can be unit-tested without phones.
+ *
+ * Both behave the same way on purpose: [disconnect] emits [TransportEvent.Disconnected] on BOTH
+ * sides (Nearby itself does not tell the side that hung up), and connecting to an endpoint that is
+ * already connected counts as success.
  */
 @InternalSynaApi
 interface Transport {
@@ -24,6 +28,15 @@ interface Transport {
     suspend fun start(localName: String): Result<Unit>
 
     fun stop()
+
+    /**
+     * Ask a discovered endpoint for a connection. Success only means "request sent": the outcome
+     * arrives later as [TransportEvent.Connected] or [TransportEvent.ConnectionFailed].
+     */
+    suspend fun connect(endpointId: String): Result<Unit>
+
+    /** Hang up. Emits [TransportEvent.Disconnected] for it, like a drop from the other side. */
+    fun disconnect(endpointId: String)
 
     /** Send one payload to one connected endpoint. */
     suspend fun send(endpointId: String, bytes: ByteArray): Result<Unit>
@@ -50,7 +63,8 @@ sealed interface TransportEvent {
     data object Stopped : TransportEvent
     data class EndpointFound(val endpointId: String, val name: String) : TransportEvent
     data class EndpointLost(val endpointId: String) : TransportEvent
-    data class Connected(val endpointId: String, val name: String) : TransportEvent
+    /** @param outgoing true if we dialled, false if they did. */
+    data class Connected(val endpointId: String, val name: String, val outgoing: Boolean) : TransportEvent
     data class ConnectionFailed(val endpointId: String, val reason: String) : TransportEvent
     data class Disconnected(val endpointId: String) : TransportEvent
 
