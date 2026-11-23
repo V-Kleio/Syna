@@ -73,6 +73,8 @@ internal class SecureSynaNetwork(
     private val transport: Transport,
     private val keys: IdentityKeyStore,
     private val scope: CoroutineScope,
+    /** Runtime permissions still missing; checked on every start (plan 8.3). */
+    private val missingPermissions: () -> List<String> = { emptyList() },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = {},
     private val random: SecureRandom = SecureRandom(),
@@ -204,6 +206,11 @@ internal class SecureSynaNetwork(
         private val awaitingAck = mutableMapOf<Pair<PeerId, String>, Job>()
 
         suspend fun begin() {
+            val missing = missingPermissions()
+            if (missing.isNotEmpty()) {
+                _status.value = NetworkStatus.MissingPermissions(missing)   // M3 asks; then stop() + start()
+                return
+            }
             val publicKey = keys.publicKey(session.accountId)
             if (publicKey == null) {
                 _status.value = NetworkStatus.Failed("No identity key for this account")

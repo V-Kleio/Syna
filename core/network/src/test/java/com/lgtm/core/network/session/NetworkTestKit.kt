@@ -23,13 +23,20 @@ import kotlinx.coroutines.test.runCurrent
  * a loopback radio, and recordings of what its network emits. Runs in [test]'s virtual time.
  */
 @OptIn(InternalSynaApi::class, ExperimentalCoroutinesApi::class)
-internal class Phone(val name: String, air: LoopbackAir, private val test: TestScope) {
+internal class Phone(
+    val name: String,
+    air: LoopbackAir,
+    private val test: TestScope,
+    missingPermissions: () -> List<String> = { emptyList() },
+) {
     private val keys = SoftwareIdentityKeyStore().also { it.create(name) }
     val identity = keys.publicKey(name)!!.let { PublicIdentity(peerIdFor(it), it) }
     val peerId get() = identity.peerId
     val trust = FakeTrustStore()
     val transport = air.newPhone()
-    val net = SecureSynaNetwork(transport, keys, test.backgroundScope, clock = { test.testScheduler.currentTime })
+    val net = SecureSynaNetwork(
+        transport, keys, test.backgroundScope, missingPermissions, clock = { test.testScheduler.currentTime },
+    )
 
     val events = mutableListOf<TransportEvent>()
     val received = mutableListOf<Incoming>()

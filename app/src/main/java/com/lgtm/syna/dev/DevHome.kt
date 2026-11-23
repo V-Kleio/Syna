@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lgtm.core.network.fake.FakeSynaNetwork
 
-private enum class DevScreen { MENU, TRANSPORT, FAKE }
+private enum class DevScreen { MENU, TRANSPORT, SECURE, FAKE }
 
 @Composable
 fun DevHome() {
@@ -34,9 +34,11 @@ fun DevHome() {
             when (screen) {
                 DevScreen.MENU -> DevMenu(
                     onTransport = { screen = DevScreen.TRANSPORT },
+                    onSecure = { screen = DevScreen.SECURE },
                     onFake = { screen = DevScreen.FAKE },
                 )
                 DevScreen.TRANSPORT -> TransportTestScreen()
+                DevScreen.SECURE -> SecureChatTestScreen()
                 DevScreen.FAKE -> {
                     val scope = rememberCoroutineScope()
                     val network = remember { FakeSynaNetwork(scope) }
@@ -48,7 +50,7 @@ fun DevHome() {
 }
 
 @Composable
-private fun DevMenu(onTransport: () -> Unit, onFake: () -> Unit) {
+private fun DevMenu(onTransport: () -> Unit, onSecure: () -> Unit, onFake: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -56,6 +58,9 @@ private fun DevMenu(onTransport: () -> Unit, onFake: () -> Unit) {
         Text("Syna · developer menu", style = MaterialTheme.typography.headlineSmall)
         Button(onClick = onTransport, modifier = Modifier.fillMaxWidth()) {
             Text("Raw transport test (T1)")
+        }
+        Button(onClick = onSecure, modifier = Modifier.fillMaxWidth()) {
+            Text("Secure chat test (T2/T3)")
         }
         Button(onClick = onFake, modifier = Modifier.fillMaxWidth()) {
             Text("Fake network demo")

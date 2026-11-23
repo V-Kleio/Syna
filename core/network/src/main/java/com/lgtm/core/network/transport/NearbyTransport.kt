@@ -1,6 +1,8 @@
 package com.lgtm.core.network.transport
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 /**
  * Raw Nearby Connections transport (plan step 2). No crypto yet.
@@ -49,7 +52,8 @@ import kotlinx.coroutines.tasks.await
  *   a friend and calls [connect]; the tie-break lives there, where it can be unit-tested.
  *
  * Threading: Nearby delivers callbacks on the main thread, and all our state changes also run on
- * Main, so the internal maps need no locks.
+ * Main, so the internal maps need no locks. Callers may use any thread: [start] and [connect]
+ * switch to Main, and [stop] and [disconnect] run on Main (at once if already there, else posted).
  */
 @InternalSynaApi
 class NearbyTransport(
@@ -62,6 +66,7 @@ class NearbyTransport(
 
     private val client: ConnectionsClient = Nearby.getConnectionsClient(context.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val _events = MutableSharedFlow<TransportEvent>(extraBufferCapacity = 256)
     override val events: SharedFlow<TransportEvent> = _events.asSharedFlow()
@@ -82,7 +87,11 @@ class NearbyTransport(
 
     // ------------------------------------------------------------------ public API
 
-    override suspend fun start(localName: String): Result<Unit> {
+    override suspend fun start(localName: String): Result<Unit> = withContext(Dispatchers.Main.immediate) {
+        startOnMain(localName)
+    }
+
+    private suspend fun startOnMain(localName: String): Result<Unit> {
         if (active) return Result.success(Unit)
         require(localName.isNotBlank()) { "localName must not be blank" }
         this.localName = localName
@@ -102,16 +111,18 @@ class NearbyTransport(
             emit(TransportEvent.Started(localName))
             Result.success(Unit)
         } catch (e: CancellationException) {
-            stop()
+            stopOnMain()
             throw e
         } catch (e: Exception) {
-            stop()
+            stopOnMain()
             emit(TransportEvent.Error("start failed: ${describe(e)}", e))
             Result.failure(e)
         }
     }
 
-    override fun stop() {
+    override fun stop() = onMain { stopOnMain() }
+
+    private fun stopOnMain() {
         active = false
         redialJobs.values.forEach { it.cancel() }
         redialJobs.clear()
@@ -127,12 +138,16 @@ class NearbyTransport(
     }
 
     /** Stop and release the coroutine scope. Call when the owner (screen, service) goes away. */
-    fun close() {
-        stop()
+    fun close() = onMain {
+        stopOnMain()
         scope.cancel()
     }
 
-    override suspend fun connect(endpointId: String): Result<Unit> {
+    override suspend fun connect(endpointId: String): Result<Unit> = withContext(Dispatchers.Main.immediate) {
+        connectOnMain(endpointId)
+    }
+
+    private suspend fun connectOnMain(endpointId: String): Result<Unit> {
         val endpoint = _endpoints.value[endpointId]
             ?: return Result.failure(IllegalStateException("$endpointId is not discovered"))
         if (!active) return Result.failure(IllegalStateException("transport is not running"))
@@ -140,7 +155,7 @@ class NearbyTransport(
         return requestConnection(endpointId)
     }
 
-    override fun disconnect(endpointId: String) {
+    override fun disconnect(endpointId: String) = onMain {
         cancelRedial(endpointId)
         client.disconnectFromEndpoint(endpointId)
         // Nearby does not call onDisconnected on the side that hangs up, so report it here.
@@ -298,6 +313,11 @@ class NearbyTransport(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Run [block] on the main thread: now if we are on it, else posted in order. */
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
 
     private fun updateEndpoint(id: String, transform: (Endpoint?) -> Endpoint?) {
         _endpoints.update { map ->

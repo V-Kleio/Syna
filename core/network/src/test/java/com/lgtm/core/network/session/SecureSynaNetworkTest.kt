@@ -158,6 +158,22 @@ class SecureSynaNetworkTest {
     }
 
     @Test
+    fun `missing permissions are reported and the radio stays off until a restart`() = runTest {
+        var missing = listOf("android.permission.BLUETOOTH_SCAN")
+        val alice = Phone("alice", air, this, missingPermissions = { missing })
+        alice.start()
+        runCurrent()
+        assertEquals(NetworkStatus.MissingPermissions(missing), alice.net.status.value)
+        assertTrue(alice.events.isEmpty())                      // the transport never started
+
+        missing = emptyList()                                   // the user granted them
+        alice.net.stop()
+        alice.start()
+        runCurrent()
+        assertEquals(NetworkStatus.Running, alice.net.status.value)
+    }
+
+    @Test
     fun `an account without an identity key fails to start`() = runTest {
         val alice = Phone("alice", air, this)
         alice.net.start(NetworkSession("nokey", FakeTrustStore()))
