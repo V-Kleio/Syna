@@ -1,8 +1,8 @@
 package com.lgtm.core.network.crypto
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.lgtm.core.model.PeerId
-import com.lgtm.core.network.api.TrustStore
+import com.lgtm.core.network.api.PublicIdentity
+import com.lgtm.core.network.fake.FakeTrustStore
 import com.lgtm.core.network.protocol.HandshakeStep
 import com.lgtm.core.network.protocol.InitiatorHandshake
 import com.lgtm.core.network.protocol.ResponderHandshake
@@ -63,12 +63,10 @@ class AndroidIdentityKeyStoreTest {
         val alice = StoreSigner(store, accountId)
         val bobStore = SoftwareIdentityKeyStore().also { it.create("bob") }
         val bob = StoreSigner(bobStore, "bob")
-        val trustAll = object : TrustStore {
-            override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray) = true
-        }
+        fun identity(signer: IdentitySigner) = PublicIdentity(peerIdFor(signer.publicKey), signer.publicKey)
 
-        val i = InitiatorHandshake(alice, trustAll)
-        val r = ResponderHandshake(bob, trustAll)
+        val i = InitiatorHandshake(alice, FakeTrustStore(identity(bob)))
+        val r = ResponderHandshake(bob, FakeTrustStore(identity(alice)))
         val hs2 = (r.onFrame(i.start()) as HandshakeStep.Send).bytes
         val hs3 = (i.onFrame(hs2) as HandshakeStep.Secured).bytes!!
 

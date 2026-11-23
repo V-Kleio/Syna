@@ -1,6 +1,7 @@
 package com.lgtm.core.network.api
 
 import com.lgtm.core.model.PeerId
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Identity keys and QR friend exchange (plan section 4). One identity per local account (4.6):
@@ -31,9 +32,22 @@ interface IdentityManager {
     fun wipe(accountId: String)
 }
 
-/** Implemented by M2 on top of the Room contacts table (plan section 2, dependency inversion). */
+/**
+ * Implemented by M2 on top of the Room contacts table (plan section 2, dependency inversion).
+ * Answers for the logged-in account's contacts only. Test and preview stand-in: fake.FakeTrustStore.
+ */
 interface TrustStore {
+    /** The final check in every handshake: is this exact key a contact I scanned? */
     suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray): Boolean
+
+    /**
+     * PeerIds of every contact I scanned (added Nov 23). Must emit the current set as soon as it is
+     * collected and again on every change; a Room `Flow` query does both. The network uses it to
+     * recognise friends' hints before connecting (plan 7.1), to retry NOT_MUTUAL friends after a
+     * change (7.3), and to close the session of a deleted friend (T9). It only decides whom to
+     * dial: [isTrusted] still decides whom to trust.
+     */
+    val friends: Flow<Set<PeerId>>
 }
 
 /**

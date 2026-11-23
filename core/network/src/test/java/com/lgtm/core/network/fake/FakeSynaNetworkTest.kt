@@ -1,10 +1,8 @@
 package com.lgtm.core.network.fake
 
-import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.api.TrustStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -17,11 +15,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class FakeSynaNetworkTest {
 
-    private val trustAll = object : TrustStore {
-        override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray) = true
-    }
-
-    private fun session(accountId: String) = NetworkSession(accountId, trustAll)
+    private fun session(accountId: String) = NetworkSession(accountId, FakeTrustStore())
 
     // runTest uses virtual time: advanceTimeBy skips the fake's delays instantly.
     // backgroundScope is cancelled when the test ends, so the endless script cannot leak.

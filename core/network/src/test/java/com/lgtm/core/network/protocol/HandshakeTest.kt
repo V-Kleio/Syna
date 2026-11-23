@@ -2,7 +2,7 @@ package com.lgtm.core.network.protocol
 
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.PublicIdentity
-import com.lgtm.core.network.api.TrustStore
+import com.lgtm.core.network.fake.FakeTrustStore
 import com.lgtm.core.network.crypto.EphemeralKey
 import com.lgtm.core.network.crypto.IdentitySigner
 import com.lgtm.core.network.crypto.P256
@@ -39,16 +39,9 @@ class HandshakeTest {
         private val store = SoftwareIdentityKeyStore().also { it.create(name) }
         val signer: IdentitySigner = StoreSigner(store, name)
         val identity = PublicIdentity(peerIdFor(signer.publicKey), signer.publicKey)
-        val contacts = mutableSetOf<PeerId>()
+        val trust = FakeTrustStore()
 
-        val trust = object : TrustStore {
-            override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray) =
-                peerId in contacts && peerIdFor(publicKey) == peerId
-        }
-
-        fun scans(other: Person) {
-            contacts += other.identity.peerId
-        }
+        fun scans(other: Person) = trust.add(other.identity)
 
         fun dials(expected: PeerId? = null) = InitiatorHandshake(signer, trust, expected)
         fun answers() = ResponderHandshake(signer, trust)
