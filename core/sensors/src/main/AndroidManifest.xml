@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
+    <!--
+      FusedLocationSource (plan 9.3). Also declared by :core:network for Nearby; the manifest merger
+      keeps one copy. Runtime prompt: M3, when location sharing is first switched on.
+      Android 12+ requires asking for COARSE together with FINE.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 </manifest>
