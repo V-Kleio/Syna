@@ -1,8 +1,10 @@
 package com.lgtm.syna.dev
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +61,9 @@ import java.util.UUID
  * any messenger), paste it there and press Add. Both phones must add each other (T2); only one
  * adding gives NOT_MUTUAL on that side (T3). Contacts live in memory until the app process dies.
  *
+ * The network stays online after leaving this screen ("Syna is online" notification, step 8):
+ * press Stop here or in the notification before using the T1 raw-transport screen.
+ *
  * Owned by M1. Not a product screen.
  */
 @Composable
@@ -78,10 +82,10 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
     val peers by network.peers.collectAsState()
     val log = remember { mutableStateListOf<String>() }
 
-    var missing by remember { mutableStateOf(NearbyPermissions.missing(context)) }
+    var missing by remember { mutableStateOf(missingPermissions(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { missing = NearbyPermissions.missing(context) }
+    ) { missing = missingPermissions(context) }
 
     fun addLog(line: String) {
         log.add(0, "${LocalTime.now().format(TIME)}  $line")
@@ -113,7 +117,6 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
         }
     }
     LaunchedEffect(network) { network.status.collect { addLog("status: ${it.label()}") } }
-    DisposableEffect(network) { onDispose { network.stop() } }
 
     val payload = me?.let { identities.qrPayload(DEV_ACCOUNT, myName.ifBlank { "Syna tester" }) }
 
@@ -229,6 +232,16 @@ private object DevContacts {
 private fun Section(title: String) {
     HorizontalDivider()
     Text(title, style = MaterialTheme.typography.titleSmall)
+}
+
+/** Nearby's permissions, plus notifications so the "Syna is online" notification shows (API 33+). */
+private fun missingPermissions(context: android.content.Context): List<String> = buildList {
+    addAll(NearbyPermissions.missing(context))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+        add(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }
 
 private fun clipboard(context: android.content.Context): ClipboardManager =

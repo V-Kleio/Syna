@@ -29,4 +29,20 @@
     -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!--
+      Foreground service (plan 8.1). The connectedDevice type is allowed only while one Bluetooth
+      runtime permission is granted, which Nearby needs anyway. POST_NOTIFICATIONS (API 33+, runtime)
+      shows the notification; without it the service still runs, the notification is just hidden.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name=".service.SynaNetworkService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+    </application>
 </manifest>
