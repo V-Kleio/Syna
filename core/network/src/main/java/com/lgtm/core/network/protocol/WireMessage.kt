@@ -1,0 +1,125 @@
+package com.lgtm.core.network.protocol
+
+import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.Incoming
+import com.lgtm.core.network.api.Outgoing
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * The plaintext inside a DATA frame (plan 6.4). JSON with short keys; "k" says which kind:
+ *
+ *     { "k": "chat", "id": "<uuid>", "t": 1762650000000, "text": "Where are you?" }
+ *     { "k": "loc",  "lat": 37.5665, "lon": 126.978, "acc": 8.5, "t": 1762650000000 }
+ *     { "k": "ack",  "id": "<uuid>" }
+ *     { "k": "ping" }
+ *
+ * Unknown kinds and unknown fields are ignored, so a newer app can add things without breaking
+ * older phones. Everything here has already passed the GCM check, but it is still validated:
+ * a friend's phone with a bug should not be able to crash ours.
+ */
+internal sealed interface WireMessage {
+    data class Chat(val id: String, val sentAt: Long, val text: String) : WireMessage
+    data class Location(val lat: Double, val lon: Double, val accuracyM: Float, val fixTime: Long) : WireMessage
+    data class Ack(val id: String) : WireMessage
+    data object Ping : WireMessage
+}
+
+internal object WireCodec {
+
+    const val MAX_ID_CHARS = 64
+
+    sealed interface Decoded {
+        data class Ok(val message: WireMessage) : Decoded
+
+        /** A kind this version does not know: ignore it (plan 6.4). */
+        data class UnknownKind(val kind: String) : Decoded
+
+        data object Malformed : Decoded
+    }
+
+    // Wire shapes with the short JSON names. "k" is added and read separately.
+    @Serializable private class ChatBody(val id: String, @SerialName("t") val sentAt: Long, val text: String)
+
+    @Serializable private class LocBody(val lat: Double, val lon: Double, @SerialName("acc") val accuracyM: Float, @SerialName("t") val fixTime: Long)
+
+    @Serializable private class AckBody(val id: String)
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** @throws IllegalArgumentException if the message breaks the rules [decode] enforces. */
+    fun encode(message: WireMessage): ByteArray {
+        require(isValid(message)) { "Invalid ${message::class.simpleName}" }
+        val obj = when (message) {
+            is WireMessage.Chat -> withKind("chat", ChatBody.serializer(), ChatBody(message.id, message.sentAt, message.text))
+            is WireMessage.Location -> withKind(
+                "loc", LocBody.serializer(), LocBody(message.lat, message.lon, message.accuracyM, message.fixTime),
+            )
+            is WireMessage.Ack -> withKind("ack", AckBody.serializer(), AckBody(message.id))
+            WireMessage.Ping -> buildJsonObject { put("k", JsonPrimitive("ping")) }
+        }
+        return obj.toString().encodeToByteArray()
+    }
+
+    /** Never throws. */
+    fun decode(bytes: ByteArray): Decoded {
+        val obj = try {
+            json.parseToJsonElement(bytes.decodeToString()).jsonObject
+        } catch (e: IllegalArgumentException) {   // SerializationException is one, and so is "not an object"
+            return Decoded.Malformed
+        }
+        val kind = (obj["k"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return Decoded.Malformed
+        val message = try {
+            when (kind) {
+                "chat" -> json.decodeFromJsonElement(ChatBody.serializer(), obj).let { WireMessage.Chat(it.id, it.sentAt, it.text) }
+                "loc" -> json.decodeFromJsonElement(LocBody.serializer(), obj).let { WireMessage.Location(it.lat, it.lon, it.accuracyM, it.fixTime) }
+                "ack" -> WireMessage.Ack(json.decodeFromJsonElement(AckBody.serializer(), obj).id)
+                "ping" -> WireMessage.Ping
+                else -> return Decoded.UnknownKind(kind)
+            }
+        } catch (e: SerializationException) {
+            return Decoded.Malformed
+        } catch (e: IllegalArgumentException) {
+            return Decoded.Malformed
+        }
+        return if (isValid(message)) Decoded.Ok(message) else Decoded.Malformed
+    }
+
+    private fun <T> withKind(kind: String, serializer: KSerializer<T>, body: T): JsonObject = buildJsonObject {
+        put("k", JsonPrimitive(kind))
+        json.encodeToJsonElement(serializer, body).jsonObject.forEach { (key, value) -> put(key, value) }
+    }
+
+    private fun isValid(message: WireMessage): Boolean = when (message) {
+        is WireMessage.Chat -> validId(message.id) && message.text.length <= Outgoing.Chat.MAX_CHAT_CHARS
+        is WireMessage.Location ->
+            message.lat in -90.0..90.0 && message.lon in -180.0..180.0 &&
+                message.accuracyM.isFinite() && message.accuracyM >= 0f
+        is WireMessage.Ack -> validId(message.id)
+        WireMessage.Ping -> true
+    }
+
+    private fun validId(id: String) = id.isNotBlank() && id.length <= MAX_ID_CHARS
+}
+
+// ---------------------------------------------------------------- mapping to the public API (used in step 7)
+
+internal fun Outgoing.toWire(): WireMessage = when (this) {
+    is Outgoing.Chat -> WireMessage.Chat(messageId, sentAt, text)
+    is Outgoing.Location -> WireMessage.Location(lat, lon, accuracyM, fixTime)
+}
+
+/** What M2 sees. null for protocol-only messages (ack, ping), which the network layer handles itself. */
+internal fun WireMessage.toIncoming(from: PeerId): Incoming? = when (this) {
+    is WireMessage.Chat -> Incoming.Chat(from, id, text, sentAt)
+    is WireMessage.Location -> Incoming.Location(from, lat, lon, accuracyM, fixTime)
+    is WireMessage.Ack, WireMessage.Ping -> null
+}
