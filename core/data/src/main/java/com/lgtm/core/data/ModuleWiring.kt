@@ -1,6 +1,7 @@
 package com.lgtm.core.data
 
 import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.network.api.TrustStore
 import com.lgtm.core.sensors.LocationSource
@@ -19,4 +20,7 @@ internal class ModuleWiring(
     val trustStore: TrustStore = object : TrustStore {
         override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray): Boolean = false
     }
+
+    /** Sketch of login (plan 4.6): build the session, then network.start(it). Logout: network.stop(). */
+    fun sessionFor(accountId: String): NetworkSession = NetworkSession(accountId, trustStore)
 }

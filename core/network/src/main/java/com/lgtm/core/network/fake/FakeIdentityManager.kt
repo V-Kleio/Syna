@@ -8,23 +8,27 @@ import java.net.URLEncoder
 import java.util.UUID
 
 /**
- * In-memory IdentityManager for M2's registration flow and M3's QR screens until W2.
- * QR format here is fake ("syna://fake/<keyHex>/<name>"); the real one is in plan section 4.3.
+ * In-memory IdentityManager for M2's registration flow and M3's QR screens, one fake identity per
+ * accountId (plan section 4.6). QR format here is fake ("syna://fake/<keyHex>/<name>"); the real one
+ * is in plan section 4.3.
  */
 class FakeIdentityManager : IdentityManager {
 
-    private var me: PublicIdentity? = null
+    private val identities = mutableMapOf<String, PublicIdentity>()
 
-    override fun hasIdentity(): Boolean = me != null
+    override fun hasIdentity(accountId: String): Boolean = accountId in identities
 
-    override fun createIdentity(): PublicIdentity =
-        fakeIdentity("me:${UUID.randomUUID()}").also { me = it }
+    /** Throws if the account already has a key: a real Keystore would silently overwrite it. */
+    override fun createIdentity(accountId: String): PublicIdentity {
+        check(accountId !in identities) { "Account $accountId already has an identity. Call wipe() first." }
+        return fakeIdentity("account:$accountId:${UUID.randomUUID()}").also { identities[accountId] = it }
+    }
 
-    override fun myIdentity(): PublicIdentity =
-        me ?: error("No identity yet. Call createIdentity() first.")
+    override fun identityOf(accountId: String): PublicIdentity =
+        identities[accountId] ?: error("No identity for account $accountId. Call createIdentity() first.")
 
-    override fun myQrPayload(displayName: String): String =
-        "$PREFIX${myIdentity().publicKey.toHex()}/${URLEncoder.encode(displayName, "UTF-8")}"
+    override fun qrPayload(accountId: String, displayName: String): String =
+        "$PREFIX${identityOf(accountId).publicKey.toHex()}/${URLEncoder.encode(displayName, "UTF-8")}"
 
     override fun parseQr(raw: String): Result<FriendInvite> = runCatching {
         require(raw.startsWith(PREFIX)) { "Not a Syna code" }
@@ -35,8 +39,8 @@ class FakeIdentityManager : IdentityManager {
         FriendInvite(PublicIdentity(peerIdFor(key), key), URLDecoder.decode(parts[1], "UTF-8"))
     }
 
-    override fun safetyCode(peer: PublicIdentity): String {
-        val mine = myIdentity().publicKey.toHex()
+    override fun safetyCode(accountId: String, peer: PublicIdentity): String {
+        val mine = identityOf(accountId).publicKey.toHex()
         val theirs = peer.publicKey.toHex()
         val (first, second) = if (mine <= theirs) mine to theirs else theirs to mine
         val digest = sha256((first + second).hexToBytes())
@@ -45,8 +49,8 @@ class FakeIdentityManager : IdentityManager {
         return digits.chunked(4).joinToString(" ")
     }
 
-    override fun wipe() {
-        me = null
+    override fun wipe(accountId: String) {
+        identities.remove(accountId)
     }
 
     private companion object {

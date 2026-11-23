@@ -21,9 +21,14 @@ interface SynaNetwork {
     val incoming: SharedFlow<Incoming>
     val deliveryReports: SharedFlow<DeliveryReport>
 
-    /** Start advertising and discovering (from W3: starts the foreground service). */
-    fun start()
+    /**
+     * After login: advertise and discover as [session]'s account (from W3: starts the foreground
+     * service). Only one account is on the network at a time. To switch account call [stop] first;
+     * starting with another account while running throws IllegalStateException.
+     */
+    fun start(session: NetworkSession)
 
+    /** On logout: closes every session and wipes session keys. */
     fun stop()
 
     suspend fun send(to: PeerId, message: Outgoing): SendResult

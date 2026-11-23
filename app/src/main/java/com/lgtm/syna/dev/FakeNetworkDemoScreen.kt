@@ -30,9 +30,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.lgtm.syna.ui.theme.SynaTheme
+import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.SendResult
+import com.lgtm.core.network.api.TrustStore
 import com.lgtm.core.network.fake.FakeChatLine
 import com.lgtm.core.network.fake.FakeSynaNetwork
 import kotlinx.coroutines.launch
@@ -63,7 +66,7 @@ fun FakeNetworkDemoScreen(
     var notice by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(network, autoStart) {
-        if (autoStart) network.start()
+        if (autoStart) network.start(DemoSession)
     }
 
     Column(
@@ -157,6 +160,14 @@ private fun ChatBubble(line: FakeChatLine, friendName: String) {
         }
     }
 }
+
+/** Stand-in for the session M2 builds at login; the fake network ignores the TrustStore. */
+private val DemoSession = NetworkSession(
+    accountId = "demo",
+    trustStore = object : TrustStore {
+        override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray): Boolean = true
+    },
+)
 
 private fun NetworkStatus.label(): String = when (this) {
     NetworkStatus.Stopped -> "stopped"
