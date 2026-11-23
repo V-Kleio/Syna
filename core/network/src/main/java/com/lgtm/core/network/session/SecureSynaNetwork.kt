@@ -97,6 +97,9 @@ internal class SecureSynaNetwork(
     private val _deliveryReports = MutableSharedFlow<DeliveryReport>(extraBufferCapacity = 256)
     override val deliveryReports: SharedFlow<DeliveryReport> = _deliveryReports.asSharedFlow()
 
+    private val _locationSharing = MutableStateFlow(false)
+    override val locationSharing: StateFlow<Boolean> = _locationSharing.asStateFlow()
+
     // ------------------------------------------------------------------ command loop
 
     /**
@@ -159,8 +162,13 @@ internal class SecureSynaNetwork(
     }
 
     override fun stop() {
+        _locationSharing.value = false
         val run = synchronized(lock) { current.also { current = null } } ?: return
         post(null) { run.end() }
+    }
+
+    override fun setLocationSharing(enabled: Boolean) {
+        _locationSharing.value = enabled
     }
 
     override suspend fun send(to: PeerId, message: Outgoing): SendResult =
@@ -187,6 +195,9 @@ internal class SecureSynaNetwork(
 
         /** Clock time of the last authenticated frame from them. */
         var lastHeard = 0L
+
+        /** Newest location fixTime received on this session; older fixes are dropped (plan 9.2). */
+        var newestFix = Long.MIN_VALUE
 
         val handshaking get() = initiator != null || responder != null
         val securedPeer get() = session?.peer?.peerId
@@ -391,10 +402,11 @@ internal class SecureSynaNetwork(
 
         suspend fun broadcast(location: Outgoing.Location): Map<PeerId, SendResult> {
             val wire = location.toWire()
+            val sharing = _locationSharing.value              // consent, checked a second time (NFR-08)
             val results = mutableMapOf<PeerId, SendResult>()
             for (link in links.values.toList()) {
                 val peer = link.securedPeer ?: continue
-                results[peer] = sendSecure(link, wire)
+                results[peer] = if (sharing) sendSecure(link, wire) else SendResult.Error(SHARING_OFF)
             }
             return results
         }
@@ -451,7 +463,13 @@ internal class SecureSynaNetwork(
                     message.toIncoming(from)?.let { _incoming.emit(it) }
                     sendSecure(link, WireMessage.Ack(message.id))
                 }
-                is WireMessage.Location -> message.toIncoming(from)?.let { _incoming.emit(it) }
+                is WireMessage.Location -> {
+                    // Keep the newest fix only. Per session, so a sender whose clock jumped back
+                    // is believed again after a reconnect.
+                    if (message.fixTime <= link.newestFix) return
+                    link.newestFix = message.fixTime
+                    message.toIncoming(from)?.let { _incoming.emit(it) }
+                }
                 is WireMessage.Ack -> awaitingAck.remove(from to message.id)?.let {
                     it.cancel()
                     _deliveryReports.emit(DeliveryReport(from, message.id, delivered = true))
@@ -598,6 +616,8 @@ internal class SecureSynaNetwork(
         const val ACK_TIMEOUT_MS = 10_000L
         const val PING_INTERVAL_MS = 15_000L
         const val SILENCE_TIMEOUT_MS = 45_000L               // 3 missed pings
+
+        private val SHARING_OFF = IllegalStateException("Location sharing is off: call setLocationSharing(true) first")
 
         /** When one friend shows up on several links, the most advanced state wins. */
         private val RANK = mapOf(

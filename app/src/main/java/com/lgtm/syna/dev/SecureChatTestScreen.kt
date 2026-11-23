@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -204,6 +206,22 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
                         addLog("→ ${nameOf(to)}: $text  [$result]")
                     }
                 }) { Text("Send") }
+            }
+        }
+
+        item { Section("4 · Location (fixed test point until :core:sensors lands)") }
+        item {
+            val sharing by network.locationSharing.collectAsState()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = sharing, onCheckedChange = { network.setLocationSharing(it) })
+                Text("Share")
+                OutlinedButton(enabled = sharing, onClick = {
+                    scope.launch {
+                        val fix = Outgoing.Location(37.5665, 126.9780, 10f, System.currentTimeMillis())   // Seoul City Hall
+                        val results = network.broadcastLocation(fix)
+                        addLog("→ test location to ${results.size} friend(s): ${results.values.toSet()}")
+                    }
+                }) { Text("Send test fix") }
             }
         }
 

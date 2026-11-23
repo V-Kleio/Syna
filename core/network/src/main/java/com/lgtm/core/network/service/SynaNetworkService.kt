@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -28,13 +30,18 @@ import kotlinx.coroutines.launch
  * (Changed from the plan's "service owns the network, screens bind to it": same effect, less code,
  * and the API stays the same.)
  *
- * Type `connectedDevice` (step 10 adds `location` while sharing). Android only allows starting it
- * while the app is visible, which is true right after login, when M2 calls start().
+ * Type `connectedDevice`, plus `location` while the user shares their location (plan 8.1.3):
+ * without it Android 14+ stops GPS updates when the screen is off. Android allows adding the
+ * location type only while the app is visible, which is when M2 calls setLocationSharing(true).
+ * If it is refused (no location permission), the service stays `connectedDevice` only.
  */
 class SynaNetworkService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var showing = false
+
+    /** Whether the running foreground service currently has the location type. */
+    private var withLocation = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -45,22 +52,38 @@ class SynaNetworkService : Service() {
         }
         if (!showing) {
             try {
-                startForeground(NOTIFICATION_ID, notification(securedFriends = 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                startForeground(NOTIFICATION_ID, notification(0, sharing = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             } catch (e: RuntimeException) {           // e.g. Bluetooth permission revoked meanwhile
                 Log.w(TAG, "startForeground failed: ${e.javaClass.simpleName}")
                 stopSelf()
                 return START_NOT_STICKY
             }
             showing = true
+            val network = SynaNetworks.network(this)
             scope.launch {
-                SynaNetworks.network(this@SynaNetworkService).peers.collect { peers ->
-                    val count = peers.values.count { it == PeerState.SECURED }
-                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(count))
-                }
+                combine(network.peers, network.locationSharing) { peers, sharing ->
+                    peers.values.count { it == PeerState.SECURED } to sharing
+                }.distinctUntilChanged().collect { (friends, sharing) -> show(friends, sharing) }
             }
         }
         // Not sticky: after the system kills us there is no logged-in session to restore.
         return START_NOT_STICKY
+    }
+
+    /** Update the notification; re-promote only when the location type has to change. */
+    private fun show(friends: Int, sharing: Boolean) {
+        if (sharing != withLocation) {
+            val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                (if (sharing) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+            try {
+                startForeground(NOTIFICATION_ID, notification(friends, sharing), types)
+                withLocation = sharing
+                return
+            } catch (e: RuntimeException) {           // SecurityException: no location permission, or app not visible
+                Log.w(TAG, "could not ${if (sharing) "add" else "drop"} the location type: ${e.javaClass.simpleName}")
+            }
+        }
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(friends, sharing))
     }
 
     override fun onDestroy() {
@@ -68,7 +91,7 @@ class SynaNetworkService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(securedFriends: Int): Notification {
+    private fun notification(securedFriends: Int, sharing: Boolean): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.syna_channel_online), NotificationManager.IMPORTANCE_LOW),
@@ -82,7 +105,10 @@ class SynaNetworkService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_syna_online)
             .setContentTitle(getString(R.string.syna_online_title))
-            .setContentText(resources.getQuantityString(R.plurals.syna_online_friends, securedFriends, securedFriends))
+            .setContentText(
+                resources.getQuantityString(R.plurals.syna_online_friends, securedFriends, securedFriends) +
+                    if (sharing) getString(R.string.syna_online_sharing) else "",
+            )
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

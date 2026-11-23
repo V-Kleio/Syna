@@ -102,6 +102,7 @@ class FakeSynaNetwork(
         script?.cancel()
         script = null
         session = null
+        _locationSharing.value = false
         _peers.value = emptyMap()
         _status.value = NetworkStatus.Stopped
     }
@@ -124,10 +125,16 @@ class FakeSynaNetwork(
     }
 
     override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
-        friends.associate { friend ->
-            val result = if (_peers.value[friend.peerId] == PeerState.SECURED) SendResult.Sent else SendResult.NotConnected
-            friend.peerId to result
+        _peers.value.filterValues { it == PeerState.SECURED }.mapValues {
+            if (_locationSharing.value) SendResult.Sent else SendResult.Error(IllegalStateException("Location sharing is off"))
         }
+
+    private val _locationSharing = MutableStateFlow(false)
+    override val locationSharing: StateFlow<Boolean> = _locationSharing.asStateFlow()
+
+    override fun setLocationSharing(enabled: Boolean) {
+        _locationSharing.value = enabled
+    }
 
     // ------------------------------------------------------------------ helpers for previews and tests
 

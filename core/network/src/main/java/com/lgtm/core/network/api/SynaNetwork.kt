@@ -33,6 +33,20 @@ interface SynaNetwork {
 
     suspend fun send(to: PeerId, message: Outgoing): SendResult
 
-    /** Send one location fix to every SECURED friend. M2 calls this only while sharing is on (NFR-08). */
+    /**
+     * Send one location fix to every SECURED friend (plan 9.2). Sends nothing while
+     * [locationSharing] is off: each SECURED friend then gets [SendResult.Error]. Use
+     * [LocationThrottle] to decide which fixes to send (moved 10 m, or 30 s passed).
+     */
     suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult>
+
+    /** True while the user shares their location (NFR-08). The notification says so. */
+    val locationSharing: StateFlow<Boolean>
+
+    /**
+     * M2 calls this when the user switches sharing on or off (added Nov 23). Call it from the UI,
+     * while the app is visible: only then does Android let the service add the `location` type,
+     * which keeps GPS working with the screen off. [stop] switches it off.
+     */
+    fun setLocationSharing(enabled: Boolean)
 }

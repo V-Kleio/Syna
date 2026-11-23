@@ -173,6 +173,7 @@ class SecureMessagingTest {
         wait(1_000)
 
         val fix = Outgoing.Location(37.5665, 126.978, 8.5f, 1_762_650_000_000)
+        alice.net.setLocationSharing(true)
         val results = alice.net.broadcastLocation(fix)
         wait(100)
 
@@ -181,6 +182,42 @@ class SecureMessagingTest {
         assertEquals(listOf(expected), bob.received)
         assertEquals(listOf(expected), carol.received)
         assertTrue(alice.reports.isEmpty())
+    }
+
+    @Test
+    fun `nothing is sent while location sharing is off, and stop switches it off`() = runTest {
+        val (alice, bob) = securedFriends()
+        val fix = Outgoing.Location(1.0, 2.0, 3f, 4)
+
+        val results = alice.net.broadcastLocation(fix)
+        wait(100)
+        assertTrue(results.getValue(bob.peerId) is SendResult.Error)       // consent checked here too
+        assertTrue(bob.received.isEmpty())
+
+        alice.net.setLocationSharing(true)
+        alice.net.stop()
+        assertEquals(false, alice.net.locationSharing.value)             // logout ends sharing
+    }
+
+    @Test
+    fun `an older fix arriving late is dropped, until the next session`() = runTest {
+        val (alice, bob) = securedFriends()
+        alice.net.setLocationSharing(true)
+
+        alice.net.broadcastLocation(Outgoing.Location(1.0, 1.0, 5f, fixTime = 2_000))
+        alice.net.broadcastLocation(Outgoing.Location(9.0, 9.0, 5f, fixTime = 1_000))   // older
+        alice.net.broadcastLocation(Outgoing.Location(2.0, 2.0, 5f, fixTime = 3_000))
+        wait(100)
+        assertEquals(listOf(2_000L, 3_000L), bob.received.map { (it as Incoming.Location).fixTime })
+
+        // Alice's clock jumped back. After a reconnect her fixes are believed again.
+        air.setInRange(alice.transport, bob.transport, false)
+        wait(1_000)
+        air.setInRange(alice.transport, bob.transport, true)
+        wait(12_000)
+        alice.net.broadcastLocation(Outgoing.Location(3.0, 3.0, 5f, fixTime = 500))
+        wait(100)
+        assertEquals(500L, (bob.received.last() as Incoming.Location).fixTime)
     }
 
     @Test
