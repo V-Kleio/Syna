@@ -28,6 +28,10 @@ internal class LoopbackAir {
     private val apart = mutableSetOf<Set<String>>()
     private val links = mutableSetOf<Set<String>>()
 
+    /** Decides whether a connection request gets through; false fails it like Nearby does. */
+    @Volatile
+    var allowConnect: (from: String, to: String) -> Boolean = { _, _ -> true }
+
     /** Simulate "glare": both phones dialled at the same moment, so both think they are the caller. */
     @Volatile
     var bothThinkTheyDialled = false
@@ -128,6 +132,11 @@ internal class LoopbackTransport(private val air: LoopbackAir, val id: String) :
                 Result.failure(IllegalStateException("$endpointId is not discovered"))
             }
             air.linked(this, target) -> Result.success(Unit)   // like STATUS_ALREADY_CONNECTED_TO_ENDPOINT
+            !air.allowConnect(id, endpointId) -> {
+                // NearbyTransport reports a refused request both ways: an event and the result.
+                _events.tryEmit(TransportEvent.ConnectionFailed(endpointId, "refused"))
+                Result.failure(IllegalStateException("$endpointId refused the connection"))
+            }
             else -> {
                 air.link(this, target)
                 Result.success(Unit)

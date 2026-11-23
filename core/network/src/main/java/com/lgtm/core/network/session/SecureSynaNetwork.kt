@@ -59,6 +59,11 @@ import java.security.SecureRandom
  * - They rejected us as not trusted: NOT_MUTUAL, no redial until my friend list changes
  *   (or they dial me once they have scanned my QR). A deleted friend's session is closed (T9).
  *
+ * Staying alive (plan 7.4): every SECURED link sends a ping each [PING_INTERVAL_MS]. A link that
+ * delivered no authenticated frame for [SILENCE_TIMEOUT_MS] is closed (LOST): Nearby can take a long
+ * time to notice a phone that walked away. Only frames that pass the GCM check count, so nobody
+ * can keep a dead session looking alive. Reconnects back off per friend ([Backoff]).
+ *
  * Messages (plan 9): chats and locations travel as sealed DATA frames. A received chat is emitted
  * on [incoming] and ACKed, even if M2 has seen its messageId before, so the sender stops retrying.
  * An ACK gives a [DeliveryReport] with delivered = true; none within [ACK_TIMEOUT_MS] gives false.
@@ -177,12 +182,20 @@ internal class SecureSynaNetwork(
         /** The fallback-dial timer, or the handshake timeout once connected. */
         var timer: Job? = null
 
+        /** Once secured: pings and the silence check. */
+        var keepAlive: Job? = null
+
+        /** Clock time of the last authenticated frame from them. */
+        var lastHeard = 0L
+
         val handshaking get() = initiator != null || responder != null
         val securedPeer get() = session?.peer?.peerId
 
         fun close() {
             timer?.cancel()
             timer = null
+            keepAlive?.cancel()
+            keepAlive = null
             initiator = null
             responder = null
             session?.channel?.close()
@@ -201,6 +214,7 @@ internal class SecureSynaNetwork(
         private val notMutual = mutableSetOf<PeerId>()
         private val lost = mutableSetOf<PeerId>()
         private val failures = FailureWindow(clock)
+        private val backoff = Backoff()
 
         /** Chats sent and not ACKed yet, keyed by (friend, messageId), with their timeout. */
         private val awaitingAck = mutableMapOf<Pair<PeerId, String>, Job>()
@@ -263,8 +277,11 @@ internal class SecureSynaNetwork(
                 is TransportEvent.Connected -> onConnected(event)
                 is TransportEvent.ConnectionFailed -> {
                     val link = links[event.endpointId] ?: return
+                    // Nearby reports a refused request twice (connect() result and this event); dial() handled it.
+                    if (!link.dialling) return
                     link.dialling = false
-                    later(link, FALLBACK_DIAL_MS)
+                    backoff.failed(link.hint)
+                    considerDialling(link)
                 }
                 is TransportEvent.Disconnected -> links[event.endpointId]?.let { onDisconnected(it) }
                 is TransportEvent.BytesReceived -> links[event.endpointId]?.let { onBytes(it, event.bytes) }
@@ -319,6 +336,7 @@ internal class SecureSynaNetwork(
             if (!link.connected) return
             val peer = link.securedPeer
             if (link.handshaking) failures.record(link.endpointId)   // ended before it was secured
+            backoff.failed(link.hint)                               // a drop or a failure: wait before redialling
             link.close()
             link.connected = false
             link.dialling = false
@@ -406,7 +424,10 @@ internal class SecureSynaNetwork(
 
         private suspend fun onSecureFrame(link: Link, secure: SecureSession, bytes: ByteArray) {
             when (val opened = secure.channel.open(bytes)) {
-                is Opened.Ok -> onMessage(link, secure.peer.peerId, opened.plaintext)
+                is Opened.Ok -> {
+                    link.lastHeard = clock()
+                    onMessage(link, secure.peer.peerId, opened.plaintext)
+                }
                 is Opened.Dropped -> log("dropped a frame from ${link.hint}: ${opened.reason}")
                 Opened.Closed -> {
                     log("too many bad frames from ${link.hint}, closing the session")
@@ -435,7 +456,7 @@ internal class SecureSynaNetwork(
                     it.cancel()
                     _deliveryReports.emit(DeliveryReport(from, message.id, delivered = true))
                 }
-                WireMessage.Ping -> Unit                       // step 9: liveness
+                WireMessage.Ping -> Unit                       // already counted in lastHeard
             }
         }
 
@@ -445,10 +466,12 @@ internal class SecureSynaNetwork(
             if (link.connected || link.dialling || !link.visible) return
             if (friendsMatching(link).none { it !in notMutual }) return
             val wait = failures.waitMs(link.endpointId)
+            val pause = backoff.delayMs(link.hint)
             when {
                 wait > 0 -> later(link, wait)
-                fallbackElapsed || myHint < link.hint -> dial(link)
-                else -> later(link, FALLBACK_DIAL_MS)
+                fallbackElapsed -> dial(link)
+                myHint < link.hint -> if (pause == 0L) dial(link) else later(link, pause)
+                else -> later(link, maxOf(FALLBACK_DIAL_MS, pause))
             }
         }
 
@@ -457,7 +480,8 @@ internal class SecureSynaNetwork(
             link.dialling = true
             if (transport.connect(link.endpointId).isFailure) {
                 link.dialling = false
-                later(link, FALLBACK_DIAL_MS)
+                backoff.failed(link.hint)
+                later(link, backoff.delayMs(link.hint))
             }
         }
 
@@ -482,9 +506,28 @@ internal class SecureSynaNetwork(
             val peer = secure.peer.peerId
             notMutual -= peer
             lost -= peer
+            backoff.succeeded(link.hint)
+            link.lastHeard = clock()
+            link.keepAlive = scope.launch(job) {
+                while (true) {
+                    delay(PING_INTERVAL_MS)
+                    post(this@Run) { checkAlive(link) }
+                }
+            }
             log("secured with ${peer.hint}")
             // One session per friend: a newer link replaces an older one (they restarted, new endpoint ID).
             links.values.filter { it !== link && it.securedPeer == peer }.forEach { transport.disconnect(it.endpointId) }
+        }
+
+        /** Every [PING_INTERVAL_MS] on a secured link: close it if silent too long, else ping. */
+        private suspend fun checkAlive(link: Link) {
+            if (links[link.endpointId] !== link || link.session == null) return
+            if (clock() - link.lastHeard >= SILENCE_TIMEOUT_MS) {
+                log("nothing from ${link.hint} for ${SILENCE_TIMEOUT_MS / 1000} s, closing")
+                transport.disconnect(link.endpointId)
+                return
+            }
+            sendSecure(link, WireMessage.Ping)
         }
 
         private fun fail(link: Link, reason: String) {
@@ -553,6 +596,8 @@ internal class SecureSynaNetwork(
         const val HANDSHAKE_TIMEOUT_MS = 10_000L
         const val REJECT_LINGER_MS = 2_000L
         const val ACK_TIMEOUT_MS = 10_000L
+        const val PING_INTERVAL_MS = 15_000L
+        const val SILENCE_TIMEOUT_MS = 45_000L               // 3 missed pings
 
         /** When one friend shows up on several links, the most advanced state wins. */
         private val RANK = mapOf(
