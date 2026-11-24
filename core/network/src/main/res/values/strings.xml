@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Foreground service notification (plan 8.1). M3 may translate these. -->
+    <string name="syna_channel_online">Online status</string>
+    <string name="syna_online_title">Syna is online</string>
+    <plurals name="syna_online_friends">
+        <item quantity="one">%d friend nearby</item>
+        <item quantity="other">%d friends nearby</item>
+    </plurals>
+    <string name="syna_online_stop">Stop</string>
+    <!-- Appended to the friends count while location sharing is on (NFR-08: the user can see it). -->
+    <string name="syna_online_sharing">" · sharing your location"</string>
+</resources>

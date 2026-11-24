@@ -124,7 +124,7 @@ fun TransportTestScreen(modifier: Modifier = Modifier) {
             Text(if (running) "Searching..." else "Not running", style = MaterialTheme.typography.bodySmall)
         }
         endpoints.values.sortedBy { it.name }.forEach { endpoint ->
-            val range = if (endpoint.visible) "" else " (out of range)"
+            val range = if (endpoint.visible) "" else " (connected, not seen by discovery)"
             Text("- ${endpoint.name}: ${endpoint.state}$range", style = MaterialTheme.typography.bodyMedium)
         }
 

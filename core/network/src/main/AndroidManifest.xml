@@ -5,7 +5,11 @@
   With minSdk 31 the legacy BLUETOOTH / BLUETOOTH_ADMIN / COARSE-only entries are not needed.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Wi-Fi upgrade path, only used by Nearby on API 31 -->
+    <!--
+      Wi-Fi upgrade path. Keep these WITHOUT maxSdkVersion: Google's setup page caps them at 31,
+      but Nearby still checks ACCESS_WIFI_STATE on newer phones and fails start with
+      MISSING_PERMISSION_ACCESS_WIFI_STATE (8032) if it is missing (found in W1 testing).
+    -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -25,4 +29,22 @@
     -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!--
+      Foreground service (plan 8.1). The connectedDevice type is allowed only while one Bluetooth
+      runtime permission is granted, which Nearby needs anyway. POST_NOTIFICATIONS (API 33+, runtime)
+      shows the notification; without it the service still runs, the notification is just hidden.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Added to the running service only while the user shares their location (step 10). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name=".service.SynaNetworkService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
+    </application>
 </manifest>

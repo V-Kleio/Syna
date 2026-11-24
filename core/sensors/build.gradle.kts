@@ -29,4 +29,7 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     api(project(":core:model"))
     api(libs.kotlinx.coroutines.android)
+
+    implementation(libs.play.services.location)           // Fused Location Provider (plan 9.3)
+    implementation(libs.kotlinx.coroutines.play.services) // Task.await()
 }

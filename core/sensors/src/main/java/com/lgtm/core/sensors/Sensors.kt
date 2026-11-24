@@ -5,7 +5,7 @@ import com.lgtm.core.model.Heading
 import kotlinx.coroutines.flow.Flow
 
 /**
- * GPS readings (plan section 9.3). Implementation (Fused Location Provider) arrives in W3.
+ * GPS readings (plan section 9.3). Implementation: [FusedLocationSource].
  * Collecting the flow starts updates; cancelling the collector stops them.
  */
 interface LocationSource {
@@ -15,7 +15,7 @@ interface LocationSource {
 
 /**
  * Compass heading from the rotation-vector sensor, relative to TRUE north (plan section 9.3).
- * Implementation arrives in W3.
+ * Implementation: [RotationHeadingSource].
  */
 interface HeadingSource {
     fun heading(): Flow<Heading>

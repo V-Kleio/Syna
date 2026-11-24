@@ -4,6 +4,7 @@ import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.DeliveryReport
 import com.lgtm.core.network.api.Incoming
+import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
@@ -27,7 +28,7 @@ import kotlin.math.sin
 /**
  * A scripted SynaNetwork for M2's repository work and M3's screens and previews (plan step 3).
  *
- * After [start]:
+ * After [start] (with any session; the fake ignores its TrustStore):
  * - each friend appears DISCOVERED -> CONNECTING -> SECURED, 1.5 s apart,
  * - says its greeting,
  * - then shares a location every 5 s, walking a small circle around its home point.
@@ -75,12 +76,20 @@ class FakeSynaNetwork(
     val lastLocations: StateFlow<Map<PeerId, GeoFix>> = _lastLocations.asStateFlow()
 
     private var script: Job? = null
+    private var session: NetworkSession? = null
     private var replyIndex = 0
 
     fun nameOf(peer: PeerId): String = friendOf(peer)?.displayName ?: peer.hint
 
-    override fun start() {
-        if (script?.isActive == true) return
+    override fun start(session: NetworkSession) {
+        val current = this.session
+        if (current != null) {
+            check(current.accountId == session.accountId) {
+                "Already running as account ${current.accountId}. Call stop() first."
+            }
+            return
+        }
+        this.session = session
         _status.value = NetworkStatus.Running
         script = scope.launch {
             friends.forEachIndexed { index, friend ->
@@ -92,6 +101,8 @@ class FakeSynaNetwork(
     override fun stop() {
         script?.cancel()
         script = null
+        session = null
+        _locationSharing.value = false
         _peers.value = emptyMap()
         _status.value = NetworkStatus.Stopped
     }
@@ -114,10 +125,16 @@ class FakeSynaNetwork(
     }
 
     override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
-        friends.associate { friend ->
-            val result = if (_peers.value[friend.peerId] == PeerState.SECURED) SendResult.Sent else SendResult.NotConnected
-            friend.peerId to result
+        _peers.value.filterValues { it == PeerState.SECURED }.mapValues {
+            if (_locationSharing.value) SendResult.Sent else SendResult.Error(IllegalStateException("Location sharing is off"))
         }
+
+    private val _locationSharing = MutableStateFlow(false)
+    override val locationSharing: StateFlow<Boolean> = _locationSharing.asStateFlow()
+
+    override fun setLocationSharing(enabled: Boolean) {
+        _locationSharing.value = enabled
+    }
 
     // ------------------------------------------------------------------ helpers for previews and tests
 

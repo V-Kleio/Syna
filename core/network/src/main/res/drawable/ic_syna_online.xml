@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon for "Syna is online": two linked dots. White on transparent, as Android requires. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6,9a3,3 0,1 1,0 6a3,3 0,1 1,0 -6zM18,9a3,3 0,1 1,0 6a3,3 0,1 1,0 -6zM8.5,11h7v2h-7z" />
+</vector>
