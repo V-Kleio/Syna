@@ -127,7 +127,16 @@ private const val OSM_STYLE_JSON = """
   },
   "layers": [
     { "id": "bg", "type": "background", "paint": { "background-color": "#0f131c" } },
-    { "id": "osm", "type": "raster", "source": "osm" }
+    {
+      "id": "osm",
+      "type": "raster",
+      "source": "osm",
+      "paint": {
+        "raster-saturation": -0.85,
+        "raster-brightness-max": 0.55,
+        "raster-contrast": 0.1
+      }
+    }
   ]
 }
 """
