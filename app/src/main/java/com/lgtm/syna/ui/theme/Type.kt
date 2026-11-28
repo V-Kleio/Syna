@@ -2,19 +2,24 @@ package com.lgtm.syna.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.lgtm.syna.R
 
 /**
  * Stitch type scale (see PLAN.md §1.2).
  *
- * Inter and JetBrains Mono are loaded from Google Fonts in the HTML and are not
- * bundled; no dependency is added here. SansSerif/Monospace preserve every
- * size/line/weight/tracking value of the design.
+ * Sans is the platform sans (Inter is not bundled yet); mono is IBM Plex Mono,
+ * bundled in res/font so technical readouts look the same on every device.
  */
 private val Sans = FontFamily.SansSerif   // closest bundled match to Inter
-private val Mono = FontFamily.Monospace   // closest bundled match to JetBrains Mono
+private val Mono = FontFamily(
+    Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
+)
 
 /**
  * Explicit design styles for screens where the Stitch scale matters.
