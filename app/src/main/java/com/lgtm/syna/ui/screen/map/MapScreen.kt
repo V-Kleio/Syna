@@ -1,17 +1,12 @@
 package com.lgtm.syna.ui.screen.map
 
+import android.graphics.PointF
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,8 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,19 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,20 +50,17 @@ import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.FriendPin
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
+import com.lgtm.syna.ui.components.SynaMapView
 import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaMeshLine
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceBright
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
-import com.lgtm.syna.ui.theme.SynaTealDeep
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
@@ -83,6 +68,13 @@ import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
+import kotlin.math.roundToInt
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+
+private const val MAP_ZOOM = 15.0
+private val PIN_WIDTH = 120.dp
 
 @Composable
 fun MapTab(
@@ -102,11 +94,6 @@ fun MapTab(
 
     var trackedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
-
-    // Pan/zoom is presentation state only: it never touches the location source.
-    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
-    var panX by rememberSaveable { mutableFloatStateOf(0f) }
-    var panY by rememberSaveable { mutableFloatStateOf(0f) }
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
@@ -137,23 +124,10 @@ fun MapTab(
     }
 
     val myFix = my
-    val maxMeters = vm.friends
-        .mapNotNull { friend ->
-            val fix = locations[friend.peerId]
-            if (myFix != null && fix != null) RadarMath.distanceMeters(myFix, fix) else null
-        }
-        .maxOrNull()
-        ?: 1.0
-
-    val pins = vm.friends.mapIndexed { index, friend ->
+    val pins = vm.friends.map { friend ->
         val fix = locations[friend.peerId]
         val distance = if (myFix != null && fix != null) RadarMath.distanceMeters(myFix, fix) else null
         val bearing = if (myFix != null && fix != null) RadarMath.bearingDeg(myFix, fix) else null
-        val position = if (bearing != null && distance != null) {
-            RadarMath.projectToMap(bearing, distance, maxMeters)
-        } else {
-            FALLBACK_ANCHORS[index % FALLBACK_ANCHORS.size]
-        }
         MapPinData(
             friend = friend,
             state = peers[friend.peerId] ?: PeerState.LOST,
@@ -161,7 +135,6 @@ fun MapTab(
             distanceMeters = distance,
             bearingDeg = bearing,
             accuracyM = fix?.accuracyM,
-            position = position,
         )
     }
 
@@ -173,60 +146,69 @@ fun MapTab(
     Column(Modifier.fillMaxSize().background(SynaBg)) {
         MapHeader(liveCount = liveCount)
 
-        BoxWithConstraints(
+        Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clipToBounds()
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { selectedValue = null })
-                }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, panChange, zoomChange, _ ->
-                        val nextZoom = (zoom * zoomChange).coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM)
-                        val maxPanX = size.width * (nextZoom - 1f) / 2f
-                        val maxPanY = size.height * (nextZoom - 1f) / 2f
-                        zoom = nextZoom
-                        panX = (panX + panChange.x).coerceIn(-maxPanX, maxPanX)
-                        panY = (panY + panChange.y).coerceIn(-maxPanY, maxPanY)
-                    }
-                },
+                .clipToBounds(),
         ) {
-            val mapWidth = maxWidth
-            val mapHeight = maxHeight
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = zoom
-                        scaleY = zoom
-                        translationX = panX
-                        translationY = panY
-                    },
-            ) {
-                MapTacticalCanvas(
-                    selectedPosition = selected?.position,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            var map by remember { mutableStateOf<MapLibreMap?>(null) }
+            var cameraTick by remember { mutableIntStateOf(0) }
 
-                pins.forEach { pin ->
-                    val isFocus = pin.friend.peerId == selected?.friend?.peerId
-                    MapPin(
-                        pin = pin,
-                        targetX = mapWidth * pin.position.x - PIN_WIDTH / 2f,
-                        targetY = mapHeight * pin.position.y - if (isFocus) 22.dp else 18.dp,
-                        focus = isFocus,
-                        onClick = {
-                            haptics.tap()
-                            selectedValue = pin.friend.peerId.value
-                        },
-                    )
+            SynaMapView(
+                myLocation = my,
+                modifier = Modifier.fillMaxSize(),
+                onMapReady = { map = it },
+                onCameraChanged = { cameraTick++ },
+                onTapEmpty = { selectedValue = null },
+            )
+
+            val currentMap = map
+
+            // Re-project on every camera move so pins stay glued to their coordinates.
+            val projectedPins = remember(pins, cameraTick, currentMap) {
+                if (currentMap == null) {
+                    emptyList()
+                } else {
+                    pins.mapNotNull { pin ->
+                        val fix = pin.fix ?: return@mapNotNull null
+                        val point = runCatching {
+                            currentMap.projection.toScreenLocation(LatLng(fix.lat, fix.lon))
+                        }.getOrNull() ?: return@mapNotNull null
+                        pin to point
+                    }
                 }
+            }
 
-                // "You" always sits at the projection centre (50 %, 58 %).
+            projectedPins.forEach { (pin, point) ->
+                MapPinAt(
+                    pin = pin,
+                    point = point,
+                    focus = pin.friend.peerId == selected?.friend?.peerId,
+                    onClick = {
+                        haptics.tap()
+                        selectedValue = pin.friend.peerId.value
+                    },
+                )
+            }
+
+            val mePoint = remember(my, cameraTick, currentMap) {
+                val latLng = my?.let { LatLng(it.lat, it.lon) }
+                if (latLng == null || currentMap == null) {
+                    null
+                } else {
+                    runCatching { currentMap.projection.toScreenLocation(latLng) }.getOrNull()
+                }
+            }
+            mePoint?.let { point ->
                 Box(
-                    modifier = Modifier
-                        .offset(x = mapWidth * 0.5f - 30.dp, y = mapHeight * 0.58f - 18.dp)
+                    Modifier
+                        .offset {
+                            IntOffset(
+                                (point.x - 30.dp.toPx()).roundToInt(),
+                                (point.y - 18.dp.toPx()).roundToInt(),
+                            )
+                        }
                         .width(60.dp),
                     contentAlignment = Alignment.TopCenter,
                 ) {
@@ -237,11 +219,10 @@ fun MapTab(
             MapRecenter(
                 onRecenter = {
                     haptics.tap()
-                    zoom = 1f
-                    panX = 0f
-                    panY = 0f
-                    selectedValue = pins.firstOrNull { it.state == PeerState.SECURED }
-                        ?.friend?.peerId?.value
+                    val target = my?.let { LatLng(it.lat, it.lon) }
+                    if (target != null) {
+                        currentMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, MAP_ZOOM), 600)
+                    }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -259,6 +240,13 @@ fun MapTab(
                         .align(Alignment.Center)
                         .fillMaxWidth()
                         .padding(horizontal = 32.dp),
+                )
+            } else if (projectedPins.isEmpty()) {
+                Text(
+                    text = "Waiting for location fixes",
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+                    style = SynaType.Caption,
+                    color = SynaTextLo,
                 )
             }
 
@@ -312,7 +300,7 @@ private fun MapHeader(liveCount: Int) {
 }
 
 // ---------------------------------------------------------------------------
-// Map data + canvas
+// Map data + projected pins
 // ---------------------------------------------------------------------------
 
 private data class MapPinData(
@@ -322,45 +310,23 @@ private data class MapPinData(
     val distanceMeters: Double?,
     val bearingDeg: Float?,
     val accuracyM: Float?,
-    val position: Offset,
 )
 
-private val FALLBACK_ANCHORS = listOf(
-    Offset(0.68f, 0.35f),
-    Offset(0.24f, 0.30f),
-    Offset(0.82f, 0.68f),
-    Offset(0.35f, 0.76f),
-)
-
-private const val MIN_MAP_ZOOM = 1f
-private const val MAX_MAP_ZOOM = 2.5f
-private val PIN_WIDTH = 120.dp
-
-/**
- * A pin whose offset follows the live fix with a short tween instead of snapping.
- * The transform layer scales the whole pin layer, so taps still resolve correctly.
- */
 @Composable
-private fun MapPin(
+private fun MapPinAt(
     pin: MapPinData,
-    targetX: Dp,
-    targetY: Dp,
+    point: PointF,
     focus: Boolean,
     onClick: () -> Unit,
 ) {
-    val x by animateDpAsState(
-        targetValue = targetX,
-        animationSpec = tween(durationMillis = 600),
-        label = "mapPinX",
-    )
-    val y by animateDpAsState(
-        targetValue = targetY,
-        animationSpec = tween(durationMillis = 600),
-        label = "mapPinY",
-    )
     Box(
-        modifier = Modifier
-            .offset(x = x, y = y)
+        Modifier
+            .offset {
+                IntOffset(
+                    (point.x - PIN_WIDTH.toPx() / 2f).roundToInt(),
+                    (point.y - (if (focus) 22.dp.toPx() else 18.dp.toPx())).roundToInt(),
+                )
+            }
             .width(PIN_WIDTH),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -370,130 +336,6 @@ private fun MapPin(
             distanceMeters = pin.distanceMeters,
             focus = focus,
             onClick = onClick,
-        )
-    }
-}
-
-@Composable
-private fun MapTacticalCanvas(
-    selectedPosition: Offset?,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier) {
-        drawTacticalGrid()
-        drawContours()
-
-        val centre = Offset(size.width * 0.5f, size.height * 0.58f)
-
-        // Soft heading cone.
-        val cone = Path().apply {
-            moveTo(centre.x, centre.y)
-            lineTo(size.width * 0.75f, size.height * 0.20f)
-            lineTo(size.width * 0.52f, size.height * 0.28f)
-            close()
-        }
-        drawPath(
-            path = cone,
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    SynaTealMuted.copy(alpha = 0.14f),
-                    SynaTealDeep.copy(alpha = 0.03f),
-                    SynaTealDeep.copy(alpha = 0.0f),
-                ),
-                center = centre,
-                radius = size.minDimension * 0.72f,
-            ),
-        )
-
-        // One pair of maritime range rings.
-        drawCircle(
-            color = SynaTealDeep.copy(alpha = 0.18f),
-            radius = 65.dp.toPx(),
-            center = centre,
-            style = Stroke(width = 1.dp.toPx()),
-        )
-        drawCircle(
-            color = SynaTealDeep.copy(alpha = 0.12f),
-            radius = 130.dp.toPx(),
-            center = centre,
-            style = Stroke(
-                width = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())),
-            ),
-        )
-
-        // P2P ranging vector to the selected peer.
-        if (selectedPosition != null) {
-            val target = Offset(size.width * selectedPosition.x, size.height * selectedPosition.y)
-            drawLine(
-                color = SynaGlow.copy(alpha = 0.45f),
-                start = centre,
-                end = target,
-                strokeWidth = 1.2.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-            )
-        }
-    }
-}
-
-private fun DrawScope.drawTacticalGrid() {
-    val step = 48.dp.toPx()
-    var x = 0f
-    while (x <= size.width) {
-        drawLine(
-            color = SynaSurface,
-            start = Offset(x, 0f),
-            end = Offset(x, size.height),
-            strokeWidth = 0.8.dp.toPx(),
-        )
-        x += step
-    }
-    var y = 0f
-    while (y <= size.height) {
-        drawLine(
-            color = SynaSurface,
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
-            strokeWidth = 0.8.dp.toPx(),
-        )
-        y += step
-    }
-    var gx = step / 2f
-    while (gx < size.width) {
-        var gy = step / 2f
-        while (gy < size.height) {
-            drawCircle(SynaSurfaceBright, radius = 0.8.dp.toPx(), center = Offset(gx, gy))
-            gy += step
-        }
-        gx += step
-    }
-}
-
-private fun DrawScope.drawContours() {
-    val sx = size.width / 390f
-    val sy = size.height / 520f
-    fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
-
-    fun contour(block: Path.() -> Unit): Path = Path().apply(block)
-
-    val paths = listOf(
-        contour {
-            moveTo(p(-20f, 140f).x, p(-20f, 140f).y)
-            cubicTo(p(70f, 100f).x, p(70f, 100f).y, p(120f, 200f).x, p(120f, 200f).y, p(200f, 160f).x, p(200f, 160f).y)
-            cubicTo(p(280f, 120f).x, p(280f, 120f).y, p(330f, 170f).x, p(330f, 170f).y, p(410f, 130f).x, p(410f, 130f).y)
-        },
-        contour {
-            moveTo(p(-20f, 300f).x, p(-20f, 300f).y)
-            cubicTo(p(70f, 250f).x, p(70f, 250f).y, p(120f, 340f).x, p(120f, 340f).y, p(220f, 290f).x, p(220f, 290f).y)
-            cubicTo(p(320f, 240f).x, p(320f, 240f).y, p(360f, 330f).x, p(360f, 330f).y, p(410f, 300f).x, p(410f, 300f).y)
-        },
-    )
-
-    paths.forEach { path ->
-        drawPath(
-            path = path,
-            color = SynaMeshLine.copy(alpha = 0.30f),
-            style = Stroke(width = 1.dp.toPx()),
         )
     }
 }
