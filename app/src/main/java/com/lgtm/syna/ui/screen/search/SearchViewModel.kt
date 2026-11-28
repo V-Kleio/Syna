@@ -31,6 +31,7 @@ data class SearchGroup(
  */
 class SearchViewModel(
     private val identity: IdentityManager,
+    private val accountId: String,
     private val network: FakeSynaNetwork,
 ) : ViewModel() {
 
@@ -39,7 +40,7 @@ class SearchViewModel(
     /** The same local transcript Chat reads; the screen recomputes matches on change. */
     val transcript: StateFlow<List<FakeChatLine>> = network.transcript
 
-    fun hasIdentity(): Boolean = identity.hasIdentity()
+    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
 
     fun search(query: String, lines: List<FakeChatLine>): List<SearchGroup> =
         searchTranscript(query, friends, lines)

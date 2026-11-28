@@ -96,7 +96,7 @@ fun PeerDetailsScreen(
     onTrack: () -> Unit,
 ) {
     val vm: PeerDetailsViewModel = viewModel(key = "peer-${peer.value}") {
-        PeerDetailsViewModel(container.identity, container.network, container.location, peer)
+        PeerDetailsViewModel(container.identity, container.accountId, container.network, container.location, peer)
     }
     val peers by vm.peers.collectAsStateWithLifecycle()
     val locations by vm.lastLocations.collectAsStateWithLifecycle()

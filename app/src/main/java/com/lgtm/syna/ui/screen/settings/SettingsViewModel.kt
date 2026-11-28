@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 class SettingsViewModel(
     private val identity: IdentityManager,
+    private val accountId: String,
     network: FakeSynaNetwork,
     location: LocationSource,
 ) : ViewModel() {
@@ -58,21 +59,21 @@ class SettingsViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun hasIdentity(): Boolean = identity.hasIdentity()
+    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
 
     /**
      * First 8 public-key bytes, uppercase and grouped in fours
      * (`F92A-88C1-4B90-E07F`). An em dash keeps the row honest before onboarding.
      */
-    fun peerIdHex(): String = IdentityFormat.publicKeyId(identity) ?: "—"
+    fun peerIdHex(): String = IdentityFormat.publicKeyId(identity, accountId) ?: "—"
 
     /** `@elena.mesh` style handle derived from the peer-id hint. */
-    fun handle(): String = IdentityFormat.handle(identity) ?: "@node"
+    fun handle(): String = IdentityFormat.handle(identity, accountId) ?: "@node"
 
     /** Real pairing payload, or null when there is no identity to share. */
     fun myQrPayload(displayName: String): String? =
-        if (identity.hasIdentity()) identity.myQrPayload(displayName) else null
+        if (identity.hasIdentity(accountId)) identity.qrPayload(accountId, displayName) else null
 
     /** The only supported destructive action: removes the local identity key. */
-    fun wipe() = identity.wipe()
+    fun wipe() = identity.wipe(accountId)
 }

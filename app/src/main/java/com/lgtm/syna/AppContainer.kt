@@ -1,8 +1,10 @@
 package com.lgtm.syna
 
 import com.lgtm.core.network.api.IdentityManager
+import com.lgtm.core.network.api.TrustStore
 import com.lgtm.core.network.fake.FakeIdentityManager
 import com.lgtm.core.network.fake.FakeSynaNetwork
+import com.lgtm.core.network.fake.FakeTrustStore
 import com.lgtm.core.sensors.HeadingSource
 import com.lgtm.core.sensors.LocationSource
 import com.lgtm.syna.fake.FakeHeadingSource
@@ -17,6 +19,9 @@ import kotlinx.coroutines.SupervisorJob
  */
 class AppContainer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val accountId: String = "local"
+    val trustStore: TrustStore = FakeTrustStore()
 
     val identity: IdentityManager = FakeIdentityManager()
     val network: FakeSynaNetwork = FakeSynaNetwork(scope)

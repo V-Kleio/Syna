@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 class ProfileViewModel(
     private val identity: IdentityManager,
+    private val accountId: String,
     network: FakeSynaNetwork,
     location: LocationSource,
 ) : ViewModel() {
@@ -70,15 +71,15 @@ class ProfileViewModel(
     /** The real local contact count (2 today); never hardcoded in the UI. */
     val friendCount: Int = network.friends.size
 
-    fun hasIdentity(): Boolean = identity.hasIdentity()
+    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
 
-    fun peerIdShort(): String? = IdentityFormat.peerIdShort(identity)
+    fun peerIdShort(): String? = IdentityFormat.peerIdShort(identity, accountId)
 
-    fun fullPeerId(): String? = IdentityFormat.fullPeerId(identity)
+    fun fullPeerId(): String? = IdentityFormat.fullPeerId(identity, accountId)
 
-    fun handle(): String? = IdentityFormat.handle(identity)
+    fun handle(): String? = IdentityFormat.handle(identity, accountId)
 
     /** Real pairing payload, or null when there is no identity to share. */
     fun qrPayload(name: String): String? =
-        if (identity.hasIdentity()) identity.myQrPayload(name) else null
+        if (identity.hasIdentity(accountId)) identity.qrPayload(accountId, name) else null
 }

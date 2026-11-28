@@ -112,7 +112,13 @@ fun HomeScreen(
     onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
-        HomeViewModel(container.network, container.location, container.identity)
+        HomeViewModel(
+            container.network,
+            container.location,
+            container.identity,
+            container.accountId,
+            container.trustStore,
+        )
     }
     LaunchedEffect(Unit) { vm.start() }
     var tabIndex by rememberSaveable { mutableIntStateOf(HomeTab.CHATS.ordinal) }

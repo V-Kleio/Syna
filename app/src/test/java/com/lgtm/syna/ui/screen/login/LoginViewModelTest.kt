@@ -1,6 +1,7 @@
 package com.lgtm.syna.ui.screen.login
 
 import com.lgtm.core.network.fake.FakeIdentityManager
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -11,60 +12,62 @@ import org.junit.Test
 
 class LoginViewModelTest {
 
+    private val accountId = "test-account"
+
     @Test
     fun noIdentitySignInCreatesOneAndReturnsARealPayload() {
         val identity = FakeIdentityManager()
-        val vm = LoginViewModel(identity)
+        val vm = LoginViewModel(identity, accountId)
 
         assertFalse(vm.hasIdentity())
         assertNull(vm.peerIdShort())
         assertNull(vm.fullPeerId())
         assertNull(vm.handle())
 
-        val result = vm.signIn("  Raven-1  ")
+        val result = runBlocking { vm.signIn("  Raven-1  ") }
 
         assertTrue(result.isSuccess)
         assertTrue(vm.hasIdentity())
         assertNotNull(vm.peerIdShort())
         assertNotNull(vm.fullPeerId())
         assertNotNull(vm.handle())
-        assertTrue(identity.myQrPayload("Raven-1").startsWith("syna://fake/"))
+        assertTrue(identity.qrPayload(accountId, "Raven-1").startsWith("syna://v1/"))
     }
 
     @Test
     fun signInDoesNotRotateAKeyThatAlreadyExists() {
         val identity = FakeIdentityManager()
-        val first = identity.createIdentity()
-        val vm = LoginViewModel(identity)
+        val first = runBlocking { identity.createIdentity(accountId) }
+        val vm = LoginViewModel(identity, accountId)
 
-        assertTrue(vm.signIn("Another name").isSuccess)
+        assertTrue(runBlocking { vm.signIn("Another name") }.isSuccess)
 
-        assertEquals(first.peerId, identity.myIdentity().peerId)
+        assertEquals(first.peerId, identity.identityOf(accountId).peerId)
     }
 
     @Test
     fun replaceCreatesANewLocalKey() {
         val identity = FakeIdentityManager()
-        val first = identity.createIdentity()
-        val vm = LoginViewModel(identity)
+        val first = runBlocking { identity.createIdentity(accountId) }
+        val vm = LoginViewModel(identity, accountId)
 
-        assertTrue(vm.replace("Raven-1").isSuccess)
+        assertTrue(runBlocking { vm.replace("Raven-1") }.isSuccess)
 
-        assertNotEquals(first.peerId, identity.myIdentity().peerId)
+        assertNotEquals(first.peerId, identity.identityOf(accountId).peerId)
     }
 
     @Test
     fun blankCallsignNeverCreatesAKey() {
         val identity = FakeIdentityManager()
-        val vm = LoginViewModel(identity)
+        val vm = LoginViewModel(identity, accountId)
 
-        assertTrue(vm.signIn("   ").isFailure)
+        assertTrue(runBlocking { vm.signIn("   ") }.isFailure)
         assertFalse(vm.hasIdentity())
     }
 
     @Test
     fun emptyExistingNameFallsBackToLocalNode() {
-        val vm = LoginViewModel(FakeIdentityManager())
+        val vm = LoginViewModel(FakeIdentityManager(), accountId)
 
         assertEquals("Local Node", vm.existingName(""))
         assertEquals("Raven-1", vm.existingName("  Raven-1  "))
@@ -72,7 +75,7 @@ class LoginViewModelTest {
 
     @Test
     fun callsignIsLimitedToTwentyFourCharacters() {
-        val vm = LoginViewModel(FakeIdentityManager())
+        val vm = LoginViewModel(FakeIdentityManager(), accountId)
 
         assertEquals(24, vm.existingName("a".repeat(40)).length)
     }

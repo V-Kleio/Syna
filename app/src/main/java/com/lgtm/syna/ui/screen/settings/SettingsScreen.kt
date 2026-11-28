@@ -112,7 +112,7 @@ fun SettingsScreen(
     onWipeComplete: () -> Unit,
 ) {
     val vm: SettingsViewModel = viewModel {
-        SettingsViewModel(container.identity, container.network, container.location)
+        SettingsViewModel(container.identity, container.accountId, container.network, container.location)
     }
     val status by vm.status.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()

@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.IdentityManager
+import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
+import com.lgtm.core.network.api.TrustStore
 import com.lgtm.core.network.fake.FakeChatLine
 import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.core.network.fake.FakeSynaNetwork
@@ -26,6 +28,8 @@ class HomeViewModel(
     private val network: FakeSynaNetwork,
     location: LocationSource,
     private val identity: IdentityManager,
+    private val accountId: String,
+    private val trustStore: TrustStore,
 ) : ViewModel() {
     val status: StateFlow<NetworkStatus> = network.status
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
@@ -43,7 +47,7 @@ class HomeViewModel(
     /** Transient confirmation line for the check-in ribbon; null when idle. */
     val checkInMessage: StateFlow<String?> = _checkInMessage.asStateFlow()
 
-    fun start() = network.start()
+    fun start() = network.start(NetworkSession(accountId, trustStore))
 
     fun nameOf(peer: PeerId): String = network.nameOf(peer)
 
@@ -53,7 +57,7 @@ class HomeViewModel(
      * of a placeholder QR.
      */
     fun myQrPayload(name: String): String? =
-        if (identity.hasIdentity()) identity.myQrPayload(name) else null
+        if (identity.hasIdentity(accountId)) identity.qrPayload(accountId, name) else null
 
     /**
      * Broadcast the current fix with the existing [FakeSynaNetwork.broadcastLocation]

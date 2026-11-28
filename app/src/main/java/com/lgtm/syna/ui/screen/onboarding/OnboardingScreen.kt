@@ -81,7 +81,7 @@ fun OnboardingScreen(
     onReturning: () -> Unit,
     onContinue: (String) -> Unit,
 ) {
-    val vm: OnboardingViewModel = viewModel { OnboardingViewModel(container.identity) }
+    val vm: OnboardingViewModel = viewModel { OnboardingViewModel(container.identity, container.accountId) }
     val returning = remember { vm.hasIdentity() }
     var name by rememberSaveable { mutableStateOf("") }
     var state by rememberSaveable { mutableStateOf(CreateState.Idle) }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 class PeerDetailsViewModel(
     private val identity: IdentityManager,
+    private val accountId: String,
     network: FakeSynaNetwork,
     location: LocationSource,
     val peerId: PeerId,
@@ -38,7 +39,7 @@ class PeerDetailsViewModel(
     /** Null when this peer is not in the local contact list. */
     val friend: FakeFriend? = network.friends.firstOrNull { it.peerId == peerId }
 
-    fun hasIdentity(): Boolean = identity.hasIdentity()
+    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
 
     fun displayName(): String = friend?.displayName ?: peerId.hint
 
@@ -49,8 +50,8 @@ class PeerDetailsViewModel(
      */
     fun safetyCode(): String? {
         val contact = friend ?: return null
-        if (!identity.hasIdentity()) return null
-        return runCatching { identity.safetyCode(contact.identity) }.getOrNull()
+        if (!identity.hasIdentity(accountId)) return null
+        return runCatching { identity.safetyCode(accountId, contact.identity) }.getOrNull()
     }
 
     /** First 8 public-key bytes, grouped; null for an unknown peer. */

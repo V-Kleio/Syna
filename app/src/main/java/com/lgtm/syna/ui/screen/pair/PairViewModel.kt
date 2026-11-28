@@ -12,13 +12,16 @@ import com.lgtm.syna.ui.util.IdentityFormat
  * `IdentityManager.parseQr` format check and stops there. It never adds a
  * contact, mutates the network, or reports a successful pairing.
  */
-class PairViewModel(private val identity: IdentityManager) : ViewModel() {
+class PairViewModel(
+    private val identity: IdentityManager,
+    private val accountId: String,
+) : ViewModel() {
 
-    fun hasIdentity(): Boolean = identity.hasIdentity()
+    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
 
     /** The real text payload, or null when there is no local identity to share. */
     fun qrPayload(displayName: String): String? =
-        if (identity.hasIdentity()) identity.myQrPayload(displayName) else null
+        if (identity.hasIdentity(accountId)) identity.qrPayload(accountId, displayName) else null
 
     /** Validates a pasted payload's shape; never persists the result. */
     fun validate(raw: String): PairValidation {

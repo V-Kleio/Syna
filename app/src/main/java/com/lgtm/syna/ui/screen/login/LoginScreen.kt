@@ -102,6 +102,7 @@ private val CaptionStyle = SynaType.Caption
 @Composable
 fun LoginScreen(
     identity: IdentityManager,
+    accountId: String,
     displayName: String,
     onNameChange: (String) -> Unit,
     canGoBack: Boolean,
@@ -109,7 +110,7 @@ fun LoginScreen(
     onContinue: () -> Unit,
     onSignedIn: (String) -> Unit,
 ) {
-    val vm: LoginViewModel = viewModel { LoginViewModel(identity) }
+    val vm: LoginViewModel = viewModel { LoginViewModel(identity, accountId) }
     val hasIdentity = remember { vm.hasIdentity() }
 
     var name by rememberSaveable { mutableStateOf(displayName) }
@@ -141,12 +142,14 @@ fun LoginScreen(
         confirmReplace = false
         val fallback = displayName.trim().take(24).ifBlank { "Local Node" }
         error = null
-        val result = vm.replace(fallback)
-        if (result.isSuccess) {
-            onNameChange(fallback)
-            onSignedIn(fallback)
-        } else {
-            error = "Could not create a local key. Try again."
+        scope.launch {
+            val result = vm.replace(fallback)
+            if (result.isSuccess) {
+                onNameChange(fallback)
+                onSignedIn(fallback)
+            } else {
+                error = "Could not create a local key. Try again."
+            }
         }
     }
 

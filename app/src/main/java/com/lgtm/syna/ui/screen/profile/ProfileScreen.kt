@@ -100,7 +100,7 @@ fun ProfileTab(
     onCreateIdentity: () -> Unit,
 ) {
     val vm: ProfileViewModel = viewModel {
-        ProfileViewModel(container.identity, container.network, container.location)
+        ProfileViewModel(container.identity, container.accountId, container.network, container.location)
     }
     val status by vm.status.collectAsStateWithLifecycle()
     val messageCount by vm.messageCount.collectAsStateWithLifecycle()

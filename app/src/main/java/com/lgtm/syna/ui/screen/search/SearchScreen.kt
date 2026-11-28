@@ -89,7 +89,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenChat: (PeerId) -> Unit,
 ) {
-    val vm: SearchViewModel = viewModel { SearchViewModel(container.identity, container.network) }
+    val vm: SearchViewModel = viewModel { SearchViewModel(container.identity, container.accountId, container.network) }
     val transcript by vm.transcript.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
 

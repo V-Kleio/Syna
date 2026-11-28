@@ -64,7 +64,7 @@ fun PairDevicesScreen(
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.identity) }
+    val vm: PairViewModel = viewModel { PairViewModel(container.identity, container.accountId) }
     val hasIdentity = remember { vm.hasIdentity() }
     val payload = remember(name) { vm.qrPayload(name) }
     var dialogMode by rememberSaveable { mutableStateOf<String?>(null) }

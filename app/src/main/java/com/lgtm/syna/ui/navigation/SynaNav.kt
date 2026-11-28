@@ -66,7 +66,7 @@ fun SynaNav(container: AppContainer) {
     // NavHost's first-composition start destination stable while onboarding creates
     // the key.
     val startDestination = remember {
-        if (container.identity.hasIdentity()) Routes.LOGIN else Routes.ONBOARDING
+        if (container.identity.hasIdentity(container.accountId)) Routes.LOGIN else Routes.ONBOARDING
     }
     val openLogin: () -> Unit = remember(navController) {
         { navController.navigate(Routes.LOGIN) { launchSingleTop = true } }
@@ -133,6 +133,7 @@ fun SynaNav(container: AppContainer) {
             composable(Routes.LOGIN) {
                 LoginScreen(
                     identity = container.identity,
+                    accountId = container.accountId,
                     displayName = displayName,
                     onNameChange = { displayName = it },
                     canGoBack = navController.previousBackStackEntry != null,

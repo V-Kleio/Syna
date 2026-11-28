@@ -75,7 +75,7 @@ fun PairScreen(
     onBack: () -> Unit,
     onCreateIdentity: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.identity) }
+    val vm: PairViewModel = viewModel { PairViewModel(container.identity, container.accountId) }
     var mode by rememberSaveable {
         mutableStateOf(if (initialMode == "scan") PairMode.SCAN else PairMode.SHOW)
     }
