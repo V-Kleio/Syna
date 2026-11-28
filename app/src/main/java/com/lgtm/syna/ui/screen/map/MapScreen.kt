@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.model.GeoFix
@@ -552,20 +553,22 @@ private fun SelectedPeerDrawer(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val accent = stateColor(pin.state)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(SynaSurfaceHigh)
             .border(1.dp, SynaHairlineSoft, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(6.dp).background(stateColor(pin.state), CircleShape))
+            Box(Modifier.size(6.dp).background(accent, CircleShape))
             Text(
                 text = pin.friend.displayName,
                 modifier = Modifier.weight(1f),
@@ -574,14 +577,42 @@ private fun SelectedPeerDrawer(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                text = stateLabel(pin.state),
+                style = SynaType.Label,
+                color = accent,
+                maxLines = 1,
+            )
         }
-        Text(
-            text = peerMeta(pin),
-            style = SynaType.MonoMeta,
-            color = SynaTextLo,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+
+        if (pin.distanceMeters != null && pin.bearingDeg != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DrawerStat(
+                    label = "Distance",
+                    value = Format.distance(pin.distanceMeters),
+                    modifier = Modifier.weight(1f),
+                )
+                DrawerStat(
+                    label = "Direction",
+                    value = RadarMath.cardinal(pin.bearingDeg),
+                    modifier = Modifier.weight(1f),
+                )
+                DrawerStat(
+                    label = "Accuracy",
+                    value = pin.accuracyM?.let { "±${it.toInt()} m" } ?: "—",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Text(
+                text = "Awaiting location fix",
+                style = SynaType.Caption,
+                color = SynaTextLo,
+            )
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DrawerAction(
@@ -603,19 +634,36 @@ private fun SelectedPeerDrawer(
     }
 }
 
+@Composable
+private fun DrawerStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text = label, style = SynaType.Caption, color = SynaTextLo, maxLines = 1)
+        Text(
+            text = value,
+            style = SynaType.MonoMeta.copy(fontSize = 14.sp),
+            color = SynaTextHi,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 private fun stateColor(state: PeerState): Color = when (state) {
     PeerState.SECURED, PeerState.CONNECTING -> SynaTealMuted
     PeerState.DISCOVERED -> SynaAmber
     PeerState.LOST, PeerState.NOT_MUTUAL -> SynaLost
 }
 
-private fun peerMeta(pin: MapPinData): String {
-    val distance = pin.distanceMeters
-    val bearing = pin.bearingDeg
-    if (distance == null || bearing == null) return "Awaiting location fix"
-    val accuracy = pin.accuracyM?.let { " · ±${it.toInt()}m" } ?: ""
-    return "${Format.distance(distance)} · ${RadarMath.cardinalLong(bearing)} · " +
-        "${Format.bearing(bearing)}$accuracy"
+private fun stateLabel(state: PeerState): String = when (state) {
+    PeerState.SECURED -> "Secured"
+    PeerState.CONNECTING -> "Connecting"
+    PeerState.DISCOVERED -> "Nearby"
+    PeerState.LOST -> "Lost"
+    PeerState.NOT_MUTUAL -> "Not mutual"
 }
 
 @Composable
