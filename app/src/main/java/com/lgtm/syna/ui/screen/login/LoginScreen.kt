@@ -162,15 +162,12 @@ fun LoginScreen(
             .navigationBarsPadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = maxHeight < 640.dp
-            val outer = if (scrollable) {
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            } else {
-                Modifier.fillMaxSize()
-            }
             Column(
-                modifier = outer.padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = if (scrollable) Arrangement.Top else Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.Top,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
