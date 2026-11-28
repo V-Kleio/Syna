@@ -1,7 +1,9 @@
 package com.lgtm.syna.ui.screen.onboarding
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -12,7 +14,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -44,9 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +65,6 @@ import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -69,11 +74,14 @@ import com.lgtm.syna.ui.util.SynaCallsigns
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class CreateState { Idle, Deriving, Ready }
+private enum class CreateState { Idle, Deriving }
 
 /**
  * Onboarding step 1 (PLAN.md §2.1). Identity creation is real; the QR hand-off
  * lives on the Pair Devices step instead of inline here.
+ *
+ * Deliberately minimal: a beacon, the name, one field, one button. The page
+ * reveals itself on a short stagger so arriving feels deliberate rather than static.
  */
 @Composable
 fun OnboardingScreen(
@@ -85,9 +93,13 @@ fun OnboardingScreen(
     val returning = remember { vm.hasIdentity() }
     var name by rememberSaveable { mutableStateOf("") }
     var state by rememberSaveable { mutableStateOf(CreateState.Idle) }
+    var visible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { if (returning) onReturning() }
+    LaunchedEffect(Unit) {
+        if (returning) onReturning()
+        visible = true
+    }
 
     fun createIdentity() {
         val trimmed = name.trim()
@@ -96,16 +108,8 @@ fun OnboardingScreen(
         scope.launch {
             val created = runCatching { vm.createIdentity(trimmed) }.isSuccess
             delay(800)
-            if (!created) {
-                state = CreateState.Idle
-                return@launch
-            }
-            state = CreateState.Ready
-            delay(500)
-            onContinue(trimmed)
-            // The Onboarding entry stays on the back stack; reset so returning
-            // from Pair shows an editable, actionable form again.
             state = CreateState.Idle
+            if (created) onContinue(trimmed)
         }
     }
 
@@ -114,51 +118,53 @@ fun OnboardingScreen(
     }
 
     Box(Modifier.fillMaxSize().background(SynaBg).imePadding()) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = maxHeight < 640.dp
-            val outer = if (scrollable) {
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            } else {
-                Modifier.fillMaxSize()
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.Top,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Column(
-                modifier = outer.padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = if (scrollable) Arrangement.Top else Arrangement.Center,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 384.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 384.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    SynaBeaconMark()
-                    Spacer(Modifier.height(16.dp))
-
+                Reveal(visible, delayMillis = 0) {
+                    Box(contentAlignment = Alignment.Center) {
+                        BeaconGlow()
+                        SynaBeaconMark()
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                Reveal(visible, delayMillis = 90) {
                     Text(
                         text = "Syna",
                         style = SynaType.Title.copy(fontSize = 28.sp, lineHeight = 34.sp),
                         color = SynaTextHi,
                     )
-                    Spacer(Modifier.height(4.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                Reveal(visible, delayMillis = 150) {
                     Text(
                         text = "Stay close. Even offline.",
                         style = SynaType.Title.copy(fontWeight = FontWeight.Medium),
                         color = SynaTealMuted,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Encrypted peer-to-peer mesh. No cell towers, no servers, zero internet required.",
-                        style = SynaType.Body,
-                        color = SynaTextLo,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 4.dp),
-                    )
-                    Spacer(Modifier.height(24.dp))
-
-                    NameCard(
+                }
+                Spacer(Modifier.height(32.dp))
+                Reveal(visible, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
+                    CallsignField(
                         name = name,
                         onNameChange = { name = it.take(24) },
                         onRandomize = ::randomize,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Reveal(visible, delayMillis = 290, modifier = Modifier.fillMaxWidth()) {
+                    CreateButton(
                         state = state,
+                        enabled = name.isNotBlank(),
                         onCreate = ::createIdentity,
                     )
                 }
@@ -167,81 +173,72 @@ fun OnboardingScreen(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Entrance animation
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun NameCard(
-    name: String,
-    onNameChange: (String) -> Unit,
-    onRandomize: () -> Unit,
-    state: CreateState,
-    onCreate: () -> Unit,
+private fun Reveal(
+    visible: Boolean,
+    delayMillis: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SynaSurface, shape)
-            .border(1.dp, SynaHairlineSoft, shape)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 420, delayMillis = delayMillis),
+        label = "revealAlpha",
+    )
+    val offset by animateFloatAsState(
+        targetValue = if (visible) 0f else 18f,
+        animationSpec = tween(durationMillis = 420, delayMillis = delayMillis),
+        label = "revealOffset",
+    )
+    Box(
+        modifier.graphicsLayer {
+            this.alpha = alpha
+            translationY = offset
+        },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SynaGlyph(SynaGlyphKind.Badge, size = 16.dp, tint = SynaGlowBright)
-                Text(
-                    text = "Callsign",
-                    style = SynaType.Label,
-                    color = SynaTextLo,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onRandomize)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SynaGlyph(SynaGlyphKind.Shuffle, size = 16.dp, tint = SynaGlowBright)
-                Text(
-                    text = "Randomize",
-                    style = SynaType.Label,
-                    color = SynaGlowBright,
-                )
-            }
-        }
-
-        CallsignField(name = name, onNameChange = onNameChange)
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SynaGlyph(
-                SynaGlyphKind.Lock,
-                size = 12.dp,
-                tint = SynaTextLo.copy(alpha = 0.70f),
-            )
-            Text(
-                text = "Transmitted only locally via offline radio beacon",
-                style = SynaType.Caption,
-                color = SynaTextLo.copy(alpha = 0.70f),
-            )
-        }
-
-        CreateButton(state = state, enabled = name.isNotBlank(), onCreate = onCreate)
+        content()
     }
 }
 
+/** Slow, soft teal halo behind the beacon — the only motion on an otherwise still page. */
 @Composable
-private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
+private fun BeaconGlow() {
+    val transition = rememberInfiniteTransition(label = "beacon")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "beaconPulse",
+    )
+    Box(
+        Modifier
+            .size(150.dp)
+            .background(
+                Brush.radialGradient(
+                    listOf(SynaGlowBright.copy(alpha = 0.10f + 0.16f * pulse), Color.Transparent),
+                ),
+                CircleShape,
+            ),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Callsign field + CTA
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun CallsignField(
+    name: String,
+    onNameChange: (String) -> Unit,
+    onRandomize: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(8.dp)
@@ -253,20 +250,20 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
         textStyle = SynaType.Body.copy(fontWeight = FontWeight.Medium, color = SynaTextHi),
         cursorBrush = SolidColor(SynaGlowBright),
         interactionSource = interaction,
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(SynaSurfaceHighest.copy(alpha = 0.60f), shape)
                     .border(1.dp, if (focused) SynaGlowBright else SynaHairlineSoft, shape)
-                    .padding(start = 14.dp, end = 12.dp),
+                    .padding(start = 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (name.isEmpty()) {
                         Text(
-                            text = "e.g. Elena Vance or Raven-1",
+                            text = "Your callsign",
                             style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
                             color = SynaTextLo.copy(alpha = 0.50f),
                             maxLines = 1,
@@ -275,11 +272,16 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
                     }
                     innerTextField()
                 }
-                SynaGlyph(
-                    SynaGlyphKind.Fingerprint,
-                    size = 18.dp,
-                    tint = SynaGlowBright.copy(alpha = 0.80f),
-                )
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRandomize)
+                        .semantics { contentDescription = "Randomize callsign" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(SynaGlyphKind.Shuffle, size = 18.dp, tint = SynaGlowBright)
+                }
             }
         },
     )
@@ -289,7 +291,7 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
 private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> Unit) {
     Button(
         onClick = onCreate,
-        enabled = enabled,
+        enabled = enabled && state == CreateState.Idle,
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = SynaGlowBright,
@@ -298,40 +300,21 @@ private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> U
             disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.60f),
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
-        when (state) {
-            CreateState.Idle -> {
-                SynaGlyph(SynaGlyphKind.Key, size = 18.dp, tint = SynaOnBrightTeal)
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    text = "Create Identity & Join Mesh",
-                    style = SynaType.Label,
-                )
-            }
-
-            CreateState.Deriving -> {
-                SynaGlyph(
-                    SynaGlyphKind.Sync,
-                    size = 18.dp,
-                    tint = SynaOnBrightTeal,
-                    modifier = Modifier.rotate(deriveAngle()),
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    text = "Deriving keys…",
-                    style = SynaType.Label,
-                )
-            }
-
-            CreateState.Ready -> {
-                SynaGlyph(SynaGlyphKind.CheckCircle, size = 18.dp, tint = SynaOnBrightTeal)
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    text = "Mesh key ready",
-                    style = SynaType.Label,
-                )
-            }
+        if (state == CreateState.Deriving) {
+            SynaGlyph(
+                SynaGlyphKind.Sync,
+                size = 18.dp,
+                tint = SynaOnBrightTeal,
+                modifier = Modifier.rotate(deriveAngle()),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(text = "Creating identity…", style = SynaType.Label)
+        } else {
+            Text(text = "Create identity", style = SynaType.Label)
+            Spacer(Modifier.size(8.dp))
+            SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
         }
     }
 }
