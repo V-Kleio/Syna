@@ -1,5 +1,7 @@
 package com.lgtm.syna.ui.screen.map
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +54,7 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
+import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
 import kotlin.math.abs
@@ -128,6 +132,7 @@ fun MapTrackMode(
 ) {
     val peer = resolveTrackedPeer(peerId, myLocation, friends, locations, peers)
     val name = peer?.friend?.displayName ?: peerId.hint
+    val haptics = Haptics.remember()
 
     Column(modifier.fillMaxSize().background(SynaBg)) {
         TrackHeader(
@@ -177,8 +182,14 @@ fun MapTrackMode(
                 }
 
                 TrackActions(
-                    onChat = { onOpenChat(peerId) },
-                    onPing = onPing,
+                    onChat = {
+                        haptics.tap()
+                        onOpenChat(peerId)
+                    },
+                    onPing = {
+                        haptics.confirm()
+                        onPing()
+                    },
                 )
 
                 Box(
@@ -264,13 +275,25 @@ private fun TrackHeader(
 
 @Composable
 private fun TrackCompass(peer: TrackedPeer, headingDeg: Float) {
+    // Live fixes arrive every few seconds; tween the bearing and radius so the
+    // blip glides instead of jumping. The data source itself is untouched.
+    val animatedBearing by animateFloatAsState(
+        targetValue = peer.bearingDeg ?: 0f,
+        animationSpec = tween(durationMillis = 600),
+        label = "trackBearing",
+    )
+    val animatedDistance by animateFloatAsState(
+        targetValue = (peer.distanceMeters ?: 0.0).toFloat(),
+        animationSpec = tween(durationMillis = 600),
+        label = "trackDistance",
+    )
     val blips = if (peer.hasFix) {
         listOf(
             RadarBlip(
-                bearingDeg = peer.bearingDeg ?: 0f,
+                bearingDeg = animatedBearing,
                 color = peerStateColor(peer.state),
                 name = peer.friend.displayName,
-                distanceMeters = peer.distanceMeters,
+                distanceMeters = animatedDistance.toDouble(),
                 peerId = peer.friend.peerId,
                 selected = true,
             ),
@@ -296,8 +319,22 @@ private fun TrackCompass(peer: TrackedPeer, headingDeg: Float) {
 
 @Composable
 private fun TrackReadouts(peer: TrackedPeer) {
-    val distance = peer.distanceMeters?.let { Format.distanceParts(it) }
-    val bearing = peer.bearingDeg
+    val animatedDistance by animateFloatAsState(
+        targetValue = (peer.distanceMeters ?: 0.0).toFloat(),
+        animationSpec = tween(durationMillis = 600),
+        label = "readoutDistance",
+    )
+    val animatedBearing by animateFloatAsState(
+        targetValue = peer.bearingDeg ?: 0f,
+        animationSpec = tween(durationMillis = 600),
+        label = "readoutBearing",
+    )
+    val distance = if (peer.distanceMeters != null) {
+        Format.distanceParts(animatedDistance.toDouble())
+    } else {
+        null
+    }
+    val bearing = if (peer.bearingDeg != null) animatedBearing else null
 
     Column(
         Modifier.fillMaxWidth(),

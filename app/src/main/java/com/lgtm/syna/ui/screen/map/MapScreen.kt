@@ -1,11 +1,14 @@
 package com.lgtm.syna.ui.screen.map
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,8 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,9 +44,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -74,6 +80,7 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
+import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 
 @Composable
@@ -90,9 +97,15 @@ fun MapTab(
     val locations by vm.lastLocations.collectAsStateWithLifecycle()
     val heading by vm.headingDeg.collectAsStateWithLifecycle()
     val pingStatus by vm.pingStatus.collectAsStateWithLifecycle()
+    val haptics = Haptics.remember()
 
     var trackedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Pan/zoom is presentation state only: it never touches the location source.
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+    var panX by rememberSaveable { mutableFloatStateOf(0f) }
+    var panY by rememberSaveable { mutableFloatStateOf(0f) }
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
@@ -164,50 +177,68 @@ fun MapTab(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { selectedValue = null },
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { selectedValue = null })
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, panChange, zoomChange, _ ->
+                        val nextZoom = (zoom * zoomChange).coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM)
+                        val maxPanX = size.width * (nextZoom - 1f) / 2f
+                        val maxPanY = size.height * (nextZoom - 1f) / 2f
+                        zoom = nextZoom
+                        panX = (panX + panChange.x).coerceIn(-maxPanX, maxPanX)
+                        panY = (panY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                    }
+                },
         ) {
-            MapTacticalCanvas(
-                selectedPosition = selected?.position,
-                modifier = Modifier.fillMaxSize(),
-            )
+            val mapWidth = maxWidth
+            val mapHeight = maxHeight
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = panX
+                        translationY = panY
+                    },
+            ) {
+                MapTacticalCanvas(
+                    selectedPosition = selected?.position,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-            val pinWidth = 120.dp
-            pins.forEach { pin ->
-                val isFocus = pin.friend.peerId == selected?.friend?.peerId
-                Box(
-                    modifier = Modifier
-                        .offset(
-                            x = maxWidth * pin.position.x - pinWidth / 2f,
-                            y = maxHeight * pin.position.y - if (isFocus) 22.dp else 18.dp,
-                        )
-                        .width(pinWidth),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    FriendPin(
-                        name = pin.friend.displayName,
-                        state = pin.state,
-                        distanceMeters = pin.distanceMeters,
+                pins.forEach { pin ->
+                    val isFocus = pin.friend.peerId == selected?.friend?.peerId
+                    MapPin(
+                        pin = pin,
+                        targetX = mapWidth * pin.position.x - PIN_WIDTH / 2f,
+                        targetY = mapHeight * pin.position.y - if (isFocus) 22.dp else 18.dp,
                         focus = isFocus,
-                        onClick = { selectedValue = pin.friend.peerId.value },
+                        onClick = {
+                            haptics.tap()
+                            selectedValue = pin.friend.peerId.value
+                        },
                     )
                 }
-            }
 
-            // "You" always sits at the projection centre (50 %, 58 %).
-            Box(
-                modifier = Modifier
-                    .offset(x = maxWidth * 0.5f - 30.dp, y = maxHeight * 0.58f - 18.dp)
-                    .width(60.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                YouPin(headingDeg = heading)
+                // "You" always sits at the projection centre (50 %, 58 %).
+                Box(
+                    modifier = Modifier
+                        .offset(x = mapWidth * 0.5f - 30.dp, y = mapHeight * 0.58f - 18.dp)
+                        .width(60.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    YouPin(headingDeg = heading)
+                }
             }
 
             MapRecenter(
                 onRecenter = {
+                    haptics.tap()
+                    zoom = 1f
+                    panX = 0f
+                    panY = 0f
                     selectedValue = pins.firstOrNull { it.state == PeerState.SECURED }
                         ?.friend?.peerId?.value
                 },
@@ -234,6 +265,7 @@ fun MapTab(
                 SelectedPeerDrawer(
                     pin = pin,
                     onTrack = {
+                        haptics.confirm()
                         selectedValue = pin.friend.peerId.value
                         trackedPeer = pin.friend.peerId.value
                     },
@@ -298,6 +330,48 @@ private val FALLBACK_ANCHORS = listOf(
     Offset(0.82f, 0.68f),
     Offset(0.35f, 0.76f),
 )
+
+private const val MIN_MAP_ZOOM = 1f
+private const val MAX_MAP_ZOOM = 2.5f
+private val PIN_WIDTH = 120.dp
+
+/**
+ * A pin whose offset follows the live fix with a short tween instead of snapping.
+ * The transform layer scales the whole pin layer, so taps still resolve correctly.
+ */
+@Composable
+private fun MapPin(
+    pin: MapPinData,
+    targetX: Dp,
+    targetY: Dp,
+    focus: Boolean,
+    onClick: () -> Unit,
+) {
+    val x by animateDpAsState(
+        targetValue = targetX,
+        animationSpec = tween(durationMillis = 600),
+        label = "mapPinX",
+    )
+    val y by animateDpAsState(
+        targetValue = targetY,
+        animationSpec = tween(durationMillis = 600),
+        label = "mapPinY",
+    )
+    Box(
+        modifier = Modifier
+            .offset(x = x, y = y)
+            .width(PIN_WIDTH),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        FriendPin(
+            name = pin.friend.displayName,
+            state = pin.state,
+            distanceMeters = pin.distanceMeters,
+            focus = focus,
+            onClick = onClick,
+        )
+    }
+}
 
 @Composable
 private fun MapTacticalCanvas(

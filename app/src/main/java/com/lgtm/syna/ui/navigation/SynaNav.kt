@@ -1,6 +1,11 @@
 package com.lgtm.syna.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -85,7 +90,18 @@ fun SynaNav(container: AppContainer) {
     }
 
     CompositionLocalProvider(LocalOpenLogin provides openLogin) {
-        NavHost(navController = navController, startDestination = startDestination) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            enterTransition = {
+                fadeIn(tween(200)) + slideInHorizontally(tween(200)) { width -> width / 12 }
+            },
+            exitTransition = { fadeOut(tween(180)) },
+            popEnterTransition = { fadeIn(tween(200)) },
+            popExitTransition = {
+                fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { width -> width / 12 }
+            },
+        ) {
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(
                     container = container,

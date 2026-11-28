@@ -1,6 +1,7 @@
 package com.lgtm.syna.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,11 +53,26 @@ fun ChatBubble(
     timeLabel: String? = null,
     showTicks: Boolean = false,
     maxWidth: Dp? = null,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val bubbleShape = if (fromMe) {
         RoundedCornerShape(topStart = 16.dp, topEnd = 2.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
     } else {
         RoundedCornerShape(topStart = 2.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+    }
+    val longPressModifier = if (onLongPress != null) {
+        Modifier
+            .pointerInput(onLongPress) {
+                detectTapGestures(onLongPress = { onLongPress.invoke() })
+            }
+            .semantics {
+                onLongClick(label = "Copy message") {
+                    onLongPress.invoke()
+                    true
+                }
+            }
+    } else {
+        Modifier
     }
 
     Row(
@@ -69,6 +88,7 @@ fun ChatBubble(
             horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start,
         ) {
             Surface(
+                modifier = longPressModifier,
                 shape = bubbleShape,
                 color = if (fromMe) SynaBubbleMine else SynaSurface,
                 border = if (fromMe) {

@@ -1,10 +1,15 @@
 package com.lgtm.syna.ui.screen.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +93,7 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
+import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import kotlinx.coroutines.delay
 
@@ -284,6 +291,7 @@ private fun ChatsTab(
     var query by rememberSaveable { mutableStateOf("") }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
     var sosOpen by rememberSaveable { mutableStateOf(false) }
+    val haptics = Haptics.remember()
 
     // Relative times stay fresh without re-reading the clock on every recomposition.
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -354,6 +362,7 @@ private fun ChatsTab(
                             distanceMeters = distance,
                             timeLabel = timeLabel,
                             snippet = last?.text ?: friend.greeting,
+                            modifier = Modifier.animateItem(),
                             onClick = { onOpenChat(friend.peerId) },
                         )
                     }
@@ -371,10 +380,12 @@ private fun ChatsTab(
                 onToggle = { fabOpen = !fabOpen },
                 onScanQr = {
                     fabOpen = false
+                    haptics.tap()
                     onOpenPair("scan")
                 },
                 onShowMyQr = {
                     fabOpen = false
+                    haptics.tap()
                     onOpenPair("show")
                 },
                 modifier = Modifier
@@ -489,7 +500,10 @@ private fun ChatSearchField(
             }
             if (query.isNotEmpty()) {
                 Box(
-                    Modifier.size(44.dp).clickable { onQueryChange("") },
+                    Modifier
+                        .size(44.dp)
+                        .clickable { onQueryChange("") }
+                        .semantics { contentDescription = "Clear search" },
                     contentAlignment = Alignment.Center,
                 ) {
                     SynaGlyph(SynaGlyphKind.Close, size = 16.dp, tint = SynaTextLo)
@@ -591,23 +605,44 @@ private fun ChatFilterChip(
 }
 
 @Composable
+private fun rememberPressScale(interaction: MutableInteractionSource): Float {
+    val pressed by interaction.collectIsPressedAsState()
+    return animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "pressScale",
+    ).value
+}
+
+@Composable
 private fun ChatRow(
     friend: FakeFriend,
     state: PeerState,
     distanceMeters: Double?,
     timeLabel: String,
     snippet: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val lost = state == PeerState.LOST || state == PeerState.NOT_MUTUAL
     val style = presenceStyle(state)
     val contentAlpha = if (lost) 0.75f else 1f
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(interaction)
 
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -788,13 +823,26 @@ private fun PairingFab(
                 onClick = onShowMyQr,
             )
         }
+        val interaction = remember { MutableInteractionSource() }
+        val pressScale = rememberPressScale(interaction)
         Box(
             Modifier
                 .size(48.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .shadow(12.dp, RoundedCornerShape(8.dp))
                 .clip(RoundedCornerShape(8.dp))
                 .background(SynaGlow)
-                .clickable(onClick = onToggle),
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onToggle,
+                )
+                .semantics {
+                    contentDescription = if (expanded) "Close pairing options" else "Pairing options"
+                },
             contentAlignment = Alignment.Center,
         ) {
             SynaGlyph(

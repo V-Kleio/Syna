@@ -1,5 +1,7 @@
 package com.lgtm.syna.ui.screen.chat
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,18 +35,24 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,8 +82,11 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
+import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ChatScreen(
@@ -111,6 +122,22 @@ fun ChatScreen(
     val waypointVisible = targetFix != null && distance != null && bearing != null
 
     val listState = rememberLazyListState()
+    val haptics = Haptics.remember()
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var copiedAt by remember { mutableLongStateOf(0L) }
+    val animatedDistance by animateFloatAsState(
+        targetValue = (distance ?: 0.0).toFloat(),
+        animationSpec = tween(durationMillis = 600),
+        label = "chatDistance",
+    )
+
+    LaunchedEffect(copiedAt) {
+        if (copiedAt != 0L) {
+            delay(1600)
+            copiedAt = 0L
+        }
+    }
 
     Column(
         Modifier
@@ -122,57 +149,94 @@ fun ChatScreen(
         ChatHeader(
             name = name,
             state = state,
-            distanceMeters = distance,
+            distanceMeters = if (distance != null) animatedDistance.toDouble() else null,
             onBack = onBack,
             onTrack = onTrack,
             onOpenPeerDetails = onOpenPeerDetails,
         )
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item(key = "encryption-pill") {
-                EncryptionPill()
-            }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "encryption-pill") {
+                    EncryptionPill()
+                }
 
-            if (lines.isEmpty()) {
-                item(key = "empty-transcript") {
-                    SynaState(
-                        kind = SynaStateKind.Empty,
-                        title = "No messages yet",
-                        body = "Messages you exchange with this node stay on this device.",
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                if (lines.isEmpty()) {
+                    item(key = "empty-transcript") {
+                        SynaState(
+                            kind = SynaStateKind.Empty,
+                            title = "No messages yet",
+                            body = "Messages you exchange with this node stay on this device.",
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                    }
+                }
+
+                // TODO(M2): FakeChatLine has no location message type. Once the real
+                // transcript can carry one, render this card from that message instead
+                // of from the live peer fix.
+                if (targetFix != null && distance != null && bearing != null) {
+                    item(key = "waypoint") {
+                        WaypointCard(
+                            lat = targetFix.lat,
+                            lon = targetFix.lon,
+                            bearingDeg = bearing,
+                            distanceMeters = distance,
+                            accuracyM = targetFix.accuracyM,
+                            onTrack = onTrack,
+                        )
+                    }
+                }
+
+                items(lines, key = { it.messageId }) { line ->
+                    ChatBubble(
+                        text = line.text,
+                        fromMe = line.fromMe,
+                        senderName = if (line.fromMe) null else vm.nameOf(line.peer),
+                        delivered = if (line.fromMe) line.delivered else null,
+                        timeLabel = Format.clockTime(line.time),
+                        showTicks = line.fromMe,
+                        onLongPress = {
+                            clipboard.setText(AnnotatedString(line.text))
+                            copiedAt = System.currentTimeMillis()
+                            haptics.tap()
+                        },
                     )
                 }
             }
 
-            // TODO(M2): FakeChatLine has no location message type. Once the real
-            // transcript can carry one, render this card from that message instead
-            // of from the live peer fix.
-            if (targetFix != null && distance != null && bearing != null) {
-                item(key = "waypoint") {
-                    WaypointCard(
-                        lat = targetFix.lat,
-                        lon = targetFix.lon,
-                        bearingDeg = bearing,
-                        distanceMeters = distance,
-                        accuracyM = targetFix.accuracyM,
-                        onTrack = onTrack,
-                    )
+            val showJump by remember(listState) {
+                derivedStateOf {
+                    val info = listState.layoutInfo
+                    val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    info.totalItemsCount > 0 && lastVisible < info.totalItemsCount - 1
                 }
             }
-
-            items(lines, key = { it.messageId }) { line ->
-                ChatBubble(
-                    text = line.text,
-                    fromMe = line.fromMe,
-                    senderName = if (line.fromMe) null else vm.nameOf(line.peer),
-                    delivered = if (line.fromMe) line.delivered else null,
-                    timeLabel = Format.clockTime(line.time),
-                    showTicks = line.fromMe,
+            if (showJump) {
+                ScrollToBottomButton(
+                    onClick = {
+                        scope.launch {
+                            val last = listState.layoutInfo.totalItemsCount - 1
+                            if (last >= 0) {
+                                listState.animateScrollToItem(last)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 12.dp),
+                )
+            }
+            if (copiedAt != 0L) {
+                CopiedChip(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp),
                 )
             }
         }
@@ -187,7 +251,10 @@ fun ChatScreen(
         }
 
         ChatComposer(
-            onSend = { text -> vm.send(text) },
+            onSend = { text ->
+                haptics.tap()
+                vm.send(text)
+            },
             onBroadcastLocation = { vm.broadcastLocation() },
         )
     }
@@ -392,6 +459,48 @@ private fun EncryptionPill() {
             text = "End-to-end encrypted · Peer-to-peer",
             style = SynaType.Caption,
             color = SynaTextLo,
+        )
+    }
+}
+
+@Composable
+private fun ScrollToBottomButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(SynaSurfaceHigh)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "Scroll to latest message" },
+        contentAlignment = Alignment.Center,
+    ) {
+        SynaGlyph(
+            kind = SynaGlyphKind.ChevronRight,
+            size = 20.dp,
+            tint = SynaTextHi,
+            modifier = Modifier.rotate(90f),
+        )
+    }
+}
+
+@Composable
+private fun CopiedChip(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(SynaSurfaceHigh)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SynaGlyph(SynaGlyphKind.CheckCircle, size = 14.dp, tint = SynaGlowBright)
+        Text(
+            text = "Copied",
+            style = SynaType.Caption,
+            color = SynaTextHi,
         )
     }
 }

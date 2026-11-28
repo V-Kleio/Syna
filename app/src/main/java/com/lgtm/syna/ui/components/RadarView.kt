@@ -1,7 +1,14 @@
 package com.lgtm.syna.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -26,6 +35,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -80,6 +91,28 @@ fun RadarView(
         val diameter = minOf(maxWidth, maxHeight)
         if (diameter.value <= 0f) return@BoxWithConstraints
 
+        // One 5 s linear sweep and one soft selected-blip pulse. Both are display
+        // animation, not a claim of ranging hardware.
+        val motion = rememberInfiniteTransition(label = "radarMotion")
+        val sweepAngle by motion.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "radarSweep",
+        )
+        val pulse by motion.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "blipPulse",
+        )
+
         Box(Modifier.size(diameter).clipToBounds()) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRadarFace(
@@ -88,6 +121,8 @@ fun RadarView(
                     rings = rings,
                     maxDistanceMeters = maxDistanceMeters,
                     showSweep = showSweep,
+                    sweepAngle = sweepAngle,
+                    pulse = pulse,
                 )
             }
 
@@ -134,7 +169,12 @@ fun RadarView(
                         .width(labelWidth)
                         .then(
                             if (onBlipClick != null) {
-                                Modifier.clickable { onBlipClick(blip) }
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { onBlipClick(blip) }
+                                    .semantics {
+                                        contentDescription = "Track ${blip.name ?: "peer"}"
+                                    }
                             } else {
                                 Modifier
                             },
@@ -142,6 +182,18 @@ fun RadarView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box {
+                        if (blip.selected) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.Center)
+                                    .size(avatarSize + 10.dp + 8.dp * pulse)
+                                    .border(
+                                        width = 1.dp,
+                                        color = blip.color.copy(alpha = 0.40f * (1f - pulse)),
+                                        shape = CircleShape,
+                                    ),
+                            )
+                        }
                         InitialsAvatar(
                             name = blip.name ?: "?",
                             size = avatarSize,
@@ -214,6 +266,8 @@ private fun DrawScope.drawRadarFace(
     rings: List<Float>,
     maxDistanceMeters: Double?,
     showSweep: Boolean,
+    sweepAngle: Float,
+    pulse: Float,
 ) {
     val radius = size.minDimension / 2f
     val centre = Offset(size.width / 2f, size.height / 2f)
@@ -229,16 +283,16 @@ private fun DrawScope.drawRadarFace(
     )
     drawCircle(SynaGlow.copy(alpha = 0.10f), radius, centre, style = Stroke(width = 1.dp.toPx()))
 
-    // One 60° display sweep, centred on north. Not a hardware scan.
+    // One 60° display sweep, rotating once every 5 s. Not a hardware scan.
     if (showSweep) {
         val arcSize = Size(radius * 2f, radius * 2f)
         drawArc(
             brush = Brush.radialGradient(
-                colors = listOf(SynaGlow.copy(alpha = 0.08f), SynaGlow.copy(alpha = 0f)),
+                colors = listOf(SynaGlow.copy(alpha = 0.10f), SynaGlow.copy(alpha = 0f)),
                 center = centre,
                 radius = radius,
             ),
-            startAngle = -120f,
+            startAngle = sweepAngle - 120f,
             sweepAngle = 60f,
             useCenter = true,
             topLeft = Offset(centre.x - radius, centre.y - radius),
@@ -266,16 +320,21 @@ private fun DrawScope.drawRadarFace(
     drawTick(centre, radius, headingDeg, 0.72f, 0.80f, SynaGlow.copy(alpha = 0.55f), 1.dp.toPx())
 
     // One directional glow behind the selected blip, state colour at ≤12 %.
+    // It breathes with the selected-blip pulse so liveness reads without data changing.
     val target = friends.firstOrNull { it.selected } ?: friends.firstOrNull()
     if (target != null) {
         val end = blipCentre(target, centre, radius, maxDistanceMeters)
+        val glowRadius = 48.dp.toPx() + 12.dp.toPx() * pulse
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(target.color.copy(alpha = 0.12f), target.color.copy(alpha = 0f)),
+                colors = listOf(
+                    target.color.copy(alpha = 0.08f + 0.04f * pulse),
+                    target.color.copy(alpha = 0f),
+                ),
                 center = end,
-                radius = 56.dp.toPx(),
+                radius = glowRadius,
             ),
-            radius = 56.dp.toPx(),
+            radius = glowRadius,
             center = end,
         )
     }
