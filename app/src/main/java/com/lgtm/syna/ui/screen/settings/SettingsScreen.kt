@@ -185,7 +185,7 @@ fun SettingsScreen(
             Text(
                 text = "Syna P2P engine · offline mesh",
                 modifier = Modifier.fillMaxWidth(),
-                style = MonoMeta,
+                style = SynaType.Caption,
                 color = SynaLine,
                 textAlign = TextAlign.Center,
             )
@@ -312,7 +312,7 @@ private fun IdentityBlock(
             )
             Text(
                 text = handle,
-                style = MonoMeta,
+                style = SynaType.Caption,
                 color = SynaBlue,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -399,7 +399,7 @@ private fun MeshRow(
             )
             Text(
                 text = "$knownPeers peers · $range · $battery battery",
-                style = MonoMeta,
+                style = SynaType.Caption,
                 color = SynaLost,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -470,7 +470,7 @@ private fun LinkRow(
             )
             Text(
                 text = subtitle,
-                style = MonoMeta,
+                style = SynaType.Caption,
                 color = SynaLost,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -499,7 +499,7 @@ private fun InfoRow(
                 style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                 color = SynaTextHi,
             )
-            Text(text = subtitle, style = MonoMeta, color = SynaLost, maxLines = 1)
+            Text(text = subtitle, style = SynaType.Caption, color = SynaLost, maxLines = 1)
         }
         Text(
             text = value,
@@ -532,7 +532,7 @@ private fun DangerRow(
                 style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
                 color = SynaDanger,
             )
-            Text(text = subtitle, style = MonoMeta, color = SynaLost, maxLines = 1)
+            Text(text = subtitle, style = SynaType.Caption, color = SynaLost, maxLines = 1)
         }
         SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaLost)
     }

@@ -236,7 +236,7 @@ private fun CreateIdentityContent(
 
     Text(
         text = "LOCAL · THIS DEVICE",
-        style = MonoMetaStyle,
+        style = LabelStyle,
         color = SynaTealMuted,
         textAlign = TextAlign.Center,
     )
@@ -315,9 +315,9 @@ private fun ExistingIdentityContent(
                 SynaGlyph(SynaGlyphKind.ArrowBack, size = 18.dp, tint = SynaTextHi)
             }
         }
-        Text(text = "LOCAL SIGN-IN", style = MonoMetaStyle, color = SynaGlowBright)
+        Text(text = "LOCAL SIGN-IN", style = LabelStyle, color = SynaGlowBright)
         Spacer(Modifier.weight(1f))
-        Text(text = "THIS DEVICE", style = MonoMetaStyle, color = SynaLost)
+        Text(text = "THIS DEVICE", style = LabelStyle, color = SynaLost)
     }
 
     Spacer(Modifier.height(24.dp))
@@ -356,7 +356,7 @@ private fun ExistingIdentityContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(text = handle, style = MonoMetaStyle, color = SynaBlue)
+            Text(text = handle, style = CaptionStyle, color = SynaBlue)
             Text(
                 text = peerIdShort,
                 style = MonoMetaStyle,
@@ -629,7 +629,7 @@ private fun Footer() {
     Text(
         text = "Syna · local only",
         modifier = Modifier.fillMaxWidth(),
-        style = MonoMetaStyle,
+        style = CaptionStyle,
         color = SynaHairline,
         textAlign = TextAlign.Center,
     )

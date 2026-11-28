@@ -249,7 +249,7 @@ private fun TrackHeader(
                 )
                 Text(
                     text = "Tracking · P2P",
-                    style = SynaType.MonoMeta,
+                    style = SynaType.Caption,
                     color = SynaTealMuted,
                 )
             }

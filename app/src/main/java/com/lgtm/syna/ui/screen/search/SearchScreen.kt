@@ -291,7 +291,7 @@ private fun ResultRow(hit: SearchHit, onClick: () -> Unit) {
             Text(
                 text = if (hit.fromMe) "You" else hit.sender,
                 modifier = Modifier.weight(1f),
-                style = MonoMetaStyle,
+                style = LabelStyle,
                 color = if (hit.fromMe) SynaTealMuted else SynaTextLo,
                 maxLines = 1,
             )

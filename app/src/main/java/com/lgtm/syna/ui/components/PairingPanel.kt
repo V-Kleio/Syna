@@ -132,7 +132,7 @@ private fun ShowPanel(
         }
         Text(
             text = displayName,
-            style = MonoMetaStyle,
+            style = CaptionStyle,
             color = SynaTealMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -246,7 +246,7 @@ private fun ScanPanel(
                     )
                     Text(
                         text = "Peer ${state.peerIdShort} · not saved yet",
-                        style = MonoMetaStyle,
+                        style = CaptionStyle,
                         color = SynaTealMuted,
                     )
                 }

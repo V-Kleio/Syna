@@ -182,7 +182,7 @@ fun ProfileTab(
             Text(
                 text = "Syna · local only",
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                style = MonoMetaStyle,
+                style = CaptionStyle,
                 color = SynaLine,
                 textAlign = TextAlign.Center,
             )
@@ -237,7 +237,7 @@ private fun IdentityBlock(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(text = handle, style = MonoMetaStyle, color = SynaTealMuted)
+            Text(text = handle, style = CaptionStyle, color = SynaTealMuted)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -419,7 +419,7 @@ private fun SettingsRow(onClick: () -> Unit) {
                 Text(text = "Node & settings", style = LabelStyle, color = SynaTextHi)
                 Text(
                     text = "Identity, sharing, permissions, data",
-                    style = MonoMetaStyle,
+                    style = CaptionStyle,
                     color = SynaLost,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -447,7 +447,7 @@ private fun LocalSignInRow(onClick: () -> Unit) {
                 Text(text = "Local sign-in", style = LabelStyle, color = SynaTextHi)
                 Text(
                     text = "Continue with this key or replace it",
-                    style = MonoMetaStyle,
+                    style = CaptionStyle,
                     color = SynaLost,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

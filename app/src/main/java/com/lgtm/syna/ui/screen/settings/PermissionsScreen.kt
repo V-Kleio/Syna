@@ -56,7 +56,6 @@ import com.lgtm.syna.ui.theme.SynaType
 private val ScreenTitleStyle = SynaType.Title
 private val BodyStyle = SynaType.Body
 private val LabelStyle = SynaType.Label
-private val MonoMetaStyle = SynaType.MonoMeta
 private val CaptionStyle = SynaType.Caption
 
 private data class PermissionGroup(
@@ -218,7 +217,7 @@ private fun PermissionRow(group: PermissionGroup, granted: Boolean) {
             Text(text = group.label, style = LabelStyle, color = SynaTextHi)
             Text(
                 text = group.detail,
-                style = MonoMetaStyle,
+                style = CaptionStyle,
                 color = SynaLost,
                 maxLines = 2,
             )
