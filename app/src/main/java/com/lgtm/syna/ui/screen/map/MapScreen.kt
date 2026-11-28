@@ -143,13 +143,10 @@ fun MapTab(
         it.state == PeerState.SECURED || it.state == PeerState.CONNECTING || it.state == PeerState.DISCOVERED
     }
 
-    Column(Modifier.fillMaxSize().background(SynaBg)) {
-        MapHeader(liveCount = liveCount)
-
+    Box(Modifier.fillMaxSize().background(SynaBg)) {
         Box(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .clipToBounds(),
         ) {
             var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -265,6 +262,14 @@ fun MapTab(
                 )
             }
         }
+
+        NearbyChip(
+            liveCount = liveCount,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 12.dp),
+        )
     }
 }
 
@@ -273,28 +278,23 @@ fun MapTab(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun MapHeader(liveCount: Int) {
+private fun NearbyChip(liveCount: Int, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(8.dp)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .background(SynaBg)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp),
+        modifier = modifier
+            .clip(shape)
+            .background(SynaSurfaceHigh.copy(alpha = 0.92f))
+            .border(1.dp, SynaHairlineSoft, shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = "Map",
-            modifier = Modifier.weight(1f),
-            style = SynaType.Title,
-            color = SynaTextHi,
-        )
         Box(Modifier.size(6.dp).background(SynaTealMuted, CircleShape))
         Text(
             text = "Nearby · $liveCount",
-            modifier = Modifier.padding(start = 6.dp),
             style = SynaType.Caption,
             color = SynaTextLo,
+            maxLines = 1,
         )
     }
 }
