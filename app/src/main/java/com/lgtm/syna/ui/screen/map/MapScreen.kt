@@ -131,7 +131,7 @@ fun MapTab(
         ?: pins.firstOrNull()
 
     Column(Modifier.fillMaxSize().background(SynaBg)) {
-        MapHeader(myName = "You")
+        MapHeader()
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             BoxWithConstraints(
@@ -223,7 +223,7 @@ fun MapTab(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun MapHeader(myName: String) {
+private fun MapHeader() {
     Column(
         Modifier
             .fillMaxWidth()
@@ -253,14 +253,6 @@ private fun MapHeader(myName: String) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 SynaGlyph(SynaGlyphKind.Sensors, size = 20.dp, tint = SynaTextLo)
             }
-            InitialsAvatar(
-                name = myName,
-                size = 32.dp,
-                background = SynaSurfaceHigh,
-                contentColor = SynaTextHi,
-                ring = SynaTealMuted.copy(alpha = 0.4f),
-                ringWidth = 1.dp,
-            )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairline))
     }

@@ -72,6 +72,7 @@ enum class SynaGlyphKind {
     ChatOutline,
     Map,
     Radar,
+    User,
     Location,
     Mic,
     Attach,
@@ -390,6 +391,15 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
             g.circle(12f, 12f, 3.2f)
             g.line(12f, 12f, 18f, 6f)
             g.disc(18f, 6f, 1.4f)
+        }
+
+        SynaGlyphKind.User -> {
+            g.circle(12f, 8f, 3.4f)
+            g.path {
+                moveTo(4.5f, 20.5f)
+                cubicTo(4.5f, 16.2f, 7.5f, 13.8f, 12f, 13.8f)
+                cubicTo(16.5f, 13.8f, 19.5f, 16.2f, 19.5f, 20.5f)
+            }
         }
 
         SynaGlyphKind.Location -> {

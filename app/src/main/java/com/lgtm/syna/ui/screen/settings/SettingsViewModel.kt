@@ -9,8 +9,8 @@ import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.fake.FakeSynaNetwork
 import com.lgtm.core.sensors.LocationSource
+import com.lgtm.syna.ui.util.IdentityFormat
 import com.lgtm.syna.ui.util.RadarMath
-import java.util.Locale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -61,23 +61,13 @@ class SettingsViewModel(
     fun hasIdentity(): Boolean = identity.hasIdentity()
 
     /**
-     * First 16 hex characters of the public key, uppercase and grouped in fours
+     * First 8 public-key bytes, uppercase and grouped in fours
      * (`F92A-88C1-4B90-E07F`). An em dash keeps the row honest before onboarding.
      */
-    fun peerIdHex(): String {
-        if (!identity.hasIdentity()) return "—"
-        return identity.myIdentity().publicKey
-            .take(8)
-            .joinToString("") { byte -> String.format(Locale.US, "%02X", byte) }
-            .chunked(4)
-            .joinToString("-")
-    }
+    fun peerIdHex(): String = IdentityFormat.publicKeyId(identity) ?: "—"
 
     /** `@elena.mesh` style handle derived from the peer-id hint. */
-    fun handle(): String {
-        if (!identity.hasIdentity()) return "@node"
-        return "@" + identity.myIdentity().peerId.hint.lowercase(Locale.US)
-    }
+    fun handle(): String = IdentityFormat.handle(identity) ?: "@node"
 
     /** Real pairing payload, or null when there is no identity to share. */
     fun myQrPayload(displayName: String): String? =

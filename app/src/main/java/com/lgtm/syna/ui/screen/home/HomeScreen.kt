@@ -1,5 +1,6 @@
 package com.lgtm.syna.ui.screen.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,7 +66,7 @@ import com.lgtm.syna.ui.components.ScanQrButton
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.screen.map.MapTab
-import com.lgtm.syna.ui.screen.radar.RadarTab
+import com.lgtm.syna.ui.screen.profile.ProfileTab
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaBlueContainer
@@ -98,37 +99,57 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     container: AppContainer,
+    displayName: String,
+    onNameChange: (String) -> Unit,
     onOpenChat: (PeerId) -> Unit,
     onOpenFinder: (PeerId) -> Unit,
     onOpenSettings: () -> Unit,
+    onCreateIdentity: () -> Unit,
 ) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(container.network, container.location, container.identity)
     }
     LaunchedEffect(Unit) { vm.start() }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tabIndex by rememberSaveable { mutableIntStateOf(HomeTab.CHATS.ordinal) }
+    val tab = HomeTab.entries[tabIndex]
+
+    BackHandler(enabled = tab == HomeTab.PROFILE) {
+        tabIndex = HomeTab.CHATS.ordinal
+    }
 
     Scaffold(
         containerColor = SynaBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { SynaBottomNav(selectedTab = tab, onSelect = { tab = it }) },
+        bottomBar = { SynaBottomNav(selectedTab = tab, onSelect = { tabIndex = it.ordinal }) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                0 -> ChatsTab(vm = vm, onOpenChat = onOpenChat, onSelectTab = { tab = it })
-                1 -> MapTab(
+                HomeTab.CHATS -> ChatsTab(
+                    vm = vm,
+                    onOpenChat = onOpenChat,
+                    onSelectTab = { tabIndex = it.ordinal },
+                )
+                HomeTab.MAP -> MapTab(
                     container = container,
                     onOpenFinder = onOpenFinder,
                     onOpenChat = onOpenChat,
                 )
-                2 -> RadarTab(
+                HomeTab.PROFILE -> ProfileTab(
                     container = container,
-                    onOpenFinder = onOpenFinder,
-                    onOpenChat = onOpenChat,
+                    displayName = displayName,
+                    onNameChange = onNameChange,
+                    onOpenSettings = onOpenSettings,
+                    onCreateIdentity = onCreateIdentity,
                 )
             }
         }
     }
+}
+
+private enum class HomeTab(val label: String, val glyph: SynaGlyphKind) {
+    CHATS("Chats", SynaGlyphKind.Chat),
+    MAP("Map", SynaGlyphKind.Map),
+    PROFILE("You", SynaGlyphKind.User),
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +189,7 @@ private fun presenceStyle(state: PeerState): PresenceStyle = when (state) {
 private fun ChatsTab(
     vm: HomeViewModel,
     onOpenChat: (PeerId) -> Unit,
-    onSelectTab: (Int) -> Unit,
+    onSelectTab: (HomeTab) -> Unit,
 ) {
     val peers by vm.peers.collectAsStateWithLifecycle()
     val transcript by vm.transcript.collectAsStateWithLifecycle()
@@ -269,7 +290,8 @@ private fun ChatsTab(
                 onToggle = { fabOpen = !fabOpen },
                 onFindBeacon = {
                     fabOpen = false
-                    onSelectTab(2)
+                    // Radar is no longer a tab; nearby nodes live on the Map.
+                    onSelectTab(HomeTab.MAP)
                 },
                 onScanQr = {
                     fabOpen = false
@@ -868,12 +890,7 @@ private fun FabAction(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SynaBottomNav(selectedTab: Int, onSelect: (Int) -> Unit) {
-    val items = listOf(
-        Triple("Chats", SynaGlyphKind.Chat, 0),
-        Triple("Map", SynaGlyphKind.Map, 1),
-        Triple("Radar", SynaGlyphKind.Radar, 2),
-    )
+private fun SynaBottomNav(selectedTab: HomeTab, onSelect: (HomeTab) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -883,20 +900,20 @@ private fun SynaBottomNav(selectedTab: Int, onSelect: (Int) -> Unit) {
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
         Row(Modifier.fillMaxWidth().height(64.dp)) {
-            items.forEach { (label, kind, index) ->
-                val active = selectedTab == index
+            HomeTab.entries.forEach { item ->
+                val active = selectedTab == item
                 val tint = if (active) SynaTealMuted else SynaTextLo
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable { onSelect(index) },
+                        .clickable { onSelect(item) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    SynaGlyph(kind, size = 24.dp, tint = tint)
+                    SynaGlyph(item.glyph, size = 24.dp, tint = tint)
                     Text(
-                        text = label,
+                        text = item.label,
                         modifier = Modifier.padding(top = 2.dp),
                         fontSize = 12.sp,
                         lineHeight = 16.sp,

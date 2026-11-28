@@ -34,8 +34,8 @@ object Routes {
 fun SynaNav(container: AppContainer) {
     val navController = rememberNavController()
 
-    // The display name is part of the onboarding flow only; rememberSaveable keeps
-    // it across process death without adding a field to AppContainer.
+    // The display name is session-scoped; rememberSaveable keeps it across process
+    // death without adding a field to AppContainer. Profile may edit it.
     var displayName by rememberSaveable { mutableStateOf("") }
 
     fun enterMesh() {
@@ -72,9 +72,16 @@ fun SynaNav(container: AppContainer) {
         composable(Routes.HOME) {
             HomeScreen(
                 container = container,
+                displayName = displayName,
+                onNameChange = { displayName = it },
                 onOpenChat = { peer -> navController.navigate("${Routes.CHAT}/${peer.value}") },
                 onOpenFinder = { peer -> navController.navigate("${Routes.FINDER}/${peer.value}") },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onCreateIdentity = {
+                    navController.navigate(Routes.ONBOARDING) {
+                        popUpTo(Routes.HOME) { inclusive = true }
+                    }
+                },
             )
         }
         composable(
