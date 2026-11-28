@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,8 +46,6 @@ import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceContainer
 import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -66,6 +66,9 @@ private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 1
  * There is no camera and no decoder in this build. `show` displays the honest
  * text payload; `scan` explains the missing camera and validates a pasted code
  * with the local identity parser. Nothing is ever paired or saved here.
+ *
+ * The Show/Scan switch is a single segmented control pinned to the bottom, so
+ * the same thumb that opens the page can flip modes without reaching the top.
  */
 @Composable
 fun PairScreen(
@@ -114,7 +117,7 @@ fun PairScreen(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
@@ -122,8 +125,6 @@ fun PairScreen(
                 style = BodyStyle,
                 color = SynaTextLo,
             )
-
-            PairModeSelector(mode = mode, onSelect = { mode = it })
 
             if (!hasIdentity) {
                 NoIdentityPanel(onCreateIdentity = onCreateIdentity)
@@ -180,26 +181,44 @@ fun PairScreen(
                 )
             }
         }
+
+        // Thumb-reachable mode switch: bottom of the screen, full width, two segments.
+        if (hasIdentity) {
+            PairModeSwitch(
+                mode = mode,
+                onSelect = { mode = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun PairModeSelector(mode: PairMode, onSelect: (PairMode) -> Unit) {
+private fun PairModeSwitch(
+    mode: PairMode,
+    onSelect: (PairMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier
+            .clip(shape)
+            .background(SynaSurfaceLow)
+            .border(1.dp, SynaHairline, shape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        PairModeButton(
-            title = "Show my QR",
-            caption = "Your code, ready to copy",
+        PairSegment(
+            label = "Show QR",
             kind = SynaGlyphKind.Qr,
             selected = mode == PairMode.SHOW,
             onClick = { onSelect(PairMode.SHOW) },
             modifier = Modifier.weight(1f),
         )
-        PairModeButton(
-            title = "Scan a friend's QR",
-            caption = "Camera unavailable · paste a code",
+        PairSegment(
+            label = "Scan QR",
             kind = SynaGlyphKind.Scan,
             selected = mode == PairMode.SCAN,
             onClick = { onSelect(PairMode.SCAN) },
@@ -209,40 +228,34 @@ private fun PairModeSelector(mode: PairMode, onSelect: (PairMode) -> Unit) {
 }
 
 @Composable
-private fun PairModeButton(
-    title: String,
-    caption: String,
+private fun PairSegment(
+    label: String,
     kind: SynaGlyphKind,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
+    Row(
         modifier
-            .clip(shape)
-            .background(if (selected) SynaSurface else SynaSurfaceContainer)
-            .border(
-                1.dp,
-                if (selected) SynaGlowBright.copy(alpha = 0.45f) else SynaHairline,
-                shape,
-            )
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) SynaGlowBright else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SynaGlyph(
             kind = kind,
-            size = 20.dp,
-            tint = if (selected) SynaGlowBright else SynaTextLo,
+            size = 18.dp,
+            tint = if (selected) SynaOnBrightTeal else SynaTextLo,
         )
         Text(
-            text = title,
-            modifier = Modifier.padding(top = 4.dp),
-            style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
-            color = SynaTextHi,
+            text = label,
+            style = LabelStyle,
+            color = if (selected) SynaOnBrightTeal else SynaTextHi,
+            maxLines = 1,
         )
-        Text(text = caption, style = CaptionStyle, color = SynaTextLo)
     }
 }
 
