@@ -168,18 +168,6 @@ fun PairScreen(
                     onValidate = vm::validate,
                 )
             }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(6.dp).background(SynaTealMuted, CircleShape))
-                Text(
-                    text = "Local key ready · QR pairing",
-                    style = CaptionStyle,
-                    color = SynaTextLo,
-                )
-            }
         }
 
         // Thumb-reachable mode switch: bottom of the screen, full width, two segments.
