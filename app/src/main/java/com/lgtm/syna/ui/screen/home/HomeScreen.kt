@@ -61,8 +61,6 @@ import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
-import com.lgtm.syna.ui.components.QrCard
-import com.lgtm.syna.ui.components.ScanQrButton
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.screen.map.MapTab
@@ -103,6 +101,7 @@ fun HomeScreen(
     onNameChange: (String) -> Unit,
     onOpenChat: (PeerId) -> Unit,
     onOpenFinder: (PeerId) -> Unit,
+    onOpenPair: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onCreateIdentity: () -> Unit,
 ) {
@@ -127,7 +126,7 @@ fun HomeScreen(
                 HomeTab.CHATS -> ChatsTab(
                     vm = vm,
                     onOpenChat = onOpenChat,
-                    onSelectTab = { tabIndex = it.ordinal },
+                    onOpenPair = onOpenPair,
                 )
                 HomeTab.MAP -> MapTab(
                     container = container,
@@ -139,6 +138,7 @@ fun HomeScreen(
                     displayName = displayName,
                     onNameChange = onNameChange,
                     onOpenSettings = onOpenSettings,
+                    onOpenPair = { onOpenPair("show") },
                     onCreateIdentity = onCreateIdentity,
                 )
             }
@@ -189,7 +189,7 @@ private fun presenceStyle(state: PeerState): PresenceStyle = when (state) {
 private fun ChatsTab(
     vm: HomeViewModel,
     onOpenChat: (PeerId) -> Unit,
-    onSelectTab: (HomeTab) -> Unit,
+    onOpenPair: (String) -> Unit,
 ) {
     val peers by vm.peers.collectAsStateWithLifecycle()
     val transcript by vm.transcript.collectAsStateWithLifecycle()
@@ -201,8 +201,6 @@ private fun ChatsTab(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
-    var qrOpen by rememberSaveable { mutableStateOf(false) }
-    var scanOpen by rememberSaveable { mutableStateOf(false) }
     var sosOpen by rememberSaveable { mutableStateOf(false) }
 
     // Relative times stay fresh without re-reading the clock on every recomposition.
@@ -288,18 +286,13 @@ private fun ChatsTab(
             PairingFab(
                 expanded = fabOpen,
                 onToggle = { fabOpen = !fabOpen },
-                onFindBeacon = {
-                    fabOpen = false
-                    // Radar is no longer a tab; nearby nodes live on the Map.
-                    onSelectTab(HomeTab.MAP)
-                },
                 onScanQr = {
                     fabOpen = false
-                    scanOpen = true
+                    onOpenPair("scan")
                 },
                 onShowMyQr = {
                     fabOpen = false
-                    qrOpen = true
+                    onOpenPair("show")
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -320,46 +313,6 @@ private fun ChatsTab(
             },
             confirmButton = {
                 TextButton(onClick = { sosOpen = false }) { Text("Understood") }
-            },
-            containerColor = SynaSurface,
-            titleContentColor = SynaTextHi,
-            textContentColor = SynaTextLo,
-        )
-    }
-
-    if (qrOpen) {
-        val payload = vm.myQrPayload("You")
-        AlertDialog(
-            onDismissRequest = { qrOpen = false },
-            title = { Text("My QR") },
-            text = {
-                if (payload != null) {
-                    QrCard(payload = payload)
-                } else {
-                    Text("No identity yet. Create one during onboarding to share a QR code.")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { qrOpen = false }) { Text("Close") }
-            },
-            containerColor = SynaSurface,
-            titleContentColor = SynaTextHi,
-            textContentColor = SynaTextLo,
-        )
-    }
-
-    if (scanOpen) {
-        AlertDialog(
-            onDismissRequest = { scanOpen = false },
-            title = { Text("Scan QR Code") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Camera scanning lands with W2. No pairing is simulated in this build.")
-                    ScanQrButton(modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { scanOpen = false }) { Text("Close") }
             },
             containerColor = SynaSurface,
             titleContentColor = SynaTextHi,
@@ -787,7 +740,6 @@ private fun QuickActionRibbon(
 private fun PairingFab(
     expanded: Boolean,
     onToggle: () -> Unit,
-    onFindBeacon: () -> Unit,
     onScanQr: () -> Unit,
     onShowMyQr: () -> Unit,
     modifier: Modifier = Modifier,
@@ -799,20 +751,14 @@ private fun PairingFab(
     ) {
         if (expanded) {
             FabAction(
-                title = "Find Nearby Beacon",
-                subtitle = "BLE / UWB proximity match",
-                kind = SynaGlyphKind.Radar,
-                onClick = onFindBeacon,
-            )
-            FabAction(
-                title = "Scan QR Code",
-                subtitle = "Optical camera scanner",
+                title = "Scan a friend's QR",
+                subtitle = "Camera unavailable · paste a code",
                 kind = SynaGlyphKind.Scan,
                 onClick = onScanQr,
             )
             FabAction(
-                title = "Show My QR",
-                subtitle = "Let nearby nodes scan you",
+                title = "Show my QR",
+                subtitle = "Your code, ready to copy",
                 kind = SynaGlyphKind.Qr,
                 onClick = onShowMyQr,
             )

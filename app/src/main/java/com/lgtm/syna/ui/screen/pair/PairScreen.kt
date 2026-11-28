@@ -1,0 +1,284 @@
+package com.lgtm.syna.ui.screen.pair
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.components.PairMode
+import com.lgtm.syna.ui.components.PairingPanel
+import com.lgtm.syna.ui.components.SynaGlyph
+import com.lgtm.syna.ui.components.SynaGlyphKind
+import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaGlowBright
+import com.lgtm.syna.ui.theme.SynaHairline
+import com.lgtm.syna.ui.theme.SynaLost
+import com.lgtm.syna.ui.theme.SynaOnBrightTeal
+import com.lgtm.syna.ui.theme.SynaSurface
+import com.lgtm.syna.ui.theme.SynaSurfaceContainer
+import com.lgtm.syna.ui.theme.SynaSurfaceLow
+import com.lgtm.syna.ui.theme.SynaTealMuted
+import com.lgtm.syna.ui.theme.SynaTextHi
+import com.lgtm.syna.ui.theme.SynaTextLo
+import com.lgtm.syna.ui.theme.SynaType
+
+private val BodyStyle = SynaType.BodyMd
+private val LabelStyle = SynaType.BodyMd.copy(
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.SemiBold,
+)
+private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
+
+/**
+ * Shared QR-only pairing route: `pair?mode=show|scan` (PLAN-ADDITIONS §4.2).
+ *
+ * There is no camera and no decoder in this build. `show` displays the honest
+ * text payload; `scan` explains the missing camera and validates a pasted code
+ * with the local identity parser. Nothing is ever paired or saved here.
+ */
+@Composable
+fun PairScreen(
+    container: AppContainer,
+    initialMode: String,
+    displayName: String,
+    onBack: () -> Unit,
+    onCreateIdentity: () -> Unit,
+) {
+    val vm: PairViewModel = viewModel { PairViewModel(container.identity) }
+    var mode by rememberSaveable {
+        mutableStateOf(if (initialMode == "scan") PairMode.SCAN else PairMode.SHOW)
+    }
+    val hasIdentity = remember { vm.hasIdentity() }
+    val payload = remember(displayName) { vm.qrPayload(displayName) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(SynaBg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                SynaGlyph(SynaGlyphKind.ArrowBack, size = 20.dp, tint = SynaTextHi)
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "Pair with a QR code",
+                style = SynaType.HeadlineSm,
+                color = SynaTextHi,
+            )
+        }
+
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = "One QR code is the whole pairing flow. Show yours, or enter a friend's code.",
+                style = BodyStyle,
+                color = SynaTextLo,
+            )
+
+            PairModeSelector(mode = mode, onSelect = { mode = it })
+
+            if (!hasIdentity) {
+                NoIdentityPanel(onCreateIdentity = onCreateIdentity)
+            } else if (mode == PairMode.SCAN) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Camera not available",
+                        style = SynaType.HeadlineSm,
+                        color = SynaTextHi,
+                    )
+                    Text(
+                        text = "Paste a friend's code instead. Nothing was paired or added.",
+                        style = CaptionStyle,
+                        color = SynaTextLo,
+                    )
+                }
+                PairingPanel(
+                    mode = PairMode.SCAN,
+                    displayName = displayName,
+                    payload = payload,
+                    onValidate = vm::validate,
+                    showTitle = false,
+                    showFootnote = false,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaLost)
+                    Text(
+                        text = "Nothing was paired or added. Contact storage arrives with M2.",
+                        style = CaptionStyle,
+                        color = SynaLost,
+                    )
+                }
+            } else {
+                PairingPanel(
+                    mode = PairMode.SHOW,
+                    displayName = displayName,
+                    payload = payload,
+                    onValidate = vm::validate,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).background(SynaTealMuted, CircleShape))
+                Text(
+                    text = "Local key ready · QR pairing",
+                    style = CaptionStyle,
+                    color = SynaTextLo,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairModeSelector(mode: PairMode, onSelect: (PairMode) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PairModeButton(
+            title = "Show my QR",
+            caption = "Your code, ready to copy",
+            kind = SynaGlyphKind.Qr,
+            selected = mode == PairMode.SHOW,
+            onClick = { onSelect(PairMode.SHOW) },
+            modifier = Modifier.weight(1f),
+        )
+        PairModeButton(
+            title = "Scan a friend's QR",
+            caption = "Camera unavailable · paste a code",
+            kind = SynaGlyphKind.Scan,
+            selected = mode == PairMode.SCAN,
+            onClick = { onSelect(PairMode.SCAN) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun PairModeButton(
+    title: String,
+    caption: String,
+    kind: SynaGlyphKind,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(if (selected) SynaSurface else SynaSurfaceContainer)
+            .border(
+                1.dp,
+                if (selected) SynaGlowBright.copy(alpha = 0.45f) else SynaHairline,
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SynaGlyph(
+            kind = kind,
+            size = 20.dp,
+            tint = if (selected) SynaGlowBright else SynaTextLo,
+        )
+        Text(
+            text = title,
+            modifier = Modifier.padding(top = 4.dp),
+            style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
+            color = SynaTextHi,
+        )
+        Text(text = caption, style = CaptionStyle, color = SynaTextLo)
+    }
+}
+
+@Composable
+private fun NoIdentityPanel(onCreateIdentity: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SynaSurfaceLow)
+            .border(1.dp, SynaHairline, RoundedCornerShape(12.dp))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Create a local identity first",
+            style = SynaType.HeadlineSm,
+            color = SynaTextHi,
+        )
+        Text(
+            text = "Pairing needs a local key on this device. Create one to show or validate a QR code.",
+            style = BodyStyle,
+            color = SynaTextLo,
+        )
+        Row(
+            Modifier
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(SynaGlowBright)
+                .clickable(onClick = onCreateIdentity)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = "Create identity", style = LabelStyle, color = SynaOnBrightTeal)
+            SynaGlyph(SynaGlyphKind.ArrowForward, size = 16.dp, tint = SynaOnBrightTeal)
+        }
+    }
+}

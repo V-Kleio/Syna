@@ -95,6 +95,7 @@ fun ProfileTab(
     displayName: String,
     onNameChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPair: () -> Unit,
     onCreateIdentity: () -> Unit,
 ) {
     val vm: ProfileViewModel = viewModel {
@@ -159,6 +160,8 @@ fun ProfileTab(
                     securedCount = securedCount,
                     nearestMeters = nearestMeters,
                 )
+
+                ShowQrButton(onClick = onOpenPair)
 
                 TextAction(
                     label = "Edit callsign",
@@ -378,6 +381,25 @@ private fun StatCell(
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun ShowQrButton(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(SynaGlowBright)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        SynaGlyph(SynaGlyphKind.Qr, size = 18.dp, tint = SynaOnBrightTeal)
+        Spacer(Modifier.width(8.dp))
+        Text(text = "Show QR", style = LabelStyle, color = SynaOnBrightTeal)
+    }
+}
 
 @Composable
 private fun TextAction(

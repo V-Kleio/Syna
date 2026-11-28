@@ -17,6 +17,7 @@ import com.lgtm.syna.ui.screen.chat.ChatScreen
 import com.lgtm.syna.ui.screen.home.HomeScreen
 import com.lgtm.syna.ui.screen.onboarding.OnboardingScreen
 import com.lgtm.syna.ui.screen.onboarding.PairDevicesScreen
+import com.lgtm.syna.ui.screen.pair.PairScreen
 import com.lgtm.syna.ui.screen.radar.FinderScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
 
@@ -27,6 +28,8 @@ object Routes {
     const val HOME = "home"
     const val CHAT = "chat"
     const val FINDER = "finder"
+    const val PAIR = "pair"
+    const val PAIR_ROUTE = "pair?mode={mode}"
     const val SETTINGS = "settings"
 }
 
@@ -76,6 +79,9 @@ fun SynaNav(container: AppContainer) {
                 onNameChange = { displayName = it },
                 onOpenChat = { peer -> navController.navigate("${Routes.CHAT}/${peer.value}") },
                 onOpenFinder = { peer -> navController.navigate("${Routes.FINDER}/${peer.value}") },
+                onOpenPair = { mode ->
+                    navController.navigate("${Routes.PAIR}?mode=$mode") { launchSingleTop = true }
+                },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onCreateIdentity = {
                     navController.navigate(Routes.ONBOARDING) {
@@ -111,6 +117,28 @@ fun SynaNav(container: AppContainer) {
                 onBack = { navController.popBackStack() },
                 onOpenChat = {
                     navController.navigate("${Routes.CHAT}/${peer.value}") {
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+        composable(
+            Routes.PAIR_ROUTE,
+            arguments = listOf(
+                navArgument("mode") {
+                    type = NavType.StringType
+                    defaultValue = "show"
+                },
+            ),
+        ) { entry ->
+            PairScreen(
+                container = container,
+                initialMode = entry.arguments?.getString("mode") ?: "show",
+                displayName = displayName.ifBlank { "Explorer" },
+                onBack = { navController.popBackStack() },
+                onCreateIdentity = {
+                    navController.navigate(Routes.ONBOARDING) {
+                        popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 },

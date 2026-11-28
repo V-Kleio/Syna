@@ -63,7 +63,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
-import com.lgtm.syna.ui.components.QrCard
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaAmber
@@ -138,7 +137,6 @@ fun SettingsScreen(
     var allowRelay by rememberSaveable { mutableStateOf(true) }
     var stealth by rememberSaveable { mutableStateOf(false) }
     var beaconTx by rememberSaveable { mutableStateOf(false) }
-    var qrOpen by rememberSaveable { mutableStateOf(false) }
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
     var keyCopied by rememberSaveable { mutableStateOf(false) }
     var exportCopied by rememberSaveable { mutableStateOf(false) }
@@ -197,7 +195,6 @@ fun SettingsScreen(
             QuickActions(
                 beaconTx = beaconTx,
                 exportCopied = exportCopied,
-                onShareQr = { qrOpen = true },
                 onToggleBeacon = { beaconTx = !beaconTx },
                 onExportKey = exportKey,
             )
@@ -235,14 +232,6 @@ fun SettingsScreen(
                 textAlign = TextAlign.Center,
             )
         }
-    }
-
-    if (qrOpen) {
-        QrDialog(
-            displayName = displayName,
-            payload = qrPayload,
-            onDismiss = { qrOpen = false },
-        )
     }
 
     if (wipeOpen) {
@@ -549,7 +538,6 @@ private fun StatusPill(online: Boolean, securedCount: Int) {
 private fun QuickActions(
     beaconTx: Boolean,
     exportCopied: Boolean,
-    onShareQr: () -> Unit,
     onToggleBeacon: () -> Unit,
     onExportKey: () -> Unit,
 ) {
@@ -557,14 +545,6 @@ private fun QuickActions(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        QuickActionCard(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            kind = SynaGlyphKind.Qr,
-            iconTint = SynaGlowBright,
-            title = "Share QR",
-            subtitle = "Pair Node",
-            onClick = onShareQr,
-        )
         QuickActionCard(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             kind = SynaGlyphKind.Sensors,
@@ -1163,38 +1143,8 @@ private fun DangerRow(
 }
 
 // ---------------------------------------------------------------------------
-// QR dialog + helpers
+// Helpers
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun QrDialog(displayName: String, payload: String?, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Pair Node") },
-        text = {
-            if (payload != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Let a nearby node scan this to pair with $displayName.",
-                        color = SynaTextLo,
-                    )
-                    QrCard(payload = payload, modifier = Modifier.fillMaxWidth())
-                }
-            } else {
-                Text(
-                    "No identity yet. Create one during onboarding to share a QR code.",
-                    color = SynaTextLo,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-        containerColor = SynaSurface,
-        titleContentColor = SynaTextHi,
-        textContentColor = SynaTextLo,
-    )
-}
 
 @Composable
 private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
