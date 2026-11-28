@@ -15,19 +15,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lgtm.syna.ui.theme.SynaBlue
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaTheme
+import com.lgtm.syna.ui.theme.SynaType
 
 /**
- * Big number + unit + label, for the radar/finder telemetry cards.
+ * Big number + unit + label, for track/distance readouts.
  *
- * The Stitch footer wants a 10 sp mono label, a 34 sp/800 value, an 18 sp unit
- * and a small precision caption (PLAN.md §2.7 and §3). Every one is a parameter
- * so other screens can keep the 32 sp default from the plan.
+ * Minimal pass: one treatment built on the six roles — a [SynaType.Caption]
+ * label in sentence case, a [SynaType.DisplayNumber] value, and a quiet unit.
+ * Sizes stay parameterised so callers can share the exact same structure.
  */
 @Composable
 fun StatReadout(
@@ -41,10 +41,10 @@ fun StatReadout(
     labelSize: TextUnit = 11.sp,
     valueColor: Color = SynaTextHi,
     valueSize: TextUnit = 32.sp,
-    valueWeight: FontWeight = FontWeight.ExtraBold,
+    valueWeight: FontWeight = FontWeight.Bold,
     valueFontFamily: FontFamily = FontFamily.SansSerif,
     unitColor: Color = SynaTextLo,
-    unitSize: TextUnit = 14.sp,
+    unitSize: TextUnit = 12.sp,
     unitFontFamily: FontFamily = FontFamily.SansSerif,
     caption: String? = null,
     captionColor: Color = SynaLost,
@@ -108,12 +108,8 @@ private fun Label(
             SynaGlyph(labelIcon, size = 15.dp, tint = tint)
         }
         Text(
-            text = label.uppercase(),
-            fontFamily = FontFamily.Monospace,
-            fontSize = size,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
+            text = label,
+            style = SynaType.Caption.copy(fontSize = size),
             color = color,
         )
     }
@@ -136,21 +132,19 @@ private fun Value(
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             text = value,
-            fontFamily = valueFontFamily,
-            fontSize = valueSize,
-            lineHeight = (valueSize.value * 1.06f).sp,
-            fontWeight = valueWeight,
-            letterSpacing = (-0.5f).sp,
+            style = SynaType.DisplayNumber.copy(
+                fontSize = valueSize,
+                lineHeight = (valueSize.value * 38f / 32f).sp,
+                fontWeight = valueWeight,
+                fontFamily = valueFontFamily,
+            ),
             color = valueColor,
         )
         if (unit != null) {
             Text(
                 text = unit,
                 modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
-                fontFamily = unitFontFamily,
-                fontSize = unitSize,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = SynaType.MonoMeta.copy(fontSize = unitSize, fontFamily = unitFontFamily),
                 color = unitColor,
             )
         }
@@ -158,8 +152,7 @@ private fun Value(
             Text(
                 text = caption,
                 modifier = Modifier.padding(start = 6.dp, bottom = 5.dp),
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                style = SynaType.Caption,
                 color = captionColor,
                 maxLines = 1,
             )
@@ -176,21 +169,12 @@ private fun StatReadoutPreview() {
                 label = "Distance",
                 value = "84",
                 unit = "m",
-                labelIcon = SynaGlyphKind.Straighten,
-                caption = "±8m",
-                valueSize = 34.sp,
-                unitSize = 18.sp,
+                caption = "±8 m",
             )
             StatReadout(
                 label = "Bearing",
-                value = "042°",
+                value = "042",
                 unit = "NE",
-                labelIcon = SynaGlyphKind.Compass,
-                labelIconTint = SynaBlue,
-                valueColor = SynaGlowBright,
-                unitColor = SynaBlue,
-                valueSize = 34.sp,
-                unitSize = 18.sp,
             )
         }
     }

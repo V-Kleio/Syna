@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,12 +56,10 @@ import com.lgtm.syna.ui.components.SynaBeaconMark
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaBlueContainer
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaLine
-import com.lgtm.syna.ui.theme.SynaOnBlue
+import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurfaceContainer
+import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -138,19 +135,19 @@ fun OnboardingScreen(
 
                     Text(
                         text = "Syna",
-                        style = SynaType.HeadlineLg.copy(letterSpacing = (-0.80f).sp),
+                        style = SynaType.Title.copy(fontSize = 28.sp, lineHeight = 34.sp),
                         color = SynaTextHi,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "Stay close. Even offline.",
-                        style = SynaType.HeadlineSm.copy(fontWeight = FontWeight.Medium),
+                        style = SynaType.Title.copy(fontWeight = FontWeight.Medium),
                         color = SynaTealMuted,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "Encrypted peer-to-peer mesh. No cell towers, no servers, zero internet required.",
-                        style = SynaType.BodyMd,
+                        style = SynaType.Body,
                         color = SynaTextLo,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 4.dp),
@@ -182,9 +179,8 @@ private fun NameCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(12.dp, shape)
-            .background(SynaSurfaceContainer, shape)
-            .border(1.dp, SynaLine.copy(alpha = 0.40f), shape)
+            .background(SynaSurface, shape)
+            .border(1.dp, SynaHairlineSoft, shape)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -199,26 +195,24 @@ private fun NameCard(
             ) {
                 SynaGlyph(SynaGlyphKind.Badge, size = 16.dp, tint = SynaGlowBright)
                 Text(
-                    text = "NAME / CALLSIGN",
-                    style = SynaType.LabelCodeMd.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.60f.sp,
-                    ),
+                    text = "Callsign",
+                    style = SynaType.Label,
                     color = SynaTextLo,
                 )
             }
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onRandomize)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SynaGlyph(SynaGlyphKind.Shuffle, size = 16.dp, tint = SynaGlowBright)
                 Text(
                     text = "Randomize",
-                    style = SynaType.BodyMd.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = SynaType.Label,
                     color = SynaGlowBright,
                 )
             }
@@ -237,7 +231,7 @@ private fun NameCard(
             )
             Text(
                 text = "Transmitted only locally via offline radio beacon",
-                style = SynaType.BodyMd.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                style = SynaType.Caption,
                 color = SynaTextLo.copy(alpha = 0.70f),
             )
         }
@@ -256,7 +250,7 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
         value = name,
         onValueChange = onNameChange,
         singleLine = true,
-        textStyle = SynaType.BodyMd.copy(fontWeight = FontWeight.Medium, color = SynaTextHi),
+        textStyle = SynaType.Body.copy(fontWeight = FontWeight.Medium, color = SynaTextHi),
         cursorBrush = SolidColor(SynaGlowBright),
         interactionSource = interaction,
         modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -265,7 +259,7 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(SynaSurfaceHighest.copy(alpha = 0.60f), shape)
-                    .border(1.dp, if (focused) SynaGlowBright else SynaLine, shape)
+                    .border(1.dp, if (focused) SynaGlowBright else SynaHairlineSoft, shape)
                     .padding(start = 14.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -273,7 +267,7 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
                     if (name.isEmpty()) {
                         Text(
                             text = "e.g. Elena Vance or Raven-1",
-                            style = SynaType.BodyMd.copy(fontWeight = FontWeight.Medium),
+                            style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
                             color = SynaTextLo.copy(alpha = 0.50f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -293,14 +287,13 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
 
 @Composable
 private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> Unit) {
-    val ready = state == CreateState.Ready
     Button(
         onClick = onCreate,
         enabled = enabled,
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (ready) SynaBlueContainer else SynaGlowBright,
-            contentColor = if (ready) SynaOnBlue else SynaOnBrightTeal,
+            containerColor = SynaGlowBright,
+            contentColor = SynaOnBrightTeal,
             disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
             disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.60f),
         ),
@@ -313,7 +306,7 @@ private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> U
                 Spacer(Modifier.size(8.dp))
                 Text(
                     text = "Create Identity & Join Mesh",
-                    style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
+                    style = SynaType.Label,
                 )
             }
 
@@ -326,17 +319,17 @@ private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> U
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    text = "Deriving Keys...",
-                    style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
+                    text = "Deriving keys…",
+                    style = SynaType.Label,
                 )
             }
 
             CreateState.Ready -> {
-                SynaGlyph(SynaGlyphKind.CheckCircle, size = 18.dp, tint = SynaOnBlue)
+                SynaGlyph(SynaGlyphKind.CheckCircle, size = 18.dp, tint = SynaOnBrightTeal)
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    text = "Mesh Key Ready",
-                    style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
+                    text = "Mesh key ready",
+                    style = SynaType.Label,
                 )
             }
         }

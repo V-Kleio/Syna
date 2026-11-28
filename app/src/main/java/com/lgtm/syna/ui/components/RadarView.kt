@@ -23,27 +23,25 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lgtm.core.model.PeerId
 import com.lgtm.syna.ui.theme.SynaBgDeep
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaGlowTint
 import com.lgtm.syna.ui.theme.SynaLost
+import com.lgtm.syna.ui.theme.SynaMeshLine
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
-import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealSend
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaTheme
+import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import kotlin.math.cos
 import kotlin.math.sin
@@ -61,10 +59,11 @@ data class RadarBlip(
 /**
  * North-up spatial compass used by the Map track mode.
  *
- * It renders a quiet ring face and overlays one initials avatar per blip. The
- * rose stays truthful: north is always up and [headingDeg] only moves the device
- * tick. [showSweep] draws a single low-opacity 60° display arc; it is decoration,
- * not a claim of ranging hardware.
+ * Minimal track face (PLAN-ADDITIONS §5.2 / §6.5): three quiet rings, one blip,
+ * one 60° display sweep and a north-up rose. North is always up; [headingDeg]
+ * only moves the device tick. [showSweep] is decoration, not a claim of ranging
+ * hardware, and [showTerrain] is retained for call-site compatibility while the
+ * decorative contour noise stays off the track surface.
  */
 @Composable
 fun RadarView(
@@ -72,7 +71,7 @@ fun RadarView(
     headingDeg: Float,
     modifier: Modifier = Modifier,
     showTerrain: Boolean = false,
-    rings: List<Float> = listOf(0.907f, 0.667f, 0.413f),
+    rings: List<Float> = listOf(0.88f, 0.64f, 0.40f),
     maxDistanceMeters: Double? = null,
     onBlipClick: ((RadarBlip) -> Unit)? = null,
     showSweep: Boolean = false,
@@ -86,41 +85,35 @@ fun RadarView(
                 drawRadarFace(
                     friends = friends,
                     headingDeg = headingDeg,
-                    showTerrain = showTerrain,
                     rings = rings,
                     maxDistanceMeters = maxDistanceMeters,
                     showSweep = showSweep,
                 )
             }
 
-            // Cardinal labels sit just inside the rim.
+            // Cardinal labels sit just inside the rim. N is teal, the rest neutral.
             Text(
                 text = "N",
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                style = SynaType.MonoMeta,
                 color = SynaGlowBright,
             )
             Text(
                 text = "E",
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                style = SynaType.Caption,
                 color = SynaLost,
             )
             Text(
                 text = "S",
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                style = SynaType.Caption,
                 color = SynaLost,
             )
             Text(
                 text = "W",
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp),
+                style = SynaType.Caption,
                 color = SynaLost,
             )
 
@@ -167,42 +160,21 @@ fun RadarView(
                     }
                     if (blip.name != null) {
                         Row(
-                            modifier = Modifier.padding(top = 2.dp),
+                            modifier = Modifier.padding(top = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (blip.selected) {
-                                Text(
-                                    text = blip.name,
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SynaTextHi,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = " " + (blip.distanceMeters?.let { Format.distance(it) } ?: "—"),
-                                    fontSize = 10.sp,
-                                    lineHeight = 14.sp,
-                                    color = SynaGlowBright,
-                                    maxLines = 1,
-                                )
-                            } else {
-                                Text(
-                                    text = blip.name,
-                                    fontSize = 10.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = SynaTextLo,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = " " + (blip.distanceMeters?.let { Format.distance(it) } ?: "—"),
-                                    fontSize = 9.sp,
-                                    lineHeight = 13.sp,
-                                    color = SynaLost,
-                                    maxLines = 1,
-                                )
-                            }
+                            Text(
+                                text = blip.name,
+                                style = SynaType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = SynaTextHi,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "  " + (blip.distanceMeters?.let { Format.distance(it) } ?: "—"),
+                                style = SynaType.MonoMeta,
+                                color = if (blip.selected) SynaGlowBright else SynaTextLo,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -239,7 +211,6 @@ private fun blipCentre(
 private fun DrawScope.drawRadarFace(
     friends: List<RadarBlip>,
     headingDeg: Float,
-    showTerrain: Boolean,
     rings: List<Float>,
     maxDistanceMeters: Double?,
     showSweep: Boolean,
@@ -247,26 +218,23 @@ private fun DrawScope.drawRadarFace(
     val radius = size.minDimension / 2f
     val centre = Offset(size.width / 2f, size.height / 2f)
 
-    // Radial wash behind the ring face.
+    // One quiet radial wash, then a single rim hairline.
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(SynaTealSend.copy(alpha = 0.08f), SynaBgDeep.copy(alpha = 0.90f)),
+            colors = listOf(SynaTealSend.copy(alpha = 0.06f), SynaBgDeep.copy(alpha = 0.90f)),
             center = centre,
             radius = radius,
         ),
         radius = radius,
     )
-    drawCircle(SynaSurfaceLow.copy(alpha = 0.70f), radius, centre)
     drawCircle(SynaGlow.copy(alpha = 0.10f), radius, centre, style = Stroke(width = 1.dp.toPx()))
-
-    if (showTerrain) drawTerrain(centre, radius)
 
     // One 60° display sweep, centred on north. Not a hardware scan.
     if (showSweep) {
         val arcSize = Size(radius * 2f, radius * 2f)
         drawArc(
             brush = Brush.radialGradient(
-                colors = listOf(SynaGlow.copy(alpha = 0.10f), SynaGlow.copy(alpha = 0f)),
+                colors = listOf(SynaGlow.copy(alpha = 0.08f), SynaGlow.copy(alpha = 0f)),
                 center = centre,
                 radius = radius,
             ),
@@ -278,18 +246,13 @@ private fun DrawScope.drawRadarFace(
         )
     }
 
-    rings.forEachIndexed { index, fraction ->
-        val effect = when (index) {
-            1 -> PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
-            2 -> PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
-            else -> null
-        }
+    // Three rings, one treatment: a solid 1 dp hairline, near/mid/far.
+    rings.forEach { fraction ->
         drawCircle(
-            color = SynaSurfaceHighest,
+            color = SynaMeshLine,
             radius = radius * fraction,
             center = centre,
-            alpha = if (index == 0) 0.40f else 0.35f,
-            style = Stroke(width = 1.dp.toPx(), pathEffect = effect),
+            style = Stroke(width = 1.dp.toPx()),
         )
     }
 
@@ -302,12 +265,10 @@ private fun DrawScope.drawRadarFace(
     // Device-heading tick on the rim (kept truthful, north-up rose).
     drawTick(centre, radius, headingDeg, 0.72f, 0.80f, SynaGlow.copy(alpha = 0.55f), 1.dp.toPx())
 
-    // Dashed target vector to the selected blip.
+    // One directional glow behind the selected blip, state colour at ≤12 %.
     val target = friends.firstOrNull { it.selected } ?: friends.firstOrNull()
     if (target != null) {
         val end = blipCentre(target, centre, radius, maxDistanceMeters)
-
-        // One directional glow behind the blip, state colour at ≤12 %.
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(target.color.copy(alpha = 0.12f), target.color.copy(alpha = 0f)),
@@ -316,15 +277,6 @@ private fun DrawScope.drawRadarFace(
             ),
             radius = 56.dp.toPx(),
             center = end,
-        )
-
-        drawLine(
-            color = SynaGlowTint.copy(alpha = 0.70f),
-            start = centre,
-            end = end,
-            strokeWidth = 1.5.dp.toPx(),
-            cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
         )
     }
 
@@ -354,35 +306,6 @@ private fun DrawScope.drawTick(
     val ex = centre.x + sin(a).toFloat() * radius * outer
     val ey = centre.y - cos(a).toFloat() * radius * outer
     drawLine(color, Offset(sx, sy), Offset(ex, ey), width, StrokeCap.Round)
-}
-
-private fun DrawScope.drawTerrain(centre: Offset, radius: Float) {
-    val scale = radius / 150f
-    fun p(x: Float, y: Float) = Offset(centre.x + (x - 150f) * scale, centre.y + (y - 150f) * scale)
-    val stroke = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round)
-    val color = SynaGlow.copy(alpha = 0.10f)
-
-    fun path(block: Path.() -> Unit): Path = Path().apply(block)
-
-    val first = path {
-        moveTo(p(42f, 165f).x, p(42f, 165f).y)
-        cubicTo(p(65f, 140f).x, p(65f, 140f).y, p(95f, 152f).x, p(95f, 152f).y, p(125f, 132f).x, p(125f, 132f).y)
-        cubicTo(p(150f, 115f).x, p(150f, 115f).y, p(178f, 126f).x, p(178f, 126f).y, p(210f, 105f).x, p(210f, 105f).y)
-        cubicTo(p(235f, 88f).x, p(235f, 88f).y, p(258f, 92f).x, p(258f, 92f).y, p(274f, 72f).x, p(274f, 72f).y)
-    }
-    val second = path {
-        moveTo(p(32f, 195f).x, p(32f, 195f).y)
-        cubicTo(p(60f, 178f).x, p(60f, 178f).y, p(88f, 190f).x, p(88f, 190f).y, p(118f, 168f).x, p(118f, 168f).y)
-        cubicTo(p(148f, 146f).x, p(148f, 146f).y, p(185f, 155f).x, p(185f, 155f).y, p(218f, 138f).x, p(218f, 138f).y)
-        cubicTo(p(248f, 122f).x, p(248f, 122f).y, p(268f, 130f).x, p(268f, 130f).y, p(282f, 118f).x, p(282f, 118f).y)
-    }
-    val third = path {
-        moveTo(p(28f, 226f).x, p(28f, 226f).y)
-        cubicTo(p(62f, 215f).x, p(62f, 215f).y, p(96f, 228f).x, p(96f, 228f).y, p(130f, 205f).x, p(130f, 205f).y)
-        cubicTo(p(160f, 185f).x, p(160f, 185f).y, p(202f, 196f).x, p(202f, 196f).y, p(236f, 172f).x, p(236f, 172f).y)
-        cubicTo(p(260f, 155f).x, p(260f, 155f).y, p(276f, 160f).x, p(276f, 160f).y, p(288f, 152f).x, p(288f, 152f).y)
-    }
-    listOf(first, second, third).forEach { drawPath(it, color, style = stroke) }
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0F131C)

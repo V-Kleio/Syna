@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,29 +65,23 @@ import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
+import com.lgtm.syna.ui.components.SynaState
+import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.screen.map.MapTab
 import com.lgtm.syna.ui.screen.profile.ProfileTab
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaBlueContainer
 import com.lgtm.syna.ui.theme.SynaDangerContainer
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
-import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaMeshLine
-import com.lgtm.syna.ui.theme.SynaOnBlue
-import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaOnDanger
 import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaOnTealPill
 import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceContainer
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
@@ -208,24 +201,22 @@ private fun HomeStatusBanner(
         Text(
             text = message,
             modifier = Modifier.weight(1f),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            style = SynaType.Body,
             color = SynaTextHi,
         )
         Text(
             text = "Review",
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onReview)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            style = SynaType.Label,
             color = SynaGlowBright,
         )
         Box(
             Modifier
-                .size(40.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onDismiss)
                 .semantics { contentDescription = "Dismiss" },
@@ -270,7 +261,7 @@ private fun presenceStyle(state: PeerState): PresenceStyle = when (state) {
     PeerState.SECURED, PeerState.CONNECTING ->
         PresenceStyle(SynaSurfaceHigh, SynaTextHi, SynaTealMuted)
     PeerState.DISCOVERED ->
-        PresenceStyle(SynaBlueContainer, SynaOnBlue, SynaAmber)
+        PresenceStyle(SynaSurfaceHigh, SynaTextHi, SynaAmber)
     PeerState.LOST, PeerState.NOT_MUTUAL ->
         PresenceStyle(SynaSurfaceHighest, SynaTextLo, SynaLost)
 }
@@ -304,9 +295,6 @@ private fun ChatsTab(
     }
 
     val filter = ChatFilter.entries[filterIndex]
-    val counts = ChatFilter.entries.associateWith { candidate ->
-        vm.friends.count { candidate.matches(peers[it.peerId]) }
-    }
     val visible = vm.friends.filter { friend ->
         val last = transcript.lastOrNull { it.peer == friend.peerId }
         val snippet = last?.text ?: friend.greeting
@@ -333,7 +321,7 @@ private fun ChatsTab(
         }
         FilterBar(
             selected = filter,
-            counts = counts,
+            shownCount = visible.size,
             onSelect = { filterIndex = it.ordinal },
         )
         Box(Modifier.fillMaxSize().weight(1f)) {
@@ -344,7 +332,7 @@ private fun ChatsTab(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(visible, key = { it.peerId.value }) { friend ->
                         val state = peers[friend.peerId] ?: PeerState.LOST
@@ -421,59 +409,45 @@ private fun ChatsHeader(searchOpen: Boolean, onSearchToggle: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(elevation = 8.dp, shape = RectangleShape)
             .background(SynaBg.copy(alpha = 0.95f))
             .statusBarsPadding(),
     ) {
         Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SynaSurfaceContainer)
-                    .border(1.dp, SynaLine.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(SynaGlyphKind.Beacon, size = 18.dp, tint = SynaGlowBright)
-            }
+            SynaGlyph(SynaGlyphKind.Beacon, size = 20.dp, tint = SynaGlowBright)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "Syna",
-                    fontSize = 18.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.45f).sp,
+                    style = SynaType.Title.copy(fontSize = 18.sp, lineHeight = 22.sp),
                     color = SynaTextHi,
                 )
                 Text(
-                    text = "Nearby Chats",
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = SynaTextLo.copy(alpha = 0.8f),
+                    text = "Nearby chats",
+                    style = SynaType.Caption,
+                    color = SynaTextLo,
                 )
             }
             Box(
                 Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(SynaSurfaceContainer)
-                    .border(1.dp, SynaHairline, RoundedCornerShape(6.dp))
-                    .clickable(onClick = onSearchToggle),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onSearchToggle)
+                    .semantics {
+                        contentDescription = if (searchOpen) "Close search" else "Search chats"
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 SynaGlyph(
                     kind = if (searchOpen) SynaGlyphKind.Close else SynaGlyphKind.Search,
-                    size = 18.dp,
+                    size = 20.dp,
                     tint = SynaTextLo,
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
     }
 }
 
@@ -489,10 +463,9 @@ private fun ChatSearchField(
             Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
-                .height(40.dp)
+                .height(44.dp)
                 .clip(shape)
-                .background(SynaSurfaceContainer)
-                .border(1.dp, SynaHairline, shape)
+                .background(SynaSurfaceHighest.copy(alpha = 0.6f))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -501,7 +474,7 @@ private fun ChatSearchField(
                 if (query.isEmpty()) {
                     Text(
                         text = "Search chats",
-                        style = SynaType.BodyMd,
+                        style = SynaType.Body,
                         color = SynaTextLo.copy(alpha = 0.6f),
                     )
                 }
@@ -510,13 +483,13 @@ private fun ChatSearchField(
                     onValueChange = onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    textStyle = SynaType.BodyMd.copy(color = SynaTextHi),
+                    textStyle = SynaType.Body.copy(color = SynaTextHi),
                     cursorBrush = SolidColor(SynaGlowBright),
                 )
             }
             if (query.isNotEmpty()) {
                 Box(
-                    Modifier.size(24.dp).clickable { onQueryChange("") },
+                    Modifier.size(44.dp).clickable { onQueryChange("") },
                     contentAlignment = Alignment.Center,
                 ) {
                     SynaGlyph(SynaGlyphKind.Close, size = 16.dp, tint = SynaTextLo)
@@ -527,7 +500,7 @@ private fun ChatSearchField(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(36.dp)
+                    .heightIn(min = 44.dp)
                     .clickable(onClick = onSeeAll)
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -537,15 +510,12 @@ private fun ChatSearchField(
                 Text(
                     text = "See all results",
                     modifier = Modifier.weight(1f),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SynaType.Label,
                     color = SynaGlowBright,
                 )
                 Text(
                     text = "Message history",
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
+                    style = SynaType.Caption,
                     color = SynaTextLo,
                 )
                 SynaGlyph(SynaGlyphKind.ArrowForward, size = 14.dp, tint = SynaTextLo)
@@ -557,82 +527,66 @@ private fun ChatSearchField(
 @Composable
 private fun FilterBar(
     selected: ChatFilter,
-    counts: Map<ChatFilter, Int>,
+    shownCount: Int,
     onSelect: (ChatFilter) -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatFilter.entries.forEach { filter ->
-            ChatFilterChip(
-                label = filter.label,
-                count = counts[filter] ?: 0,
-                selected = filter == selected,
-                dotColor = filter.dotColor,
-                onClick = { onSelect(filter) },
-            )
+        Row(
+            Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChatFilter.entries.forEach { filter ->
+                ChatFilterChip(
+                    label = filter.label,
+                    selected = filter == selected,
+                    dotColor = filter.dotColor,
+                    onClick = { onSelect(filter) },
+                )
+            }
         }
+        Text(
+            text = "$shownCount shown",
+            modifier = Modifier.padding(start = 8.dp),
+            style = SynaType.MonoMeta,
+            color = SynaTextLo,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
 private fun ChatFilterChip(
     label: String,
-    count: Int,
     selected: Boolean,
     dotColor: Color?,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(6.dp)
     Row(
         Modifier
-            .clip(shape)
-            .background(if (selected) SynaGlow else SynaSurfaceContainer)
-            .then(if (selected) Modifier else Modifier.border(1.dp, SynaHairline, shape))
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) SynaGlow else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dotColor != null) {
-            Box(Modifier.size(6.dp).background(dotColor, RoundedCornerShape(2.dp)))
+            Box(Modifier.size(6.dp).background(dotColor, CircleShape))
         }
         Text(
             text = label,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
+            style = SynaType.Label,
             color = if (selected) SynaOnTealPill else SynaTextLo,
         )
-        if (selected) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(SynaOnBrightTeal.copy(alpha = 0.2f))
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            ) {
-                Text(
-                    text = count.toString(),
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SynaOnTealPill,
-                )
-            }
-        } else {
-            Text(
-                text = count.toString(),
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = SynaTextLo.copy(alpha = 0.75f),
-            )
-        }
     }
 }
 
@@ -648,16 +602,13 @@ private fun ChatRow(
     val lost = state == PeerState.LOST || state == PeerState.NOT_MUTUAL
     val style = presenceStyle(state)
     val contentAlpha = if (lost) 0.75f else 1f
-    val shape = RoundedCornerShape(12.dp)
 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (lost) SynaSurface.copy(alpha = 0.6f) else SynaSurface)
-            .border(1.dp, if (lost) SynaHairlineSoft else SynaHairline, shape)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -667,13 +618,11 @@ private fun ChatRow(
                 size = 36.dp,
                 background = style.avatarBackground,
                 contentColor = style.avatarContent.copy(alpha = contentAlpha),
-                ring = SynaLine.copy(alpha = 0.2f),
-                ringWidth = 2.dp,
             )
             PresenceDot(
                 state = state,
                 color = style.dot,
-                ring = SynaSurface,
+                ring = SynaBg,
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
@@ -686,31 +635,25 @@ private fun ChatRow(
                 Text(
                     text = friend.displayName,
                     modifier = Modifier.weight(1f),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = if (lost) FontWeight.Medium else FontWeight.SemiBold,
+                    style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = SynaTextHi.copy(alpha = contentAlpha),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = distanceMeters?.let { Format.distance(it) } ?: "—",
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = SynaType.MonoMeta,
                     color = SynaTextLo.copy(alpha = 0.7f * contentAlpha),
                     maxLines = 1,
                 )
                 Text(
-                    text = "•",
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    color = SynaLine.copy(alpha = contentAlpha),
+                    text = "·",
+                    style = SynaType.MonoMeta,
+                    color = SynaTextLo.copy(alpha = contentAlpha),
                 )
                 Text(
                     text = timeLabel,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
+                    style = SynaType.MonoMeta,
                     color = SynaTextLo.copy(alpha = (if (lost) 0.6f else 0.8f) * contentAlpha),
                     maxLines = 1,
                 )
@@ -718,8 +661,7 @@ private fun ChatRow(
             Text(
                 text = snippet,
                 modifier = Modifier.padding(top = 2.dp),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                style = SynaType.Body,
                 color = SynaTextLo.copy(alpha = 0.9f * contentAlpha),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -731,54 +673,14 @@ private fun ChatRow(
 @Composable
 private fun EmptyFilterState(onReset: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(SynaSurfaceLow)
-                .border(1.dp, SynaHairline, shape)
-                .padding(horizontal = 16.dp, vertical = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                Modifier.size(56.dp).background(SynaMeshLine, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(SynaGlyphKind.Satellite, size = 28.dp, tint = SynaGlowBright)
-            }
-            Text(
-                text = "No Nodes Matching",
-                modifier = Modifier.padding(top = 12.dp),
-                style = SynaType.HeadlineSm,
-                color = SynaTextHi,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "No active radios found in this filter range. Try another filter or " +
-                    "check your mesh relay.",
-                modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp),
-                style = SynaType.BodyMd,
-                color = SynaTextLo,
-                textAlign = TextAlign.Center,
-            )
-            Box(
-                Modifier
-                    .padding(top = 16.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SynaMeshLine)
-                    .clickable(onClick = onReset)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "Reset Filters",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SynaGlowBright,
-                )
-            }
-        }
+        SynaState(
+            kind = SynaStateKind.Empty,
+            title = "No nodes matching",
+            body = "No nodes in this filter range. Try another filter or check your mesh relay.",
+            actionLabel = "Reset filters",
+            onAction = onReset,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -804,14 +706,12 @@ private fun QuickActionRibbon(
                     .fillMaxWidth()
                     .clip(shape)
                     .background(SynaSurfaceHigh.copy(alpha = 0.95f))
-                    .border(1.dp, SynaHairline, shape)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = checkInMessage,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    style = SynaType.Caption,
                     color = SynaGlowBright,
                     textAlign = TextAlign.Center,
                 )
@@ -820,10 +720,8 @@ private fun QuickActionRibbon(
         Row(
             Modifier
                 .fillMaxWidth()
-                .shadow(12.dp, shape)
                 .clip(shape)
                 .background(SynaSurfaceHigh.copy(alpha = 0.95f))
-                .border(1.dp, SynaHairline, shape)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -831,9 +729,9 @@ private fun QuickActionRibbon(
             Row(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(6.dp))
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(SynaSurface)
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
                     .clickable(onClick = onCheckIn)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -841,10 +739,8 @@ private fun QuickActionRibbon(
             ) {
                 SynaGlyph(SynaGlyphKind.CellTower, size = 18.dp, tint = SynaGlowBright)
                 Text(
-                    text = "Check in with all nearby...",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = "Check in with all nearby…",
+                    style = SynaType.Body,
                     color = SynaTextLo,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -853,10 +749,10 @@ private fun QuickActionRibbon(
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(SynaDangerContainer.copy(alpha = 0.8f))
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                    .clickable(onClick = onSos),
+                    .clickable(onClick = onSos)
+                    .semantics { contentDescription = "Emergency SOS" },
                 contentAlignment = Alignment.Center,
             ) {
                 SynaGlyph(SynaGlyphKind.Sos, size = 20.dp, tint = SynaOnDanger)
@@ -921,42 +817,29 @@ private fun FabAction(
     Row(
         Modifier
             .width(260.dp)
-            .shadow(8.dp, shape)
             .clip(shape)
-            .background(SynaSurfaceHigh.copy(alpha = 0.95f))
-            .border(1.dp, SynaLine.copy(alpha = 0.3f), shape)
+            .background(SynaSurfaceHigh)
+            .border(1.dp, SynaHairlineSoft, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text(
                 text = title,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = SynaType.Label,
                 color = SynaTextHi,
                 textAlign = TextAlign.End,
             )
             Text(
                 text = subtitle,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                color = SynaTextLo.copy(alpha = 0.8f),
+                style = SynaType.Caption,
+                color = SynaTextLo,
                 textAlign = TextAlign.End,
             )
         }
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SynaSurfaceContainer)
-                .border(1.dp, SynaGlow.copy(alpha = 0.2f), RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            SynaGlyph(kind, size = 18.dp, tint = SynaGlowBright)
-        }
+        SynaGlyph(kind, size = 20.dp, tint = SynaGlowBright)
     }
 }
 
@@ -969,11 +852,9 @@ private fun SynaBottomNav(selectedTab: HomeTab, onSelect: (HomeTab) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(12.dp)
-            .background(SynaBg.copy(alpha = 0.95f))
+            .background(SynaBg)
             .navigationBarsPadding(),
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
         Row(Modifier.fillMaxWidth().height(64.dp)) {
             HomeTab.entries.forEach { item ->
                 val active = selectedTab == item
@@ -982,7 +863,8 @@ private fun SynaBottomNav(selectedTab: HomeTab, onSelect: (HomeTab) -> Unit) {
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable { onSelect(item) },
+                        .clickable { onSelect(item) }
+                        .semantics { contentDescription = item.label },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -990,9 +872,7 @@ private fun SynaBottomNav(selectedTab: HomeTab, onSelect: (HomeTab) -> Unit) {
                     Text(
                         text = item.label,
                         modifier = Modifier.padding(top = 2.dp),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        style = SynaType.Label,
                         color = tint,
                     )
                 }

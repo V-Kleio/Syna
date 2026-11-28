@@ -43,11 +43,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.model.GeoFix
@@ -60,10 +57,10 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
+import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaMeshLine
@@ -71,11 +68,11 @@ import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceBright
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealDeep
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
+import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.RadarMath
 
@@ -268,17 +265,14 @@ private fun MapHeader(liveCount: Int) {
         Text(
             text = "Map",
             modifier = Modifier.weight(1f),
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = SynaType.Title,
             color = SynaTextHi,
         )
         Box(Modifier.size(6.dp).background(SynaTealMuted, CircleShape))
         Text(
             text = "Nearby · $liveCount",
             modifier = Modifier.padding(start = 6.dp),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
+            style = SynaType.Caption,
             color = SynaTextLo,
         )
     }
@@ -418,16 +412,12 @@ private fun DrawScope.drawContours() {
             cubicTo(p(70f, 250f).x, p(70f, 250f).y, p(120f, 340f).x, p(120f, 340f).y, p(220f, 290f).x, p(220f, 290f).y)
             cubicTo(p(320f, 240f).x, p(320f, 240f).y, p(360f, 330f).x, p(360f, 330f).y, p(410f, 300f).x, p(410f, 300f).y)
         },
-        contour {
-            moveTo(p(40f, -20f).x, p(40f, -20f).y)
-            cubicTo(p(140f, 80f).x, p(140f, 80f).y, p(80f, 250f).x, p(80f, 250f).y, p(70f, 420f).x, p(70f, 420f).y)
-        },
     )
 
     paths.forEach { path ->
         drawPath(
             path = path,
-            color = SynaMeshLine.copy(alpha = 0.45f),
+            color = SynaMeshLine.copy(alpha = 0.30f),
             style = Stroke(width = 1.dp.toPx()),
         )
     }
@@ -440,13 +430,12 @@ private fun DrawScope.drawContours() {
 @Composable
 private fun YouPin(headingDeg: Float) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .background(SynaSurfaceHigh, CircleShape)
-                    .border(1.dp, SynaHairline, CircleShape),
-            )
+        Box(
+            Modifier
+                .size(30.dp)
+                .background(SynaSurfaceHigh, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(Modifier.rotate(if (headingDeg == 0f) 42f else headingDeg)) {
                 SynaGlyph(SynaGlyphKind.Navigation, size = 16.dp, tint = SynaGlowBright)
             }
@@ -454,9 +443,7 @@ private fun YouPin(headingDeg: Float) {
         Text(
             text = "You",
             modifier = Modifier.padding(top = 2.dp),
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.Medium,
+            style = SynaType.Caption,
             color = SynaTextLo,
         )
     }
@@ -508,9 +495,7 @@ private fun SelectedPeerDrawer(
             Text(
                 text = pin.friend.displayName,
                 modifier = Modifier.weight(1f),
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = SynaType.Title,
                 color = SynaTextHi,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -518,8 +503,7 @@ private fun SelectedPeerDrawer(
         }
         Text(
             text = peerMeta(pin),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
+            style = SynaType.MonoMeta,
             color = SynaTextLo,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -528,7 +512,7 @@ private fun SelectedPeerDrawer(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DrawerAction(
                 label = "Track",
-                container = SynaGlow,
+                container = SynaGlowBright,
                 content = SynaOnBrightTeal,
                 weight = 1f,
                 onClick = onTrack,
@@ -547,7 +531,7 @@ private fun SelectedPeerDrawer(
 
 private fun stateColor(state: PeerState): Color = when (state) {
     PeerState.SECURED, PeerState.CONNECTING -> SynaTealMuted
-    PeerState.DISCOVERED -> SynaGlowBright
+    PeerState.DISCOVERED -> SynaAmber
     PeerState.LOST, PeerState.NOT_MUTUAL -> SynaLost
 }
 
@@ -573,7 +557,7 @@ private fun androidx.compose.foundation.layout.RowScope.DrawerAction(
     Box(
         modifier = Modifier
             .weight(weight)
-            .height(44.dp)
+            .height(48.dp)
             .clip(shape)
             .background(container)
             .then(if (border) Modifier.border(1.dp, SynaHairlineSoft, shape) else Modifier)
@@ -582,9 +566,7 @@ private fun androidx.compose.foundation.layout.RowScope.DrawerAction(
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = SynaType.Label,
             color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

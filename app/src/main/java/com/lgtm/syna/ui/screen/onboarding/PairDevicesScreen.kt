@@ -1,7 +1,6 @@
 package com.lgtm.syna.ui.screen.onboarding
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,11 +45,8 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.screen.pair.PairViewModel
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairline
-import com.lgtm.syna.ui.theme.SynaOnGlow
-import com.lgtm.syna.ui.theme.SynaSurfaceContainer
+import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
@@ -113,20 +110,20 @@ fun PairDevicesScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "Welcome, $name",
-                        style = SynaType.HeadlineLg.copy(letterSpacing = (-0.80f).sp),
+                        style = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp),
                         color = SynaTextHi,
                     )
                     Text(
                         text = "One QR code is the whole pairing flow. Show yours, or " +
                             "enter a friend's code.",
-                        style = SynaType.BodyMd,
+                        style = SynaType.Body,
                         color = SynaTextLo,
                     )
                 }
 
                 Spacer(Modifier.height(20.dp))
 
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     PairActionRow(
                         title = "Show my QR",
                         subtitle = "Your code, ready to copy",
@@ -151,21 +148,18 @@ fun PairDevicesScreen(
                         onClick = onDone,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SynaGlow,
-                            contentColor = SynaOnGlow,
+                            containerColor = SynaGlowBright,
+                            contentColor = SynaOnBrightTeal,
                         ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
                         Text(
                             text = "Enter Mesh",
-                            style = SynaType.BodyMd.copy(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style = SynaType.Label,
                         )
                         Spacer(Modifier.size(8.dp))
-                        SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnGlow)
+                        SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(
@@ -179,7 +173,7 @@ fun PairDevicesScreen(
                         )
                         Text(
                             text = "Local key ready · QR pairing",
-                            style = SynaType.BodyMd.copy(fontSize = 12.sp),
+                            style = SynaType.Caption,
                             color = SynaTextLo,
                         )
                     }
@@ -209,44 +203,29 @@ private fun PairActionRow(
     glyph: SynaGlyphKind,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(SynaSurfaceContainer)
-            .border(1.dp, SynaHairline, shape)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SynaSurfaceContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            SynaGlyph(glyph, size = 22.dp, tint = SynaGlowBright)
-        }
+        SynaGlyph(glyph, size = 22.dp, tint = SynaGlowBright)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = SynaType.BodyMd.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                 color = SynaTextHi,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                style = SynaType.BodyMd.copy(fontSize = 12.sp, lineHeight = 16.5.sp),
+                style = SynaType.Caption,
                 color = SynaTextLo,
             )
         }
-        SynaGlyph(
-            SynaGlyphKind.ArrowForward,
-            size = 18.dp,
-            tint = SynaTextLo.copy(alpha = 0.60f),
-        )
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,21 +68,13 @@ import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import kotlinx.coroutines.delay
 
-private val TitleStyle = SynaType.HeadlineMd
-private val ScreenTitleStyle = SynaType.HeadlineSm
-private val BodyStyle = SynaType.BodyMd
-private val LabelStyle = SynaType.BodyMd.copy(
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontWeight = FontWeight.SemiBold,
-)
-private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
-    fontSize = 11.sp,
-    lineHeight = 15.sp,
-    letterSpacing = 0.2.sp,
-)
-private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
-private val StatValueStyle = SynaType.HeadlineLg
+private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
+private val ScreenTitleStyle = SynaType.Title
+private val BodyStyle = SynaType.Body
+private val LabelStyle = SynaType.Label
+private val MonoMetaStyle = SynaType.MonoMeta
+private val CaptionStyle = SynaType.Caption
+private val StatValueStyle = SynaType.DisplayNumber
 
 /**
  * Login is a full-screen route owned by SynaNav. HomeScreen composes ProfileTab
@@ -266,7 +259,7 @@ private fun IdentityBlock(
         ) {
             Text(
                 text = callsign,
-                style = TitleStyle,
+                style = HeroTitleStyle,
                 color = SynaTextHi,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -420,6 +413,7 @@ private fun TextAction(
 ) {
     Row(
         Modifier
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
@@ -520,7 +514,7 @@ private fun NoIdentityPanel(onCreateIdentity: () -> Unit) {
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(text = "No local node yet", style = TitleStyle, color = SynaTextHi)
+        Text(text = "No local node yet", style = ScreenTitleStyle, color = SynaTextHi)
         Text(
             text = "Create a local identity to use the mesh.",
             style = BodyStyle,

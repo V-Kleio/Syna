@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,28 +46,18 @@ import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 
-private val ScreenTitleStyle = SynaType.HeadlineSm
-private val BodyStyle = SynaType.BodyMd
-private val LabelStyle = SynaType.BodyMd.copy(
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontWeight = FontWeight.SemiBold,
-)
-private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
-    fontSize = 11.sp,
-    lineHeight = 15.sp,
-    letterSpacing = 0.2.sp,
-)
-private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
+private val ScreenTitleStyle = SynaType.Title
+private val BodyStyle = SynaType.Body
+private val LabelStyle = SynaType.Label
+private val MonoMetaStyle = SynaType.MonoMeta
+private val CaptionStyle = SynaType.Caption
 
 private data class PermissionGroup(
     val label: String,
@@ -217,33 +204,30 @@ private fun PermissionsHeader(onBack: () -> Unit) {
 
 @Composable
 private fun PermissionRow(group: PermissionGroup, granted: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .background(if (granted) SynaTealMuted else SynaAmber, CircleShape),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(text = group.label, style = LabelStyle, color = SynaTextHi)
-                Text(
-                    text = group.detail,
-                    style = MonoMetaStyle,
-                    color = SynaLost,
-                    maxLines = 2,
-                )
-            }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .background(if (granted) SynaTealMuted else SynaAmber, CircleShape),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(text = group.label, style = LabelStyle, color = SynaTextHi)
             Text(
-                text = if (granted) "Granted" else "Missing",
-                style = CaptionStyle,
-                color = if (granted) SynaTealMuted else SynaAmber,
+                text = group.detail,
+                style = MonoMetaStyle,
+                color = SynaLost,
+                maxLines = 2,
             )
         }
+        Text(
+            text = if (granted) "Granted" else "Missing",
+            style = CaptionStyle,
+            color = if (granted) SynaTealMuted else SynaAmber,
+        )
     }
 }
 

@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,14 +41,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,8 +71,8 @@ import com.lgtm.syna.ui.theme.SynaBgDeep
 import com.lgtm.syna.ui.theme.SynaBlue
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlow
+import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaMeshLine
@@ -89,13 +88,10 @@ import com.lgtm.syna.ui.util.Format
 import kotlinx.coroutines.delay
 
 // ---------------------------------------------------------------------------
-// Shared small text styles (all monospace labels use the Stitch label-code scale)
+// Shared small text style: every technical label uses the MonoMeta role
 // ---------------------------------------------------------------------------
 
-private val Mono10 = SynaType.LabelCodeSm
-private val Mono10Wide = SynaType.LabelCodeSm.copy(letterSpacing = 0.5.sp)
-private val Mono10Widest = SynaType.LabelCodeSm.copy(letterSpacing = 1.0.sp)
-private val Mono12 = SynaType.LabelCodeMd
+private val MonoMeta = SynaType.MonoMeta
 
 private val CardShape = RoundedCornerShape(12.dp)
 private val InnerShape = RoundedCornerShape(8.dp)
@@ -127,7 +123,6 @@ fun SettingsScreen(
     val online = status is NetworkStatus.Running
     val peerIdHex = remember { vm.peerIdHex() }
     val handle = remember { vm.handle() }
-    val qrPayload = remember(displayName) { vm.myQrPayload(displayName) }
 
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -137,10 +132,8 @@ fun SettingsScreen(
     var shareTelemetry by rememberSaveable { mutableStateOf(true) }
     var allowRelay by rememberSaveable { mutableStateOf(true) }
     var stealth by rememberSaveable { mutableStateOf(false) }
-    var beaconTx by rememberSaveable { mutableStateOf(false) }
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
     var keyCopied by rememberSaveable { mutableStateOf(false) }
-    var exportCopied by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(keyCopied) {
         if (keyCopied) {
@@ -148,23 +141,11 @@ fun SettingsScreen(
             keyCopied = false
         }
     }
-    LaunchedEffect(exportCopied) {
-        if (exportCopied) {
-            delay(1_500)
-            exportCopied = false
-        }
-    }
 
     // Local clipboard only: no storage, no permission, no network.
     val copyKey: () -> Unit = {
         clipboard.setText(AnnotatedString(peerIdHex))
         keyCopied = true
-    }
-    val exportKey: () -> Unit = {
-        qrPayload?.let { payload ->
-            clipboard.setText(AnnotatedString(payload))
-            exportCopied = true
-        }
     }
 
     Column(
@@ -193,15 +174,7 @@ fun SettingsScreen(
                 onCopyKey = copyKey,
             )
 
-            QuickActions(
-                beaconTx = beaconTx,
-                exportCopied = exportCopied,
-                onToggleBeacon = { beaconTx = !beaconTx },
-                onExportKey = exportKey,
-            )
-
             TelemetrySection(
-                online = online,
                 maxRangeMeters = maxRangeMeters,
                 knownPeers = peers.size,
                 batteryPercent = batteryPercent,
@@ -228,9 +201,9 @@ fun SettingsScreen(
             )
 
             Text(
-                text = "SYNA P2P ENGINE · OFFLINE MESH",
+                text = "Syna P2P engine · offline mesh",
                 modifier = Modifier.fillMaxWidth(),
-                style = Mono10Widest,
+                style = MonoMeta,
                 color = SynaLine,
                 textAlign = TextAlign.Center,
             )
@@ -278,8 +251,7 @@ private fun SettingsHeader(online: Boolean, onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(8.dp, RectangleShape)
-            .background(SynaBg.copy(alpha = 0.95f))
+            .background(SynaBg)
             .statusBarsPadding(),
     ) {
         Column(
@@ -296,8 +268,8 @@ private fun SettingsHeader(online: Boolean, onBack: () -> Unit) {
                 StatusDot(online = online)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (online) "SYNA · CONNECTED" else "SYNA · OFFLINE",
-                    style = Mono10Wide,
+                    text = if (online) "Syna · connected" else "Syna · offline",
+                    style = MonoMeta,
                     color = if (online) SynaGlowBright else SynaLost,
                     maxLines = 1,
                 )
@@ -310,27 +282,25 @@ private fun SettingsHeader(online: Boolean, onBack: () -> Unit) {
                     Modifier
                         .size(44.dp)
                         .clip(InnerShape)
-                        .clickable(onClick = onBack),
+                        .clickable(onClick = onBack)
+                        .semantics { contentDescription = "Back" },
                     contentAlignment = Alignment.Center,
                 ) {
                     SynaGlyph(SynaGlyphKind.ArrowBack, size = 24.dp, tint = SynaTextHi)
                 }
                 Spacer(Modifier.width(4.dp))
-                SynaGlyph(SynaGlyphKind.Compass, size = 24.dp, tint = SynaGlowBright)
+                SynaGlyph(SynaGlyphKind.Compass, size = 22.dp, tint = SynaGlowBright)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "NODE IDENTITY",
-                    fontSize = 18.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
+                    text = "Node identity",
+                    style = SynaType.Title,
                     color = SynaTextHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
     }
 }
 
@@ -340,12 +310,6 @@ private fun StatusDot(online: Boolean, size: Dp = 8.dp) {
     Box(
         Modifier
             .size(size)
-            .shadow(
-                elevation = size,
-                shape = CircleShape,
-                ambientColor = if (online) SynaGlowBright else Color.Transparent,
-                spotColor = if (online) SynaGlowBright else Color.Transparent,
-            )
             .background(color, CircleShape),
     )
 }
@@ -367,24 +331,9 @@ private fun IdentityHeroCard(
     Box(
         Modifier
             .fillMaxWidth()
-            .shadow(6.dp, CardShape)
             .clip(CardShape)
-            .background(SynaSurface)
-            .border(1.dp, SynaHairline, CardShape),
+            .background(SynaSurface),
     ) {
-        // Approximates the HTML's blurred radial ambient glow behind the avatar.
-        Box(
-            Modifier
-                .size(192.dp)
-                .align(Alignment.TopEnd)
-                .offset(x = 48.dp, y = (-48).dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(SynaGlowBright.copy(alpha = 0.10f), Color.Transparent),
-                    ),
-                ),
-        )
-
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Box {
@@ -394,7 +343,7 @@ private fun IdentityHeroCard(
                         shape = CardShape,
                         background = SynaSurfaceHigh,
                         contentColor = SynaTextHi,
-                        ring = SynaHairline,
+                        ring = SynaHairlineSoft,
                         ringWidth = 1.dp,
                     )
                     Box(
@@ -408,12 +357,6 @@ private fun IdentityHeroCard(
                         Box(
                             Modifier
                                 .size(14.dp)
-                                .shadow(
-                                    elevation = 10.dp,
-                                    shape = CircleShape,
-                                    ambientColor = SynaGlowBright,
-                                    spotColor = SynaGlowBright,
-                                )
                                 .background(SynaGlowBright, CircleShape),
                         )
                     }
@@ -427,17 +370,17 @@ private fun IdentityHeroCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "ACTIVE NODE",
+                            text = "Active node",
                             modifier = Modifier.weight(1f),
-                            style = Mono10Widest,
+                            style = MonoMeta,
                             color = SynaGlowBright,
                             maxLines = 1,
                         )
                         SynaGlyph(SynaGlyphKind.Satellite, size = 14.dp, tint = SynaGlowBright)
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "P2P RADIO",
-                            style = Mono10,
+                            text = "P2P radio",
+                            style = MonoMeta,
                             color = SynaTextLo,
                             maxLines = 1,
                         )
@@ -445,30 +388,29 @@ private fun IdentityHeroCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = displayName,
-                        style = SynaType.HeadlineSm,
+                        style = SynaType.Title,
                         color = SynaTextHi,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = handle,
-                        style = Mono12,
+                        style = MonoMeta,
                         color = SynaBlue,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    StatusPill(online = online, securedCount = securedCount)
+                    StatusLine(online = online, securedCount = securedCount)
                 }
             }
 
-            // Cryptographic peer fingerprint chip.
+            // Cryptographic peer fingerprint row.
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp)
                     .clip(InnerShape)
                     .background(SynaSurfaceHigh)
-                    .border(1.dp, SynaHairline, InnerShape)
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -476,14 +418,14 @@ private fun IdentityHeroCard(
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "PUBLIC KEY ID",
-                        style = Mono10,
+                        text = "Public key ID",
+                        style = MonoMeta,
                         color = SynaLine,
                         maxLines = 1,
                     )
                     Text(
                         text = peerIdHex,
-                        style = Mono12.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
+                        style = MonoMeta.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
                         color = SynaTextHi,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -491,9 +433,10 @@ private fun IdentityHeroCard(
                 }
                 Box(
                     Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onCopyKey),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onCopyKey)
+                        .semantics { contentDescription = "Copy public key ID" },
                     contentAlignment = Alignment.Center,
                 ) {
                     SynaGlyph(
@@ -508,115 +451,19 @@ private fun IdentityHeroCard(
 }
 
 @Composable
-private fun StatusPill(online: Boolean, securedCount: Int) {
+private fun StatusLine(online: Boolean, securedCount: Int) {
     val content = if (online) "Online · $securedCount secured" else "Offline"
     val dotColor = if (online) SynaGlowBright else SynaLost
-    val backgroundColor = if (online) SynaGlowBright.copy(alpha = 0.10f) else SynaSurfaceHigh
-    val borderColor = if (online) SynaGlowBright.copy(alpha = 0.25f) else SynaHairline
     Row(
-        Modifier
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(backgroundColor)
-            .border(1.dp, borderColor, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+        Modifier.padding(top = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-        Spacer(Modifier.width(6.dp))
         Text(
             text = content,
-            style = Mono10.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp),
-            color = if (online) SynaGlowBright else SynaLost,
-            maxLines = 1,
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Quick actions
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun QuickActions(
-    beaconTx: Boolean,
-    exportCopied: Boolean,
-    onToggleBeacon: () -> Unit,
-    onExportKey: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        QuickActionCard(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            kind = SynaGlyphKind.Sensors,
-            iconTint = SynaGlowBright,
-            title = "Beacon Ping",
-            subtitle = if (beaconTx) "Tx Active" else "Tx Idle",
-            subtitleColor = if (beaconTx) SynaGlowBright else SynaLost,
-            active = beaconTx,
-            onClick = onToggleBeacon,
-        )
-        QuickActionCard(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            kind = SynaGlyphKind.Key,
-            iconTint = SynaBlue,
-            title = "Export Key",
-            subtitle = if (exportCopied) "Copied" else "Cold Backup",
-            subtitleColor = if (exportCopied) SynaGlowBright else SynaLost,
-            onClick = onExportKey,
-        )
-    }
-}
-
-@Composable
-private fun QuickActionCard(
-    kind: SynaGlyphKind,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    subtitleColor: Color = SynaLost,
-    active: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val border = if (active) SynaGlowBright.copy(alpha = 0.30f) else SynaHairline
-    Column(
-        modifier
-            .clip(CardShape)
-            .background(SynaSurface)
-            .border(1.dp, border, CardShape)
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (active) SynaGlowBright.copy(alpha = 0.20f) else SynaMeshLine),
-            contentAlignment = Alignment.Center,
-        ) {
-            SynaGlyph(kind, size = 20.dp, tint = iconTint)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = title,
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SynaTextHi,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = subtitle,
-            style = Mono10,
-            color = subtitleColor,
-            textAlign = TextAlign.Center,
+            style = SynaType.Caption,
+            color = if (online) SynaTextLo else SynaLost,
             maxLines = 1,
         )
     }
@@ -628,7 +475,6 @@ private fun QuickActionCard(
 
 @Composable
 private fun TelemetrySection(
-    online: Boolean,
     maxRangeMeters: Double?,
     knownPeers: Int,
     batteryPercent: Int?,
@@ -641,14 +487,13 @@ private fun TelemetrySection(
             SynaGlyph(SynaGlyphKind.CellTower, size = 18.dp, tint = SynaGlowBright)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "RF TELEMETRY & MESH STATUS",
+                text = "RF telemetry & mesh status",
                 modifier = Modifier.weight(1f),
-                style = Mono10Wide,
+                style = SynaType.Label,
                 color = SynaTextLo,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TelemetryPill(online = online)
         }
 
         Row(
@@ -657,7 +502,7 @@ private fun TelemetrySection(
         ) {
             MetricCard(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "P2P Mesh Range",
+                label = "P2P mesh range",
                 icon = SynaGlyphKind.Radar,
                 value = rangeParts?.first ?: "—",
                 unit = rangeUnit,
@@ -665,12 +510,11 @@ private fun TelemetrySection(
             )
             MetricCard(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "RF Protocol",
+                label = "RF protocol",
                 icon = SynaGlyphKind.CellTower,
                 iconTint = SynaGlowBright,
                 value = "BLE · Nearby",
                 valueSize = 16.sp,
-                valueColor = SynaBlue,
                 caption = "Peer discovery active",
             )
         }
@@ -681,11 +525,11 @@ private fun TelemetrySection(
         ) {
             MetricCard(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "Local Swarm",
+                label = "Local swarm",
                 icon = SynaGlyphKind.Hub,
                 iconTint = SynaGlowBright,
                 value = knownPeers.toString(),
-                unit = "Peers",
+                unit = "peers",
                 caption = "Direct range",
                 captionColor = SynaTealMuted,
             )
@@ -698,28 +542,6 @@ private fun TelemetrySection(
                 caption = "Device battery",
             )
         }
-    }
-}
-
-@Composable
-private fun TelemetryPill(online: Boolean) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (online) SynaGlowBright.copy(alpha = 0.10f) else SynaSurfaceHigh)
-            .border(
-                1.dp,
-                if (online) SynaGlowBright.copy(alpha = 0.30f) else SynaHairline,
-                RoundedCornerShape(6.dp),
-            )
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = if (online) "Optimum" else "Offline",
-            style = Mono10,
-            color = if (online) SynaGlowBright else SynaLost,
-            maxLines = 1,
-        )
     }
 }
 
@@ -740,15 +562,14 @@ private fun MetricCard(
         modifier
             .clip(InnerShape)
             .background(SynaSurfaceHigh)
-            .border(1.dp, SynaHairline, InnerShape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth()) {
             Text(
-                text = label.uppercase(),
+                text = label,
                 modifier = Modifier.weight(1f),
-                style = Mono10,
+                style = MonoMeta,
                 color = SynaLost,
                 maxLines = 2,
             )
@@ -758,9 +579,7 @@ private fun MetricCard(
             Text(
                 text = value,
                 modifier = Modifier.weight(1f, fill = false),
-                fontSize = valueSize,
-                lineHeight = valueSize * 1.2f,
-                fontWeight = FontWeight.Bold,
+                style = SynaType.DisplayNumber.copy(fontSize = valueSize, lineHeight = valueSize * 1.2f),
                 color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -769,7 +588,7 @@ private fun MetricCard(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = unit,
-                    style = Mono10,
+                    style = MonoMeta,
                     color = SynaLost,
                     maxLines = 1,
                 )
@@ -777,8 +596,7 @@ private fun MetricCard(
         }
         Text(
             text = caption,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
+            style = SynaType.Caption,
             color = captionColor,
             maxLines = 2,
         )
@@ -804,14 +622,12 @@ private fun PermissionsSection(onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "Radio & permissions",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = SynaTextHi,
                 )
                 Text(
                     text = "Nearby devices, location and Wi-Fi",
-                    style = Mono10,
+                    style = MonoMeta,
                     color = SynaLost,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -839,11 +655,11 @@ private fun SecuritySection(
 ) {
     SectionCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SynaGlyph(SynaGlyphKind.Shield, size = 18.dp, tint = SynaBlue)
+            SynaGlyph(SynaGlyphKind.Shield, size = 18.dp, tint = SynaGlowBright)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "DISCOVERY & MESH SECURITY",
-                style = Mono10Wide,
+                text = "Discovery & mesh security",
+                style = SynaType.Label,
                 color = SynaTextLo,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -851,34 +667,33 @@ private fun SecuritySection(
         }
 
         ToggleRow(
-            title = "Radar Visibility",
+            title = "Radar visibility",
             subtitle = "Let peers in range see your bearing and distance",
             checked = radarVisible,
             onCheckedChange = onRadarVisible,
         )
         ToggleRow(
-            title = "Share Elevation & Telemetry",
+            title = "Share elevation & telemetry",
             subtitle = "Include accuracy in location broadcasts",
             checked = shareTelemetry,
             onCheckedChange = onShareTelemetry,
         )
         ToggleRow(
-            title = "Allow Mesh Relay",
+            title = "Allow mesh relay",
             subtitle = "Forward encrypted packets for other nodes",
             checked = allowRelay,
             onCheckedChange = onAllowRelay,
         )
         ToggleRow(
-            title = "Stealth / Passive Mode",
-            subtitle = "Mute beacons and listen without announcing presence",
-            badge = "RX ONLY",
+            title = "Stealth / passive mode",
+            subtitle = "Mute beacons and listen without announcing presence. RX only.",
             checked = stealth,
             onCheckedChange = onStealth,
         )
 
         Text(
             text = "Local preferences only · not yet wired to the radio",
-            style = Mono10,
+            style = MonoMeta,
             color = SynaLost,
             maxLines = 2,
         )
@@ -891,41 +706,24 @@ private fun ToggleRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    badge: String? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(InnerShape)
             .background(SynaSurfaceHigh)
-            .border(1.dp, SynaHairline, InnerShape)
-            .padding(10.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SynaTextHi,
-                )
-                if (badge != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(SynaSurfaceBright)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(text = badge, style = Mono10, color = SynaLost, maxLines = 1)
-                    }
-                }
-            }
+            Text(
+                text = title,
+                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
+                color = SynaTextHi,
+            )
             Text(
                 text = subtitle,
-                style = Mono10,
+                style = SynaType.Caption,
                 color = SynaLost,
                 maxLines = 2,
             )
@@ -964,9 +762,9 @@ private fun StorageSection(messageCount: Int) {
             SynaGlyph(SynaGlyphKind.Folder, size = 18.dp, tint = SynaGlowBright)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "OFFLINE STORAGE & VAULT",
+                text = "Offline storage & vault",
                 modifier = Modifier.weight(1f),
-                style = Mono10Wide,
+                style = SynaType.Label,
                 color = SynaTextLo,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -974,9 +772,9 @@ private fun StorageSection(messageCount: Int) {
             // There is no map-cache / Room storage API in this build, so the
             // honest total is zero bytes.
             Text(
-                text = "0 B TOTAL",
-                style = Mono10,
-                color = SynaBlue,
+                text = "0 B",
+                style = MonoMeta,
+                color = SynaLost,
                 maxLines = 1,
             )
         }
@@ -986,7 +784,6 @@ private fun StorageSection(messageCount: Int) {
                 .fillMaxWidth()
                 .clip(InnerShape)
                 .background(SynaSurfaceHigh)
-                .border(1.dp, SynaHairline, InnerShape)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -994,17 +791,15 @@ private fun StorageSection(messageCount: Int) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Map Region Cache",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "Map region cache",
+                    style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = SynaTextHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "Not cached in this build",
-                    style = Mono10,
+                    style = MonoMeta,
                     color = SynaLost,
                     maxLines = 1,
                 )
@@ -1022,7 +817,6 @@ private fun StorageSection(messageCount: Int) {
                 .fillMaxWidth()
                 .clip(InnerShape)
                 .background(SynaSurfaceHigh)
-                .border(1.dp, SynaHairline, InnerShape)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1038,35 +832,26 @@ private fun StorageSection(messageCount: Int) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Mesh Message Vault",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "Mesh message vault",
+                    style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = SynaTextHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "Local transcript · this device",
-                    style = Mono10,
+                    style = MonoMeta,
                     color = SynaLost,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(SynaSurfaceBright)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "$messageCount MSGS",
-                    style = Mono10,
-                    color = SynaTextLo,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = "$messageCount msgs",
+                style = MonoMeta,
+                color = SynaTextLo,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -1110,8 +895,8 @@ private fun DangerSection(onRotateKeys: () -> Unit, onClearCache: () -> Unit) {
             SynaGlyph(SynaGlyphKind.Warning, size = 18.dp, tint = SynaDanger)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "NODE IDENTITY MANAGEMENT",
-                style = Mono10Wide,
+                text = "Node identity management",
+                style = SynaType.Label,
                 color = SynaDanger,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1119,7 +904,7 @@ private fun DangerSection(onRotateKeys: () -> Unit, onClearCache: () -> Unit) {
         }
 
         DangerRow(
-            title = "Rotate P2P Encryption Keys",
+            title = "Rotate P2P encryption keys",
             subtitle = "Arrives with the Keystore implementation",
             icon = SynaGlyphKind.KeyOff,
             iconTint = SynaAmber,
@@ -1128,7 +913,7 @@ private fun DangerSection(onRotateKeys: () -> Unit, onClearCache: () -> Unit) {
             onClick = onRotateKeys,
         )
         DangerRow(
-            title = "Clear Local Mesh Cache",
+            title = "Clear local mesh cache",
             subtitle = "Purge messages and identity; re-onboarding required",
             icon = SynaGlyphKind.DeleteSweep,
             iconTint = SynaDanger,
@@ -1154,7 +939,6 @@ private fun DangerRow(
             .fillMaxWidth()
             .clip(InnerShape)
             .background(SynaSurfaceHigh)
-            .border(1.dp, SynaHairline, InnerShape)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier.alpha(0.5f))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1164,16 +948,14 @@ private fun DangerRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
+                style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                style = Mono10,
+                style = MonoMeta,
                 color = SynaLost,
                 maxLines = 2,
             )
@@ -1193,7 +975,6 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
             .fillMaxWidth()
             .clip(CardShape)
             .background(SynaSurface)
-            .border(1.dp, SynaHairline, CardShape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,

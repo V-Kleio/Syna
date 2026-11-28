@@ -1,9 +1,7 @@
 package com.lgtm.syna.ui.screen.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,16 +63,11 @@ import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.components.WaypointCard
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaBgDeep
-import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
-import com.lgtm.syna.ui.theme.SynaMeshLine
 import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealSend
 import com.lgtm.syna.ui.theme.SynaTealSendPressed
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -190,8 +181,7 @@ fun ChatScreen(
             Text(
                 text = actionStatus ?: "",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
+                style = SynaType.Caption,
                 color = SynaGlowBright,
             )
         }
@@ -229,11 +219,11 @@ private fun ChatHeader(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFF181C26).copy(alpha = 0.95f))
+            .background(SynaBg)
             .statusBarsPadding(),
     ) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIconButton(
@@ -241,7 +231,7 @@ private fun ChatHeader(
                 label = "Back",
                 onClick = onBack,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             Box {
                 InitialsAvatar(
                     name = name,
@@ -257,7 +247,7 @@ private fun ChatHeader(
                     size = 10.dp,
                     shape = CircleShape,
                     color = peerStateColor(state),
-                    ring = SynaBgDeep,
+                    ring = SynaBg,
                     ringWidth = 2.dp,
                 )
             }
@@ -265,9 +255,7 @@ private fun ChatHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = name,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SynaType.Title.copy(fontSize = 16.sp, lineHeight = 20.sp),
                     color = SynaTextHi,
                     maxLines = 1,
                 )
@@ -279,21 +267,11 @@ private fun ChatHeader(
                     if (distanceMeters != null) {
                         Text(
                             text = "${Format.distance(distanceMeters).replace(" ", "")} away",
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = SynaType.MonoMeta,
                             color = SynaGlowBright,
                             maxLines = 1,
                         )
-                        Text(text = "·", fontSize = 12.sp, lineHeight = 16.sp, color = SynaTextLo)
                     }
-                    Text(
-                        text = "Direct link",
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = SynaTextLo,
-                        maxLines = 1,
-                    )
                 }
             }
             Box {
@@ -310,7 +288,6 @@ private fun ChatHeader(
                     containerColor = SynaSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, SynaHairline),
                 ) {
                     MenuRow(
                         label = "Track on map",
@@ -344,15 +321,6 @@ private fun ChatHeader(
                         enabled = false,
                         onClick = {},
                     )
-                    HorizontalDivider(color = SynaSurfaceHigh, thickness = 1.dp)
-                    MenuRow(
-                        label = "Mute Beacon",
-                        kind = SynaGlyphKind.Close,
-                        tint = SynaDanger,
-                        textColor = SynaDanger,
-                        enabled = false,
-                        onClick = {},
-                    )
                 }
             }
         }
@@ -373,8 +341,7 @@ private fun MenuRow(
         text = {
             Text(
                 text = label,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                style = SynaType.Body,
                 color = if (enabled) textColor else textColor.copy(alpha = 0.45f),
             )
         },
@@ -398,7 +365,7 @@ private fun CircleIconButton(
 ) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = label },
@@ -415,27 +382,17 @@ private fun CircleIconButton(
 @Composable
 private fun EncryptionPill() {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(SynaSurfaceLow)
-                .border(1.dp, SynaHairline, RoundedCornerShape(4.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Lock, size = 14.dp, tint = SynaGlowBright)
-            Text(
-                text = "End-to-end encrypted · Peer-to-peer",
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = SynaTextLo,
-            )
-        }
+        SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaGlowBright)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "End-to-end encrypted · Peer-to-peer",
+            style = SynaType.Caption,
+            color = SynaTextLo,
+        )
     }
 }
 
@@ -472,16 +429,15 @@ private fun ChatComposer(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(SynaSurface)
-                    .border(1.dp, SynaHairline, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box {
                     Box(
                         Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .clickable { menuOpen = true }
                             .semantics { contentDescription = "Message options" },
@@ -497,7 +453,6 @@ private fun ChatComposer(
                         containerColor = SynaSurfaceHigh,
                         tonalElevation = 0.dp,
                         shadowElevation = 8.dp,
-                        border = BorderStroke(1.dp, SynaHairline),
                     ) {
                         MenuRow(
                             label = "Broadcast Location",
@@ -515,8 +470,7 @@ private fun ChatComposer(
                     if (text.isEmpty()) {
                         Text(
                             text = "Message",
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = SynaType.Body,
                             color = SynaTextLo.copy(alpha = 0.6f),
                         )
                     }
@@ -527,7 +481,7 @@ private fun ChatComposer(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        textStyle = SynaType.BodyMd.copy(fontSize = 14.sp, color = SynaTextHi),
+                        textStyle = SynaType.Body.copy(color = SynaTextHi),
                         cursorBrush = SolidColor(SynaGlowBright),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submit() }),
@@ -536,7 +490,7 @@ private fun ChatComposer(
 
                 Box(
                     Modifier
-                        .size(36.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .semantics { contentDescription = "Attachments unavailable" },
                     contentAlignment = Alignment.Center,
@@ -556,7 +510,7 @@ private fun SendButton(canSend: Boolean, onClick: () -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     Box(
         Modifier
-            .size(36.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(if (pressed && canSend) SynaTealSendPressed else SynaTealSend)
             .then(

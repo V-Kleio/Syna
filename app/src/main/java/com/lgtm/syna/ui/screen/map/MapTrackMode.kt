@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,11 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.PeerState
@@ -40,17 +39,17 @@ import com.lgtm.syna.ui.components.RadarBlip
 import com.lgtm.syna.ui.components.RadarView
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
+import com.lgtm.syna.ui.components.SynaState
+import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceHigh
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
+import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
@@ -153,8 +152,7 @@ fun MapTrackMode(
 
                 Text(
                     text = trackGuidance(peer, headingDeg),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    style = SynaType.Body,
                     color = if (peer.hasFix) SynaTextHi else SynaTextLo,
                     textAlign = TextAlign.Center,
                 )
@@ -165,8 +163,7 @@ fun MapTrackMode(
                     Text(
                         text = "Last fix " +
                             Format.shortAgo(peer.fix.fixTime, System.currentTimeMillis()),
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        style = SynaType.Caption,
                         color = SynaTextLo,
                     )
                 }
@@ -174,8 +171,7 @@ fun MapTrackMode(
                 if (pingStatus != null) {
                     Text(
                         text = pingStatus,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        style = SynaType.Caption,
                         color = SynaGlowBright,
                     )
                 }
@@ -187,15 +183,15 @@ fun MapTrackMode(
 
                 Box(
                     Modifier
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onExit)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Back to map",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = SynaType.Label,
                         color = SynaGlowBright,
                     )
                 }
@@ -235,18 +231,14 @@ private fun TrackHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = name,
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SynaType.Title,
                     color = SynaTextHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "Tracking · P2P",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = SynaType.MonoMeta,
                     color = SynaTealMuted,
                 )
             }
@@ -331,8 +323,7 @@ private fun TrackReadouts(peer: TrackedPeer) {
         }
         Text(
             text = peer.accuracyM?.let { "±${it.toInt()} m accuracy" } ?: "No accuracy reported",
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
+            style = SynaType.Caption,
             color = SynaTextLo,
         )
     }
@@ -348,25 +339,20 @@ private fun Readout(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
+            style = SynaType.Caption,
             color = SynaTextLo,
         )
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
-                fontWeight = FontWeight.Bold,
+                style = SynaType.DisplayNumber,
                 color = SynaTextHi,
             )
             if (unit != null) {
                 Text(
                     text = unit,
                     modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = SynaType.MonoMeta,
                     color = SynaTextLo,
                 )
             }
@@ -387,7 +373,7 @@ private fun TrackActions(onChat: () -> Unit, onPing: () -> Unit) {
     ) {
         TrackButton(
             label = "Chat",
-            container = SynaGlow,
+            container = SynaGlowBright,
             content = SynaOnBrightTeal,
             modifier = Modifier.weight(1f),
             onClick = onChat,
@@ -424,9 +410,7 @@ private fun TrackButton(
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = SynaType.Label,
             color = content,
             maxLines = 1,
         )
@@ -435,50 +419,14 @@ private fun TrackButton(
 
 @Composable
 private fun UnknownPeerState(onExit: () -> Unit) {
-    Column(
-        Modifier
+    SynaState(
+        kind = SynaStateKind.Empty,
+        title = "Peer not found",
+        body = "This node is not in your local contact list.",
+        actionLabel = "Back to map",
+        onAction = onExit,
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SynaSurfaceLow)
-            .border(1.dp, SynaHairlineSoft, RoundedCornerShape(12.dp))
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            Modifier.size(48.dp).background(SynaSurfaceHigh, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            SynaGlyph(SynaGlyphKind.PersonOff, size = 24.dp, tint = SynaTextLo)
-        }
-        Text(
-            text = "Peer not found",
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SynaTextHi,
-        )
-        Text(
-            text = "This node is not in your local contact list.",
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            color = SynaTextLo,
-            textAlign = TextAlign.Center,
-        )
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onExit)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = "Back to map",
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = SynaGlowBright,
-            )
-        }
-    }
+            .padding(top = 48.dp),
+    )
 }

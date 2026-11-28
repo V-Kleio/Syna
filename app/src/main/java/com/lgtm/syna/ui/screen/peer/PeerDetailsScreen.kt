@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,25 +68,16 @@ import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
 import kotlinx.coroutines.delay
 
-private val ScreenTitleStyle = SynaType.HeadlineSm
-private val TitleStyle = SynaType.HeadlineMd
-private val BodyStyle = SynaType.BodyMd
-private val LabelStyle = SynaType.BodyMd.copy(
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontWeight = FontWeight.SemiBold,
-)
-private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
-    fontSize = 11.sp,
-    lineHeight = 15.sp,
-    letterSpacing = 0.2.sp,
-)
-private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
-private val CodeStyle = SynaType.LabelCodeLg.copy(
+private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
+private val ScreenTitleStyle = SynaType.Title
+private val BodyStyle = SynaType.Body
+private val LabelStyle = SynaType.Label
+private val MonoMetaStyle = SynaType.MonoMeta
+private val CaptionStyle = SynaType.Caption
+private val CodeStyle = SynaType.DisplayNumber.copy(
     fontSize = 20.sp,
     lineHeight = 26.sp,
-    fontWeight = FontWeight.Bold,
-    letterSpacing = 1.5.sp,
+    letterSpacing = 0.3.sp,
 )
 
 /**
@@ -294,7 +286,7 @@ private fun IdentityBlock(
         ) {
             Text(
                 text = name,
-                style = TitleStyle,
+                style = HeroTitleStyle,
                 color = SynaTextHi,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -395,8 +387,7 @@ private fun SafetyCodeSection(
                         .weight(1f)
                         .height(56.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SynaSurfaceHigh)
-                        .border(1.dp, SynaHairlineSoft, RoundedCornerShape(8.dp)),
+                        .background(SynaSurfaceHigh),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -415,6 +406,7 @@ private fun SafetyCodeSection(
         )
         Row(
             Modifier
+                .heightIn(min = 44.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onCopy)
                 .padding(vertical = 8.dp),
@@ -538,9 +530,7 @@ private fun ActionButton(
         Spacer(Modifier.width(8.dp))
         Text(
             text = label,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = SynaType.Label,
             color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -16,8 +16,76 @@ import androidx.compose.ui.unit.sp
 private val Sans = FontFamily.SansSerif   // closest bundled match to Inter
 private val Mono = FontFamily.Monospace   // closest bundled match to JetBrains Mono
 
-/** Explicit design styles for screens where the Stitch scale matters. */
+/**
+ * Explicit design styles for screens where the Stitch scale matters.
+ *
+ * The minimal system has six roles (PLAN-ADDITIONS §6.2):
+ * [DisplayNumber], [Title], [Body], [Label], [MonoMeta], [Caption].
+ * The older Stitch names below are kept as aliases so unedited previews and
+ * components still compile; edited screens use the six roles.
+ */
 object SynaType {
+    // --- Six minimal roles -------------------------------------------------
+
+    /** Distance, bearing and stat values. The largest number in the UI. */
+    val DisplayNumber = TextStyle(
+        fontFamily = Sans,
+        fontSize = 32.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.5f).sp,
+    )
+
+    /**
+     * Callsigns and screen/section titles. The 24/30 hero size is
+     * `Title.copy(fontSize = 24.sp, lineHeight = 30.sp)`; 20/26 is the default.
+     */
+    val Title = TextStyle(
+        fontFamily = Sans,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 26.sp,
+        letterSpacing = 0.sp,
+    )
+
+    /** Body copy, chat text and list snippets. */
+    val Body = TextStyle(
+        fontFamily = Sans,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp,
+    )
+
+    /** Buttons, chips, tabs and field labels. */
+    val Label = TextStyle(
+        fontFamily = Sans,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 16.sp,
+        letterSpacing = 0.sp,
+    )
+
+    /** Peer IDs, codes, timestamps and technical meta. */
+    val MonoMeta = TextStyle(
+        fontFamily = Mono,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 15.sp,
+        letterSpacing = 0.2f.sp,
+    )
+
+    /** Helper text, quiet meta and captions. Never below 11 sp. */
+    val Caption = TextStyle(
+        fontFamily = Sans,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 16.sp,
+        letterSpacing = 0.sp,
+    )
+
+    // --- Legacy Stitch aliases (not used by edited screens) ----------------
+
     val DisplayTelemetry = TextStyle(
         fontFamily = Sans,
         fontSize = 56.sp,

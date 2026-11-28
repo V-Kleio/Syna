@@ -85,19 +85,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
-private val TitleStyle = SynaType.HeadlineMd
-private val BodyStyle = SynaType.BodyMd
-private val LabelStyle = SynaType.BodyMd.copy(
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontWeight = FontWeight.SemiBold,
-)
-private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
-    fontSize = 11.sp,
-    lineHeight = 15.sp,
-    letterSpacing = 0.2.sp,
-)
-private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
+private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
+private val BodyStyle = SynaType.Body
+private val LabelStyle = SynaType.Label
+private val MonoMetaStyle = SynaType.MonoMeta
+private val CaptionStyle = SynaType.Caption
 
 /**
  * Local-only sign-in (PLAN-ADDITIONS §3.1).
@@ -251,7 +243,7 @@ private fun CreateIdentityContent(
     Spacer(Modifier.height(8.dp))
     Text(
         text = "Sign in locally",
-        style = TitleStyle,
+        style = HeroTitleStyle,
         color = SynaTextHi,
         textAlign = TextAlign.Center,
     )
@@ -270,7 +262,6 @@ private fun CreateIdentityContent(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(SynaSurface)
-            .border(1.dp, SynaHairlineSoft, RoundedCornerShape(12.dp))
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -360,7 +351,7 @@ private fun ExistingIdentityContent(
         ) {
             Text(
                 text = callsign,
-                style = TitleStyle,
+                style = HeroTitleStyle,
                 color = SynaTextHi,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -515,6 +506,7 @@ private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
 private fun RandomizeAction(onClick: () -> Unit) {
     Row(
         modifier = Modifier
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 4.dp),

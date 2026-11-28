@@ -27,6 +27,8 @@ val SynaMeshLine = Color(0xFF262A33)          // mesh lines, radar rings, crossh
 val SynaLine = Color(0xFF3B4A45)              // strong hairline, input borders
 
 // Accents
+// One accent (PLAN-ADDITIONS §6.4): teal is interactive, active and brand.
+// Amber/blue/red are status colours — a 6 dp dot or a short caption, never a pill.
 val SynaGlow = Color(0xFF34E0C0)              // PRIMARY — connected, radar glow (unchanged)
 val SynaGlowBright = Color(0xFF5DFDDC)        // bright accent: icons, taglines, live status
 val SynaGlowDim = SynaGlowBright.copy(alpha = 0.25f) // glow halo fill
