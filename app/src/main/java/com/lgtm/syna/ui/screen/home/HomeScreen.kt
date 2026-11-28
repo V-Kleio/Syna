@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.syna.AppContainer
@@ -102,6 +105,8 @@ fun HomeScreen(
     onOpenChat: (PeerId) -> Unit,
     onOpenPair: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: (String) -> Unit,
+    onOpenPermissions: () -> Unit,
     onCreateIdentity: () -> Unit,
     trackRequest: PeerId? = null,
     onTrackRequestConsumed: () -> Unit = {},
@@ -112,6 +117,10 @@ fun HomeScreen(
     LaunchedEffect(Unit) { vm.start() }
     var tabIndex by rememberSaveable { mutableIntStateOf(HomeTab.CHATS.ordinal) }
     val tab = HomeTab.entries[tabIndex]
+
+    val status by vm.status.collectAsStateWithLifecycle()
+    val bannerIssue = statusIssue(status)
+    var dismissedIssue by rememberSaveable { mutableStateOf<String?>(null) }
 
     // A cross-screen "Track on map" request always lands on the Map tab; MapTab
     // then owns the peer and consumes the request.
@@ -128,29 +137,101 @@ fun HomeScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = { SynaBottomNav(selectedTab = tab, onSelect = { tabIndex = it.ordinal }) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
-                HomeTab.CHATS -> ChatsTab(
-                    vm = vm,
-                    onOpenChat = onOpenChat,
-                    onOpenPair = onOpenPair,
-                )
-                HomeTab.MAP -> MapTab(
-                    container = container,
-                    onOpenChat = onOpenChat,
-                    onOpenPair = { onOpenPair("show") },
-                    trackRequest = trackRequest,
-                    onTrackRequestConsumed = onTrackRequestConsumed,
-                )
-                HomeTab.PROFILE -> ProfileTab(
-                    container = container,
-                    displayName = displayName,
-                    onNameChange = onNameChange,
-                    onOpenSettings = onOpenSettings,
-                    onOpenPair = { onOpenPair("show") },
-                    onCreateIdentity = onCreateIdentity,
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().weight(1f)) {
+                when (tab) {
+                    HomeTab.CHATS -> ChatsTab(
+                        vm = vm,
+                        onOpenChat = onOpenChat,
+                        onOpenPair = onOpenPair,
+                        onOpenSearch = onOpenSearch,
+                    )
+                    HomeTab.MAP -> MapTab(
+                        container = container,
+                        onOpenChat = onOpenChat,
+                        onOpenPair = { onOpenPair("show") },
+                        trackRequest = trackRequest,
+                        onTrackRequestConsumed = onTrackRequestConsumed,
+                    )
+                    HomeTab.PROFILE -> ProfileTab(
+                        container = container,
+                        displayName = displayName,
+                        onNameChange = onNameChange,
+                        onOpenSettings = onOpenSettings,
+                        onOpenPair = { onOpenPair("show") },
+                        onCreateIdentity = onCreateIdentity,
+                    )
+                }
+            }
+
+            if (bannerIssue != null && dismissedIssue != bannerIssue) {
+                HomeStatusBanner(
+                    message = bannerIssue,
+                    onReview = onOpenPermissions,
+                    onDismiss = { dismissedIssue = bannerIssue },
                 )
             }
+        }
+    }
+}
+
+/** Only real radio problems earn a banner; Running/Stopped stays quiet. */
+private fun statusIssue(status: NetworkStatus): String? = when (status) {
+    is NetworkStatus.MissingPermissions ->
+        "Nearby permissions are missing. Enable them to reach nearby nodes."
+    NetworkStatus.BluetoothOff ->
+        "Bluetooth is off. Turn it on to reach nearby nodes."
+    is NetworkStatus.Failed ->
+        "The radio failed to start. ${status.reason}"
+    NetworkStatus.Running, NetworkStatus.Stopped -> null
+}
+
+@Composable
+private fun HomeStatusBanner(
+    message: String,
+    onReview: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(shape)
+            .background(SynaSurfaceHigh)
+            .border(1.dp, SynaHairlineSoft, shape)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SynaGlyph(SynaGlyphKind.Warning, size = 18.dp, tint = SynaAmber)
+        Text(
+            text = message,
+            modifier = Modifier.weight(1f),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = SynaTextHi,
+        )
+        Text(
+            text = "Review",
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onReview)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = SynaGlowBright,
+        )
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onDismiss)
+                .semantics { contentDescription = "Dismiss" },
+            contentAlignment = Alignment.Center,
+        ) {
+            SynaGlyph(SynaGlyphKind.Close, size = 16.dp, tint = SynaTextLo)
         }
     }
 }
@@ -199,6 +280,7 @@ private fun ChatsTab(
     vm: HomeViewModel,
     onOpenChat: (PeerId) -> Unit,
     onOpenPair: (String) -> Unit,
+    onOpenSearch: (String) -> Unit,
 ) {
     val peers by vm.peers.collectAsStateWithLifecycle()
     val transcript by vm.transcript.collectAsStateWithLifecycle()
@@ -243,7 +325,11 @@ private fun ChatsTab(
             },
         )
         if (searchOpen) {
-            ChatSearchField(query = query, onQueryChange = { query = it })
+            ChatSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                onSeeAll = { onOpenSearch(query) },
+            )
         }
         FilterBar(
             selected = filter,
@@ -392,43 +478,77 @@ private fun ChatsHeader(searchOpen: Boolean, onSearchToggle: () -> Unit) {
 }
 
 @Composable
-private fun ChatSearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun ChatSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSeeAll: () -> Unit,
+) {
     val shape = RoundedCornerShape(8.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
-            .height(40.dp)
-            .clip(shape)
-            .background(SynaSurfaceContainer)
-            .border(1.dp, SynaHairline, shape)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SynaGlyph(SynaGlyphKind.Search, size = 16.dp, tint = SynaTextLo)
-        Box(Modifier.weight(1f).padding(start = 8.dp)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = "Search chats",
-                    style = SynaType.BodyMd,
-                    color = SynaTextLo.copy(alpha = 0.6f),
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+                .height(40.dp)
+                .clip(shape)
+                .background(SynaSurfaceContainer)
+                .border(1.dp, SynaHairline, shape)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SynaGlyph(SynaGlyphKind.Search, size = 16.dp, tint = SynaTextLo)
+            Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Search chats",
+                        style = SynaType.BodyMd,
+                        color = SynaTextLo.copy(alpha = 0.6f),
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = SynaType.BodyMd.copy(color = SynaTextHi),
+                    cursorBrush = SolidColor(SynaGlowBright),
                 )
             }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                textStyle = SynaType.BodyMd.copy(color = SynaTextHi),
-                cursorBrush = SolidColor(SynaGlowBright),
-            )
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier.size(24.dp).clickable { onQueryChange("") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(SynaGlyphKind.Close, size = 16.dp, tint = SynaTextLo)
+                }
+            }
         }
-        if (query.isNotEmpty()) {
-            Box(
-                Modifier.size(24.dp).clickable { onQueryChange("") },
-                contentAlignment = Alignment.Center,
+        if (query.isNotBlank()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .clickable(onClick = onSeeAll)
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SynaGlyph(SynaGlyphKind.Close, size = 16.dp, tint = SynaTextLo)
+                SynaGlyph(SynaGlyphKind.Search, size = 14.dp, tint = SynaGlowBright)
+                Text(
+                    text = "See all results",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SynaGlowBright,
+                )
+                Text(
+                    text = "Message history",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = SynaTextLo,
+                )
+                SynaGlyph(SynaGlyphKind.ArrowForward, size = 14.dp, tint = SynaTextLo)
             }
         }
     }

@@ -112,6 +112,7 @@ fun SettingsScreen(
     container: AppContainer,
     displayName: String,
     onBack: () -> Unit,
+    onOpenPermissions: () -> Unit = {},
     onWipeComplete: () -> Unit,
 ) {
     val vm: SettingsViewModel = viewModel {
@@ -205,6 +206,8 @@ fun SettingsScreen(
                 knownPeers = peers.size,
                 batteryPercent = batteryPercent,
             )
+
+            PermissionsSection(onClick = onOpenPermissions)
 
             SecuritySection(
                 radarVisible = radarVisible,
@@ -779,6 +782,43 @@ private fun MetricCard(
             color = captionColor,
             maxLines = 2,
         )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Radio & permissions
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PermissionsSection(onClick: () -> Unit) {
+    SectionCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clickable(onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SynaGlyph(SynaGlyphKind.Shield, size = 20.dp, tint = SynaGlowBright)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Radio & permissions",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SynaTextHi,
+                )
+                Text(
+                    text = "Nearby devices, location and Wi-Fi",
+                    style = Mono10,
+                    color = SynaLost,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
+        }
     }
 }
 

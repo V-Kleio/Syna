@@ -58,6 +58,8 @@ import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.FriendPin
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
+import com.lgtm.syna.ui.components.SynaState
+import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
@@ -218,9 +220,16 @@ fun MapTab(
             )
 
             if (pins.isEmpty()) {
-                EmptyMapState(
-                    onOpenPair = onOpenPair,
-                    modifier = Modifier.align(Alignment.Center),
+                SynaState(
+                    kind = SynaStateKind.Empty,
+                    title = "No nearby nodes",
+                    body = "Pair a friend with their QR code to see them on the map.",
+                    actionLabel = "Pair with QR",
+                    onAction = onOpenPair,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(horizontal = 32.dp),
                 )
             }
 
@@ -467,53 +476,6 @@ private fun MapRecenter(onRecenter: () -> Unit, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         SynaGlyph(SynaGlyphKind.Focus, size = 20.dp, tint = SynaTextHi)
-    }
-}
-
-@Composable
-private fun EmptyMapState(onOpenPair: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp)
-            .clip(shape)
-            .background(SynaSurfaceLow)
-            .border(1.dp, SynaHairlineSoft, shape)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "No nearby nodes",
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SynaTextHi,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = "Pair a friend with their QR code to see them on the map.",
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            color = SynaTextLo,
-            textAlign = TextAlign.Center,
-        )
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(SynaGlow)
-                .clickable(onClick = onOpenPair)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = "Pair with QR",
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SynaOnBrightTeal,
-            )
-        }
     }
 }
 

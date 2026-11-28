@@ -21,7 +21,10 @@ import com.lgtm.syna.ui.screen.login.LoginScreen
 import com.lgtm.syna.ui.screen.onboarding.OnboardingScreen
 import com.lgtm.syna.ui.screen.onboarding.PairDevicesScreen
 import com.lgtm.syna.ui.screen.pair.PairScreen
+import com.lgtm.syna.ui.screen.peer.PeerDetailsScreen
 import com.lgtm.syna.ui.screen.profile.LocalOpenLogin
+import com.lgtm.syna.ui.screen.search.SearchScreen
+import com.lgtm.syna.ui.screen.settings.PermissionsScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
 
 object Routes {
@@ -31,9 +34,14 @@ object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
     const val CHAT = "chat"
+    const val PEER = "peer"
+    const val PEER_ROUTE = "peer/{peerId}"
     const val PAIR = "pair"
     const val PAIR_ROUTE = "pair?mode={mode}"
     const val SETTINGS = "settings"
+    const val PERMISSIONS = "settings/permissions"
+    const val SEARCH = "search"
+    const val SEARCH_ROUTE = "search?q={q}"
 }
 
 @Composable
@@ -138,6 +146,12 @@ fun SynaNav(container: AppContainer) {
                         navController.navigate("${Routes.PAIR}?mode=$mode") { launchSingleTop = true }
                     },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenSearch = { query ->
+                        navController.navigate("${Routes.SEARCH}?q=${Uri.encode(query)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onCreateIdentity = {
                         navController.navigate(Routes.ONBOARDING) {
                             popUpTo(Routes.HOME) { inclusive = true }
@@ -159,6 +173,26 @@ fun SynaNav(container: AppContainer) {
                     onTrack = {
                         openTrack(peer)
                     },
+                    onOpenPeerDetails = {
+                        navController.navigate("${Routes.PEER}/${peer.value}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                Routes.PEER_ROUTE,
+                arguments = listOf(navArgument("peerId") { type = NavType.StringType }),
+            ) { entry ->
+                val peer = PeerId(entry.arguments?.getString("peerId") ?: error("missing peerId"))
+                PeerDetailsScreen(
+                    container = container,
+                    peer = peer,
+                    onBack = { navController.popBackStack() },
+                    onOpenChat = {
+                        navController.navigate("${Routes.CHAT}/${peer.value}")
+                    },
+                    onTrack = { openTrack(peer) },
                 )
             }
             composable(
@@ -188,6 +222,7 @@ fun SynaNav(container: AppContainer) {
                     container = container,
                     displayName = displayName.ifBlank { "Your Node" },
                     onBack = { navController.popBackStack() },
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onWipeComplete = {
                         // The identity key is gone: clear the in-memory name and return to
                         // a genuinely empty onboarding state rather than a dead Settings page.
@@ -196,6 +231,27 @@ fun SynaNav(container: AppContainer) {
                             popUpTo(navController.graph.id) { inclusive = true }
                             launchSingleTop = true
                         }
+                    },
+                )
+            }
+            composable(Routes.PERMISSIONS) {
+                PermissionsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                Routes.SEARCH_ROUTE,
+                arguments = listOf(
+                    navArgument("q") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                SearchScreen(
+                    container = container,
+                    initialQuery = entry.arguments?.getString("q").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onOpenChat = { peer ->
+                        navController.navigate("${Routes.CHAT}/${peer.value}")
                     },
                 )
             }

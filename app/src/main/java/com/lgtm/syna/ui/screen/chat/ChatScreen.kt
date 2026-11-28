@@ -63,6 +63,8 @@ import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
+import com.lgtm.syna.ui.components.SynaState
+import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.components.WaypointCard
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaBgDeep
@@ -90,6 +92,7 @@ fun ChatScreen(
     peer: PeerId,
     onBack: () -> Unit,
     onTrack: () -> Unit,
+    onOpenPeerDetails: () -> Unit = {},
 ) {
     val vm: ChatViewModel = viewModel(key = "chat-${peer.value}") {
         ChatViewModel(container.network, container.location, peer)
@@ -131,6 +134,7 @@ fun ChatScreen(
             distanceMeters = distance,
             onBack = onBack,
             onTrack = onTrack,
+            onOpenPeerDetails = onOpenPeerDetails,
         )
 
         LazyColumn(
@@ -141,6 +145,17 @@ fun ChatScreen(
         ) {
             item(key = "encryption-pill") {
                 EncryptionPill()
+            }
+
+            if (lines.isEmpty()) {
+                item(key = "empty-transcript") {
+                    SynaState(
+                        kind = SynaStateKind.Empty,
+                        title = "No messages yet",
+                        body = "Messages you exchange with this node stay on this device.",
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
             }
 
             // TODO(M2): FakeChatLine has no location message type. Once the real
@@ -207,6 +222,7 @@ private fun ChatHeader(
     distanceMeters: Double?,
     onBack: () -> Unit,
     onTrack: () -> Unit,
+    onOpenPeerDetails: () -> Unit,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -303,6 +319,15 @@ private fun ChatHeader(
                         onClick = {
                             menuOpen = false
                             onTrack()
+                        },
+                    )
+                    MenuRow(
+                        label = "Peer details",
+                        kind = SynaGlyphKind.User,
+                        tint = SynaTextHi,
+                        onClick = {
+                            menuOpen = false
+                            onOpenPeerDetails()
                         },
                     )
                     MenuRow(
