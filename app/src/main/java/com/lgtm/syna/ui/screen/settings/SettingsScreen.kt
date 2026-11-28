@@ -155,6 +155,7 @@ fun SettingsScreen(
 
             MenuDivider()
             ToggleRow(
+                glyph = SynaGlyphKind.NearMe,
                 title = "Share my location",
                 subtitle = "Broadcast your position to secured friends",
                 checked = locationSharing,
@@ -419,6 +420,7 @@ private fun MenuDivider() {
 
 @Composable
 private fun ToggleRow(
+    glyph: SynaGlyphKind,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -427,7 +429,9 @@ private fun ToggleRow(
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SynaGlyph(glyph, size = 20.dp, tint = SynaGlowBright)
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
