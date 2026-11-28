@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,8 +39,7 @@ import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.fake.FakeFriend
-import com.lgtm.syna.ui.components.RadarBlip
-import com.lgtm.syna.ui.components.RadarView
+import com.lgtm.syna.ui.components.RadiantGlow
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaState
@@ -275,8 +275,8 @@ private fun TrackHeader(
 
 @Composable
 private fun TrackCompass(peer: TrackedPeer, headingDeg: Float) {
-    // Live fixes arrive every few seconds; tween the bearing and radius so the
-    // blip glides instead of jumping. The data source itself is untouched.
+    // Live fixes arrive every few seconds; tween the bearing and distance so the
+    // glow glides instead of jumping. The data source itself is untouched.
     val animatedBearing by animateFloatAsState(
         targetValue = peer.bearingDeg ?: 0f,
         animationSpec = tween(durationMillis = 600),
@@ -287,34 +287,37 @@ private fun TrackCompass(peer: TrackedPeer, headingDeg: Float) {
         animationSpec = tween(durationMillis = 600),
         label = "trackDistance",
     )
-    val blips = if (peer.hasFix) {
-        listOf(
-            RadarBlip(
-                bearingDeg = animatedBearing,
-                color = peerStateColor(peer.state),
-                name = peer.friend.displayName,
-                distanceMeters = animatedDistance.toDouble(),
-                peerId = peer.friend.peerId,
-                selected = true,
-            ),
-        )
+    val relative = if (peer.hasFix) {
+        RadarMath.relativeAngle(animatedBearing, headingDeg)
     } else {
-        emptyList()
+        0f
     }
-    val maxDistance = maxOf(peer.distanceMeters ?: 0.0, 75.0)
+    val maxDistance = maxOf(peer.distanceMeters ?: 0.0, 75.0).toFloat()
+    val freshness = remember(peer.fix?.fixTime) { fixFreshness(peer.fix?.fixTime) }
 
-    RadarView(
-        friends = blips,
-        headingDeg = headingDeg,
+    RadiantGlow(
+        bearingRelativeDeg = relative,
+        distanceMeters = if (peer.hasFix) animatedDistance else null,
+        maxDistanceMeters = maxDistance,
+        stateColor = peerStateColor(peer.state),
+        hasFix = peer.hasFix,
+        freshness = freshness,
         modifier = Modifier
             .widthIn(max = 340.dp)
             .fillMaxWidth()
             .aspectRatio(1f),
-        showTerrain = false,
-        rings = listOf(0.907f, 0.667f, 0.413f),
-        maxDistanceMeters = maxDistance,
-        showSweep = true,
     )
+}
+
+/** 1.0 for a fresh fix, fading to 0.25 once it is more than ~90 s old. */
+private fun fixFreshness(fixTime: Long?): Float {
+    if (fixTime == null || fixTime <= 0L) return 1f
+    val age = (System.currentTimeMillis() - fixTime).coerceAtLeast(0L)
+    return when {
+        age < 15_000L -> 1f
+        age > 90_000L -> 0.25f
+        else -> 1f - ((age - 15_000f) / 75_000f) * 0.75f
+    }
 }
 
 @Composable
