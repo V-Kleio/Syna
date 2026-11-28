@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -47,12 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.components.SynaBeaconMark
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
@@ -69,24 +63,14 @@ import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaOnBlue
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurfaceContainer
-import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import com.lgtm.syna.ui.util.SynaCallsigns
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.random.Random
-
-private val Callsigns = listOf(
-    "Elena Vance",
-    "Apex Rover",
-    "Nomad-7",
-    "Sierra Echo",
-    "Ghost Fox",
-    "Kestrel-4",
-)
 
 private enum class CreateState { Idle, Deriving, Ready }
 
@@ -129,8 +113,7 @@ fun OnboardingScreen(
     }
 
     fun randomize() {
-        val available = Callsigns.filter { it != name }
-        name = available[Random.nextInt(available.size)]
+        name = SynaCallsigns.random(excluding = name)
     }
 
     Box(Modifier.fillMaxSize().background(SynaBg).imePadding()) {
@@ -150,7 +133,7 @@ fun OnboardingScreen(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 384.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    BeaconMark()
+                    SynaBeaconMark()
                     Spacer(Modifier.height(16.dp))
 
                     Text(
@@ -184,58 +167,6 @@ fun OnboardingScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun BeaconMark() {
-    Box(
-        modifier = Modifier
-            .size(112.dp)
-            .shadow(16.dp, CircleShape)
-            .clip(CircleShape)
-            .background(SynaSurfaceHigh)
-            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-            .padding(6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(SynaSurfaceHighest)
-                .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            BeaconGlyph(Modifier.size(48.dp))
-        }
-    }
-}
-
-/** The exact 48-unit Stitch beacon: filled centre, two 2.5 strokes, two 2.0 arcs at 60 %. */
-@Composable
-private fun BeaconGlyph(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val s = size.minDimension / 48f
-        val centre = Offset(24f * s, 24f * s)
-        drawCircle(SynaGlowBright, radius = 6f * s, center = centre)
-
-        fun arc(radius: Float, startAngle: Float, alpha: Float, width: Float) {
-            drawArc(
-                color = SynaGlowBright.copy(alpha = alpha),
-                startAngle = startAngle,
-                sweepAngle = 90f,
-                useCenter = false,
-                topLeft = Offset(centre.x - radius * s, centre.y - radius * s),
-                size = Size(radius * 2f * s, radius * 2f * s),
-                style = Stroke(width = width * s, cap = StrokeCap.Round),
-            )
-        }
-
-        arc(radius = 12f, startAngle = 135f, alpha = 1f, width = 2.5f)
-        arc(radius = 12f, startAngle = -45f, alpha = 1f, width = 2.5f)
-        arc(radius = 19.5f, startAngle = 135f, alpha = 0.6f, width = 2f)
-        arc(radius = 19.5f, startAngle = -45f, alpha = 0.6f, width = 2f)
     }
 }
 

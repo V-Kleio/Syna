@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +84,13 @@ private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 1
 private val StatValueStyle = SynaType.HeadlineLg
 
 /**
+ * Login is a full-screen route owned by SynaNav. HomeScreen composes ProfileTab
+ * without a login callback, so the route opener is provided once at the NavHost
+ * root; the default keeps previews and standalone composition harmless.
+ */
+val LocalOpenLogin = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
  * Profile is tab 2 (`You`) of the three-tab shell (PLAN-ADDITIONS §3.2).
  *
  * It answers “who am I on this mesh?” with the identity block, live personal stats,
@@ -112,6 +120,7 @@ fun ProfileTab(
     val peerIdShort = remember { vm.peerIdShort() }
     val fullPeerId = remember { vm.fullPeerId() }
     val handle = remember { vm.handle() }
+    val openLogin = LocalOpenLogin.current
 
     val clipboard = LocalClipboardManager.current
     var copied by rememberSaveable { mutableStateOf(false) }
@@ -174,6 +183,8 @@ fun ProfileTab(
             }
 
             SettingsRow(onClick = onOpenSettings)
+
+            LocalSignInRow(onClick = openLogin)
 
             LocalNote()
 
@@ -441,6 +452,34 @@ private fun SettingsRow(onClick: () -> Unit) {
                 Text(text = "Node & settings", style = LabelStyle, color = SynaTextHi)
                 Text(
                     text = "Key, radio, storage, danger zone",
+                    style = MonoMetaStyle,
+                    color = SynaLost,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
+        }
+    }
+}
+
+@Composable
+private fun LocalSignInRow(onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .clickable(onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SynaGlyph(SynaGlyphKind.Lock, size = 20.dp, tint = SynaTextLo)
+            Column(Modifier.weight(1f)) {
+                Text(text = "Local sign-in", style = LabelStyle, color = SynaTextHi)
+                Text(
+                    text = "Continue with this key or replace it",
                     style = MonoMetaStyle,
                     color = SynaLost,
                     maxLines = 1,
