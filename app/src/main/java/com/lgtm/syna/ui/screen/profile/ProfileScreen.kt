@@ -445,7 +445,7 @@ private fun SettingsRow(onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Node & settings", style = LabelStyle, color = SynaTextHi)
                 Text(
-                    text = "Key, radio, storage, danger zone",
+                    text = "Identity, sharing, permissions, data",
                     style = MonoMetaStyle,
                     color = SynaLost,
                     maxLines = 1,

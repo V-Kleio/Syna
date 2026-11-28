@@ -27,12 +27,17 @@ import kotlinx.coroutines.flow.stateIn
 class SettingsViewModel(
     private val identity: IdentityManager,
     private val accountId: String,
-    network: FakeSynaNetwork,
+    private val network: FakeSynaNetwork,
     location: LocationSource,
 ) : ViewModel() {
 
     val status: StateFlow<NetworkStatus> = network.status
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
+
+    /** Real radio state: whether this node broadcasts its position to secured peers. */
+    val locationSharing: StateFlow<Boolean> = network.locationSharing
+
+    fun setLocationSharing(enabled: Boolean) = network.setLocationSharing(enabled)
 
     /** The device's current fix, used for the live mesh-range reading. */
     val myLocation: StateFlow<GeoFix?> = location.updates()

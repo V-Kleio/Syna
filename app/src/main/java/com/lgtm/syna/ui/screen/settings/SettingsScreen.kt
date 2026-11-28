@@ -2,7 +2,6 @@ package com.lgtm.syna.ui.screen.settings
 
 import android.content.Context
 import android.os.BatteryManager
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,11 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,21 +61,15 @@ import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
-import com.lgtm.syna.ui.theme.SynaAmber
-import com.lgtm.syna.ui.theme.SynaAmberSoft
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaBgDeep
 import com.lgtm.syna.ui.theme.SynaBlue
 import com.lgtm.syna.ui.theme.SynaDanger
-import com.lgtm.syna.ui.theme.SynaGlow
-import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaGlowBright
+import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaMeshLine
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceBright
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -87,21 +78,18 @@ import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import kotlinx.coroutines.delay
 
-// ---------------------------------------------------------------------------
-// Shared small text style: every technical label uses the MonoMeta role
-// ---------------------------------------------------------------------------
-
 private val MonoMeta = SynaType.MonoMeta
 
 private val CardShape = RoundedCornerShape(12.dp)
 private val InnerShape = RoundedCornerShape(8.dp)
 
 /**
- * Profile & Node Identity (PLAN.md §2.8).
+ * Profile & Node Identity (PLAN.md §2.8), reduced to what the core can actually back.
  *
- * The hero, telemetry and vault values come from the real identity, peer,
- * transcript and location flows. Fields the build cannot observe are shown as
- * `—` or disabled rather than invented.
+ * Everything shown here is either read from the real identity / network / location
+ * flows or is a platform reading (battery). Controls with no core support were
+ * removed rather than left as inert switches; the one genuine radio preference
+ * (location sharing) is wired to [com.lgtm.core.network.api.SynaNetwork].
  */
 @Composable
 fun SettingsScreen(
@@ -119,6 +107,7 @@ fun SettingsScreen(
     val securedCount by vm.securedCount.collectAsStateWithLifecycle()
     val messageCount by vm.messageCount.collectAsStateWithLifecycle()
     val maxRangeMeters by vm.maxRangeMeters.collectAsStateWithLifecycle()
+    val locationSharing by vm.locationSharing.collectAsStateWithLifecycle()
 
     val online = status is NetworkStatus.Running
     val peerIdHex = remember { vm.peerIdHex() }
@@ -128,10 +117,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val batteryPercent = remember(context) { readBatteryPercent(context) }
 
-    var radarVisible by rememberSaveable { mutableStateOf(true) }
-    var shareTelemetry by rememberSaveable { mutableStateOf(true) }
-    var allowRelay by rememberSaveable { mutableStateOf(true) }
-    var stealth by rememberSaveable { mutableStateOf(false) }
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
     var keyCopied by rememberSaveable { mutableStateOf(false) }
 
@@ -174,31 +159,27 @@ fun SettingsScreen(
                 onCopyKey = copyKey,
             )
 
-            TelemetrySection(
+            MeshStatusCard(
                 maxRangeMeters = maxRangeMeters,
                 knownPeers = peers.size,
                 batteryPercent = batteryPercent,
             )
 
+            SectionCard {
+                SectionTitle(glyph = SynaGlyphKind.Shield, label = "Sharing")
+                ToggleRow(
+                    title = "Share my location",
+                    subtitle = "Broadcast your position to secured friends",
+                    checked = locationSharing,
+                    onCheckedChange = vm::setLocationSharing,
+                )
+            }
+
             PermissionsSection(onClick = onOpenPermissions)
 
-            SecuritySection(
-                radarVisible = radarVisible,
-                shareTelemetry = shareTelemetry,
-                allowRelay = allowRelay,
-                stealth = stealth,
-                onRadarVisible = { radarVisible = it },
-                onShareTelemetry = { shareTelemetry = it },
-                onAllowRelay = { allowRelay = it },
-                onStealth = { stealth = it },
-            )
+            LocalDataRow(messageCount = messageCount)
 
-            StorageSection(messageCount = messageCount)
-
-            DangerSection(
-                onRotateKeys = { /* Disabled until the Keystore implementation lands. */ },
-                onClearCache = { wipeOpen = true },
-            )
+            DangerSection(onClearIdentity = { wipeOpen = true })
 
             Text(
                 text = "Syna P2P engine · offline mesh",
@@ -213,12 +194,12 @@ fun SettingsScreen(
     if (wipeOpen) {
         AlertDialog(
             onDismissRequest = { wipeOpen = false },
-            title = { Text("Clear local mesh cache?") },
+            title = { Text("Clear local identity?") },
             text = {
                 Text(
-                    "This removes the local identity key from this device. The scripted " +
-                        "transcript is not persisted, so you will return to onboarding to " +
-                        "create a new node identity.",
+                    "This removes the local identity key from this device. Messages are not " +
+                        "persisted in this build, so you will return to onboarding to create a new " +
+                        "node identity.",
                 )
             },
             confirmButton = {
@@ -229,7 +210,7 @@ fun SettingsScreen(
                         onWipeComplete()
                     },
                 ) {
-                    Text("Clear cache", color = SynaDanger)
+                    Text("Clear identity", color = SynaDanger)
                 }
             },
             dismissButton = {
@@ -470,11 +451,11 @@ private fun StatusLine(online: Boolean, securedCount: Int) {
 }
 
 // ---------------------------------------------------------------------------
-// RF telemetry & mesh status
+// Mesh status (real values only)
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun TelemetrySection(
+private fun MeshStatusCard(
     maxRangeMeters: Double?,
     knownPeers: Int,
     batteryPercent: Int?,
@@ -483,18 +464,7 @@ private fun TelemetrySection(
     val rangeUnit = rangeParts?.second?.let { "$it max" }
 
     SectionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SynaGlyph(SynaGlyphKind.CellTower, size = 18.dp, tint = SynaGlowBright)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "RF telemetry & mesh status",
-                modifier = Modifier.weight(1f),
-                style = SynaType.Label,
-                color = SynaTextLo,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        SectionTitle(glyph = SynaGlyphKind.CellTower, label = "Mesh status")
 
         Row(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -502,30 +472,7 @@ private fun TelemetrySection(
         ) {
             MetricCard(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "P2P mesh range",
-                icon = SynaGlyphKind.Radar,
-                value = rangeParts?.first ?: "—",
-                unit = rangeUnit,
-                caption = if (maxRangeMeters != null) "Max live peer fix" else "Awaiting fixes",
-            )
-            MetricCard(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "RF protocol",
-                icon = SynaGlyphKind.CellTower,
-                iconTint = SynaGlowBright,
-                value = "BLE · Nearby",
-                valueSize = 16.sp,
-                caption = "Peer discovery active",
-            )
-        }
-
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MetricCard(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "Local swarm",
+                label = "Peers in range",
                 icon = SynaGlyphKind.Hub,
                 iconTint = SynaGlowBright,
                 value = knownPeers.toString(),
@@ -535,11 +482,35 @@ private fun TelemetrySection(
             )
             MetricCard(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                label = "Battery & Tx",
-                icon = SynaGlyphKind.Battery,
-                iconTint = SynaAmberSoft,
-                value = batteryPercent?.let { "$it%" } ?: "—",
-                caption = "Device battery",
+                label = "Mesh range",
+                icon = SynaGlyphKind.Radar,
+                value = rangeParts?.first ?: "—",
+                unit = rangeUnit,
+                caption = if (maxRangeMeters != null) "Max live peer fix" else "Awaiting fixes",
+            )
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(InnerShape)
+                .background(SynaSurfaceHigh)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SynaGlyph(SynaGlyphKind.Battery, size = 16.dp, tint = SynaTextLo)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Device battery",
+                modifier = Modifier.weight(1f),
+                style = SynaType.Caption,
+                color = SynaTextLo,
+            )
+            Text(
+                text = batteryPercent?.let { "$it%" } ?: "—",
+                style = MonoMeta,
+                color = SynaTextHi,
+                maxLines = 1,
             )
         }
     }
@@ -639,245 +610,27 @@ private fun PermissionsSection(onClick: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// Discovery & mesh security (local UI state only)
+// Local data (honest placeholder: nothing is persisted yet)
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SecuritySection(
-    radarVisible: Boolean,
-    shareTelemetry: Boolean,
-    allowRelay: Boolean,
-    stealth: Boolean,
-    onRadarVisible: (Boolean) -> Unit,
-    onShareTelemetry: (Boolean) -> Unit,
-    onAllowRelay: (Boolean) -> Unit,
-    onStealth: (Boolean) -> Unit,
-) {
+private fun LocalDataRow(messageCount: Int) {
     SectionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SynaGlyph(SynaGlyphKind.Shield, size = 18.dp, tint = SynaGlowBright)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Discovery & mesh security",
-                style = SynaType.Label,
-                color = SynaTextLo,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        ToggleRow(
-            title = "Radar visibility",
-            subtitle = "Let peers in range see your bearing and distance",
-            checked = radarVisible,
-            onCheckedChange = onRadarVisible,
-        )
-        ToggleRow(
-            title = "Share elevation & telemetry",
-            subtitle = "Include accuracy in location broadcasts",
-            checked = shareTelemetry,
-            onCheckedChange = onShareTelemetry,
-        )
-        ToggleRow(
-            title = "Allow mesh relay",
-            subtitle = "Forward encrypted packets for other nodes",
-            checked = allowRelay,
-            onCheckedChange = onAllowRelay,
-        )
-        ToggleRow(
-            title = "Stealth / passive mode",
-            subtitle = "Mute beacons and listen without announcing presence. RX only.",
-            checked = stealth,
-            onCheckedChange = onStealth,
-        )
-
-        Text(
-            text = "Local preferences only · not yet wired to the radio",
-            style = MonoMeta,
-            color = SynaLost,
-            maxLines = 2,
-        )
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(InnerShape)
-            .background(SynaSurfaceHigh)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(
-                text = title,
-                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-            )
-            Text(
-                text = subtitle,
-                style = SynaType.Caption,
-                color = SynaLost,
-                maxLines = 2,
-            )
-        }
-        SynaSwitch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun SynaSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Box(
-        Modifier
-            .size(width = 48.dp, height = 24.dp)
-            .clip(CircleShape)
-            .background(if (checked) SynaGlowBright else SynaSurfaceBright)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(2.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .size(20.dp)
-                .background(if (checked) SynaOnBrightTeal else SynaLost, CircleShape),
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Offline storage & vault
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun StorageSection(messageCount: Int) {
-    SectionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             SynaGlyph(SynaGlyphKind.Folder, size = 18.dp, tint = SynaGlowBright)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Offline storage & vault",
-                modifier = Modifier.weight(1f),
-                style = SynaType.Label,
-                color = SynaTextLo,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // There is no map-cache / Room storage API in this build, so the
-            // honest total is zero bytes.
-            Text(
-                text = "0 B",
-                style = MonoMeta,
-                color = SynaLost,
-                maxLines = 1,
-            )
-        }
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(InnerShape)
-                .background(SynaSurfaceHigh)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ContourThumbnail()
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Map region cache",
+                    text = "Local transcript",
                     style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = SynaTextHi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Not cached in this build",
-                    style = MonoMeta,
-                    color = SynaLost,
-                    maxLines = 1,
-                )
-            }
-            Box(
-                Modifier.size(32.dp).alpha(0.5f),
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(SynaGlyphKind.Refresh, size = 20.dp, tint = SynaTextLo)
-            }
-        }
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(InnerShape)
-                .background(SynaSurfaceHigh)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(InnerShape)
-                    .background(SynaMeshLine),
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(SynaGlyphKind.Lock, size = 20.dp, tint = SynaGlowBright)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "Mesh message vault",
-                    style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-                    color = SynaTextHi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "Local transcript · this device",
+                    text = "$messageCount messages · not persisted yet",
                     style = MonoMeta,
                     color = SynaLost,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = "$messageCount msgs",
-                style = MonoMeta,
-                color = SynaTextLo,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-/** 48 dp procedural contour teaser; replaces the design's remote map bitmap. */
-@Composable
-private fun ContourThumbnail() {
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(SynaTealMuted.copy(alpha = 0.35f), SynaBgDeep),
-                ),
-            ),
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val step = size.height / 4f
-            for (index in 1..3) {
-                val y = step * index
-                drawLine(
-                    color = SynaGlow.copy(alpha = 0.22f),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y - step * 0.35f),
-                    strokeWidth = 1f,
                 )
             }
         }
@@ -885,41 +638,22 @@ private fun ContourThumbnail() {
 }
 
 // ---------------------------------------------------------------------------
-// Danger zone
+// Danger zone — the one supported destructive action
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun DangerSection(onRotateKeys: () -> Unit, onClearCache: () -> Unit) {
+private fun DangerSection(onClearIdentity: () -> Unit) {
     SectionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SynaGlyph(SynaGlyphKind.Warning, size = 18.dp, tint = SynaDanger)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Node identity management",
-                style = SynaType.Label,
-                color = SynaDanger,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        SectionTitle(glyph = SynaGlyphKind.Warning, label = "Node identity", tint = SynaDanger)
 
         DangerRow(
-            title = "Rotate P2P encryption keys",
-            subtitle = "Arrives with the Keystore implementation",
-            icon = SynaGlyphKind.KeyOff,
-            iconTint = SynaAmber,
-            titleColor = SynaTextHi,
-            enabled = false,
-            onClick = onRotateKeys,
-        )
-        DangerRow(
-            title = "Clear local mesh cache",
-            subtitle = "Purge messages and identity; re-onboarding required",
+            title = "Clear local identity",
+            subtitle = "Removes the key on this device; re-onboarding required",
             icon = SynaGlyphKind.DeleteSweep,
             iconTint = SynaDanger,
             titleColor = SynaDanger,
             enabled = true,
-            onClick = onClearCache,
+            onClick = onClearIdentity,
         )
     }
 }
@@ -965,8 +699,59 @@ private fun DangerRow(
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Shared pieces
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(InnerShape)
+            .background(SynaSurfaceHigh)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
+                color = SynaTextHi,
+            )
+            Text(
+                text = subtitle,
+                style = SynaType.Caption,
+                color = SynaLost,
+                maxLines = 2,
+            )
+        }
+        SynaSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SynaSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Box(
+        Modifier
+            .size(width = 48.dp, height = 24.dp)
+            .clip(CircleShape)
+            .background(if (checked) SynaGlowBright else SynaSurfaceHigh)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(2.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .background(if (checked) SynaOnBrightTeal else SynaLost, CircleShape),
+        )
+    }
+}
 
 @Composable
 private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
@@ -979,6 +764,25 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
+}
+
+@Composable
+private fun SectionTitle(
+    glyph: SynaGlyphKind,
+    label: String,
+    tint: Color = SynaGlowBright,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SynaGlyph(glyph, size = 18.dp, tint = tint)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = SynaType.Label,
+            color = SynaTextLo,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** Battery capacity in percent, or null when the platform cannot report it. */
