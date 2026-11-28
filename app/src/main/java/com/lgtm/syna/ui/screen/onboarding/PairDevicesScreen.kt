@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -160,22 +159,6 @@ fun PairDevicesScreen(
                         )
                         Spacer(Modifier.size(8.dp))
                         SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .background(SynaGlowBright, CircleShape),
-                        )
-                        Text(
-                            text = "Local key ready · QR pairing",
-                            style = SynaType.Caption,
-                            color = SynaTextLo,
-                        )
                     }
                 }
             }
