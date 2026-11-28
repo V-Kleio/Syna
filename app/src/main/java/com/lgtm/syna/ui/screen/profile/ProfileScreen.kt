@@ -127,14 +127,12 @@ fun ProfileTab(
     var editOpen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().background(SynaBg)) {
-        ProfileHeader(name = callsign)
-
+    Column(Modifier.fillMaxSize().background(SynaBg).statusBarsPadding()) {
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 40.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             if (!hasIdentity) {
@@ -210,31 +208,6 @@ fun ProfileTab(
 // ---------------------------------------------------------------------------
 // Header + identity
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun ProfileHeader(name: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        InitialsAvatar(
-            name = name,
-            size = 28.dp,
-            shape = RoundedCornerShape(8.dp),
-            background = SynaSurfaceHighest,
-            contentColor = SynaTealMuted,
-        )
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(text = "You", style = ScreenTitleStyle, color = SynaTextHi)
-            Text(text = "Local node", style = MonoMetaStyle, color = SynaTealMuted)
-        }
-    }
-}
 
 @Composable
 private fun IdentityBlock(

@@ -1,6 +1,7 @@
 package com.lgtm.syna.ui.screen.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -907,28 +908,69 @@ private fun SynaBottomNav(selectedTab: HomeTab, onSelect: (HomeTab) -> Unit) {
             .background(SynaBg)
             .navigationBarsPadding(),
     ) {
-        Row(Modifier.fillMaxWidth().height(64.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
             HomeTab.entries.forEach { item ->
-                val active = selectedTab == item
-                val tint = if (active) SynaTealMuted else SynaTextLo
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelect(item) }
-                        .semantics { contentDescription = item.label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    SynaGlyph(item.glyph, size = 24.dp, tint = tint)
-                    Text(
-                        text = item.label,
-                        modifier = Modifier.padding(top = 2.dp),
-                        style = SynaType.Label,
-                        color = tint,
-                    )
-                }
+                NavItem(
+                    item = item,
+                    active = selectedTab == item,
+                    onSelect = { onSelect(item) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun NavItem(
+    item: HomeTab,
+    active: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val highlight by animateColorAsState(
+        targetValue = if (pressed) SynaSurfaceHigh else Color.Transparent,
+        animationSpec = tween(durationMillis = 120),
+        label = "navHighlight",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "navScale",
+    )
+    val tint = if (active) SynaTealMuted else SynaTextLo
+
+    Column(
+        modifier
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(highlight)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onSelect,
+            )
+            .semantics { contentDescription = item.label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        SynaGlyph(item.glyph, size = 24.dp, tint = tint)
+        Text(
+            text = item.label,
+            modifier = Modifier.padding(top = 2.dp),
+            style = SynaType.Label,
+            color = tint,
+        )
     }
 }
