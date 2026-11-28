@@ -168,6 +168,6 @@ private fun TypographySheetPreview() {
         Text("Body Md — offline mesh copy", style = SynaType.BodyMd, color = SynaTextLo)
         Text("LABEL CODE LG", style = SynaType.LabelCodeLg, color = SynaGlowBright)
         Text("label-code-md 04:2f", style = SynaType.LabelCodeMd, color = SynaBlue)
-        Text("LABEL CODE SM · UWB ACTIVE", style = SynaType.LabelCodeSm, color = SynaGlowBright)
+        Text("LABEL CODE SM · P2P LIVE", style = SynaType.LabelCodeSm, color = SynaGlowBright)
     }
 }

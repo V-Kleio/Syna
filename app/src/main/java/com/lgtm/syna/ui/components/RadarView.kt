@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -36,7 +37,6 @@ import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaGlowTint
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaMeshLine
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaSurfaceLow
@@ -59,22 +59,23 @@ data class RadarBlip(
 )
 
 /**
- * North-up spatial compass shared by the Radar tab and the focused finder.
+ * North-up spatial compass used by the Map track mode.
  *
- * It renders the Stitch terrain/rings/crosshair on a Canvas and overlays initials
- * avatars so blips can be selected. Distance scales the radius; a peer without a
- * fix sits at 0.55 of the radius. [headingDeg] is only used for the device-heading
- * tick, keeping the cardinal rose truthful.
+ * It renders a quiet ring face and overlays one initials avatar per blip. The
+ * rose stays truthful: north is always up and [headingDeg] only moves the device
+ * tick. [showSweep] draws a single low-opacity 60° display arc; it is decoration,
+ * not a claim of ranging hardware.
  */
 @Composable
 fun RadarView(
     friends: List<RadarBlip>,
     headingDeg: Float,
     modifier: Modifier = Modifier,
-    showTerrain: Boolean = true,
+    showTerrain: Boolean = false,
     rings: List<Float> = listOf(0.907f, 0.667f, 0.413f),
     maxDistanceMeters: Double? = null,
     onBlipClick: ((RadarBlip) -> Unit)? = null,
+    showSweep: Boolean = false,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter = minOf(maxWidth, maxHeight)
@@ -88,6 +89,7 @@ fun RadarView(
                     showTerrain = showTerrain,
                     rings = rings,
                     maxDistanceMeters = maxDistanceMeters,
+                    showSweep = showSweep,
                 )
             }
 
@@ -220,12 +222,27 @@ private fun blipRadiusFraction(blip: RadarBlip, maxDistanceMeters: Double?): Flo
     return (distance / max).toFloat().coerceIn(0.20f, 0.86f)
 }
 
+private fun blipCentre(
+    blip: RadarBlip,
+    centre: Offset,
+    radius: Float,
+    maxDistanceMeters: Double?,
+): Offset {
+    val fraction = blipRadiusFraction(blip, maxDistanceMeters)
+    val angle = Math.toRadians(blip.bearingDeg.toDouble())
+    return Offset(
+        centre.x + sin(angle).toFloat() * radius * fraction,
+        centre.y - cos(angle).toFloat() * radius * fraction,
+    )
+}
+
 private fun DrawScope.drawRadarFace(
     friends: List<RadarBlip>,
     headingDeg: Float,
     showTerrain: Boolean,
     rings: List<Float>,
     maxDistanceMeters: Double?,
+    showSweep: Boolean,
 ) {
     val radius = size.minDimension / 2f
     val centre = Offset(size.width / 2f, size.height / 2f)
@@ -244,6 +261,23 @@ private fun DrawScope.drawRadarFace(
 
     if (showTerrain) drawTerrain(centre, radius)
 
+    // One 60° display sweep, centred on north. Not a hardware scan.
+    if (showSweep) {
+        val arcSize = Size(radius * 2f, radius * 2f)
+        drawArc(
+            brush = Brush.radialGradient(
+                colors = listOf(SynaGlow.copy(alpha = 0.10f), SynaGlow.copy(alpha = 0f)),
+                center = centre,
+                radius = radius,
+            ),
+            startAngle = -120f,
+            sweepAngle = 60f,
+            useCenter = true,
+            topLeft = Offset(centre.x - radius, centre.y - radius),
+            size = arcSize,
+        )
+    }
+
     rings.forEachIndexed { index, fraction ->
         val effect = when (index) {
             1 -> PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
@@ -259,16 +293,6 @@ private fun DrawScope.drawRadarFace(
         )
     }
 
-    // Crosshair.
-    drawLine(
-        SynaMeshLine, Offset(centre.x, 0f), Offset(centre.x, size.height),
-        0.8.dp.toPx(),
-    )
-    drawLine(
-        SynaMeshLine, Offset(0f, centre.y), Offset(size.width, centre.y),
-        0.8.dp.toPx(),
-    )
-
     // Cardinal ticks: N is teal, the rest are hairlines.
     drawTick(centre, radius, 0f, 0.93f, 0.97f, SynaGlowBright, 1.5.dp.toPx())
     listOf(90f, 180f, 270f).forEach { angle ->
@@ -281,12 +305,19 @@ private fun DrawScope.drawRadarFace(
     // Dashed target vector to the selected blip.
     val target = friends.firstOrNull { it.selected } ?: friends.firstOrNull()
     if (target != null) {
-        val fraction = blipRadiusFraction(target, maxDistanceMeters)
-        val angle = Math.toRadians(target.bearingDeg.toDouble())
-        val end = Offset(
-            centre.x + sin(angle).toFloat() * radius * fraction,
-            centre.y - cos(angle).toFloat() * radius * fraction,
+        val end = blipCentre(target, centre, radius, maxDistanceMeters)
+
+        // One directional glow behind the blip, state colour at ≤12 %.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(target.color.copy(alpha = 0.12f), target.color.copy(alpha = 0f)),
+                center = end,
+                radius = 56.dp.toPx(),
+            ),
+            radius = 56.dp.toPx(),
+            center = end,
         )
+
         drawLine(
             color = SynaGlowTint.copy(alpha = 0.70f),
             start = centre,
@@ -297,15 +328,7 @@ private fun DrawScope.drawRadarFace(
         )
     }
 
-    // "You" origin: disc, border, glow, dot, and the little heading triangle.
-    drawCircle(SynaSurfaceHigh, radius = 14.dp.toPx(), center = centre)
-    drawCircle(
-        SynaSurfaceHighest.copy(alpha = 0.6f),
-        radius = 14.dp.toPx(),
-        center = centre,
-        style = Stroke(width = 1.dp.toPx()),
-    )
-    drawCircle(SynaGlowTint.copy(alpha = 0.35f), radius = 9.dp.toPx(), center = centre)
+    // "You" origin: a single 10 dp teal dot with a small heading triangle.
     drawCircle(SynaGlowBright, radius = 5.dp.toPx(), center = centre)
     val triangle = Path().apply {
         moveTo(centre.x - 3.dp.toPx(), centre.y - 16.dp.toPx())
@@ -337,7 +360,7 @@ private fun DrawScope.drawTerrain(centre: Offset, radius: Float) {
     val scale = radius / 150f
     fun p(x: Float, y: Float) = Offset(centre.x + (x - 150f) * scale, centre.y + (y - 150f) * scale)
     val stroke = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round)
-    val color = SynaGlow.copy(alpha = 0.18f)
+    val color = SynaGlow.copy(alpha = 0.10f)
 
     fun path(block: Path.() -> Unit): Path = Path().apply(block)
 
@@ -359,18 +382,7 @@ private fun DrawScope.drawTerrain(centre: Offset, radius: Float) {
         cubicTo(p(160f, 185f).x, p(160f, 185f).y, p(202f, 196f).x, p(202f, 196f).y, p(236f, 172f).x, p(236f, 172f).y)
         cubicTo(p(260f, 155f).x, p(260f, 155f).y, p(276f, 160f).x, p(276f, 160f).y, p(288f, 152f).x, p(288f, 152f).y)
     }
-    val fourth = path {
-        moveTo(p(50f, 120f).x, p(50f, 120f).y)
-        cubicTo(p(72f, 98f).x, p(72f, 98f).y, p(108f, 108f).x, p(108f, 108f).y, p(142f, 86f).x, p(142f, 86f).y)
-        cubicTo(p(172f, 67f).x, p(172f, 67f).y, p(210f, 74f).x, p(210f, 74f).y, p(240f, 55f).x, p(240f, 55f).y)
-        cubicTo(p(255f, 45f).x, p(255f, 45f).y, p(266f, 48f).x, p(266f, 48f).y, p(278f, 40f).x, p(278f, 40f).y)
-    }
-    val fifth = path {
-        moveTo(p(65f, 258f).x, p(65f, 258f).y)
-        cubicTo(p(98f, 245f).x, p(98f, 245f).y, p(135f, 252f).x, p(135f, 252f).y, p(168f, 234f).x, p(168f, 234f).y)
-        cubicTo(p(198f, 218f).x, p(198f, 218f).y, p(235f, 222f).x, p(235f, 222f).y, p(262f, 206f).x, p(262f, 206f).y)
-    }
-    listOf(first, second, third, fourth, fifth).forEach { drawPath(it, color, style = stroke) }
+    listOf(first, second, third).forEach { drawPath(it, color, style = stroke) }
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0F131C)
@@ -380,11 +392,10 @@ private fun RadarViewPreview() {
         RadarView(
             headingDeg = 42f,
             friends = listOf(
-                RadarBlip(42f, SynaGlow, "Rafael", 84.0, selected = true),
-                RadarBlip(195f, SynaLost, "Ahsan", 120.0),
-                RadarBlip(310f, SynaGlowBright, "Maya", 45.0),
+                RadarBlip(42f, SynaGlow, "Mina", 84.0, selected = true),
             ),
             maxDistanceMeters = 420.0,
+            showSweep = true,
             modifier = Modifier.size(320.dp),
         )
     }

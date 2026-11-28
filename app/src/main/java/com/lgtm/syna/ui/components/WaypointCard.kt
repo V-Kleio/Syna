@@ -56,7 +56,7 @@ fun WaypointCard(
     bearingDeg: Float,
     distanceMeters: Double,
     accuracyM: Float?,
-    onLocate: () -> Unit,
+    onTrack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -167,14 +167,14 @@ fun WaypointCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(SynaGlowBright)
-                        .clickable(onClick = onLocate)
+                        .clickable(onClick = onTrack)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SynaGlyph(SynaGlyphKind.NearMe, size = 16.dp, tint = SynaOnGlow)
                     Text(
-                        text = "Locate on Radar",
+                        text = "Track on map",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -197,7 +197,7 @@ private fun WaypointCardPreview() {
                 bearingDeg = 42f,
                 distanceMeters = 84.0,
                 accuracyM = 8f,
-                onLocate = {},
+                onTrack = {},
             )
         }
     }

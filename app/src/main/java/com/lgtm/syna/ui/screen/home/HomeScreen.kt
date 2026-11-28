@@ -100,10 +100,11 @@ fun HomeScreen(
     displayName: String,
     onNameChange: (String) -> Unit,
     onOpenChat: (PeerId) -> Unit,
-    onOpenFinder: (PeerId) -> Unit,
     onOpenPair: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onCreateIdentity: () -> Unit,
+    trackRequest: PeerId? = null,
+    onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(container.network, container.location, container.identity)
@@ -111,6 +112,12 @@ fun HomeScreen(
     LaunchedEffect(Unit) { vm.start() }
     var tabIndex by rememberSaveable { mutableIntStateOf(HomeTab.CHATS.ordinal) }
     val tab = HomeTab.entries[tabIndex]
+
+    // A cross-screen "Track on map" request always lands on the Map tab; MapTab
+    // then owns the peer and consumes the request.
+    LaunchedEffect(trackRequest) {
+        if (trackRequest != null) tabIndex = HomeTab.MAP.ordinal
+    }
 
     BackHandler(enabled = tab == HomeTab.PROFILE) {
         tabIndex = HomeTab.CHATS.ordinal
@@ -130,8 +137,10 @@ fun HomeScreen(
                 )
                 HomeTab.MAP -> MapTab(
                     container = container,
-                    onOpenFinder = onOpenFinder,
                     onOpenChat = onOpenChat,
+                    onOpenPair = { onOpenPair("show") },
+                    trackRequest = trackRequest,
+                    onTrackRequestConsumed = onTrackRequestConsumed,
                 )
                 HomeTab.PROFILE -> ProfileTab(
                     container = container,

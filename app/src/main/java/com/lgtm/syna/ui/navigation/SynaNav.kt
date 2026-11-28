@@ -22,7 +22,6 @@ import com.lgtm.syna.ui.screen.onboarding.OnboardingScreen
 import com.lgtm.syna.ui.screen.onboarding.PairDevicesScreen
 import com.lgtm.syna.ui.screen.pair.PairScreen
 import com.lgtm.syna.ui.screen.profile.LocalOpenLogin
-import com.lgtm.syna.ui.screen.radar.FinderScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
 
 object Routes {
@@ -32,7 +31,6 @@ object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
     const val CHAT = "chat"
-    const val FINDER = "finder"
     const val PAIR = "pair"
     const val PAIR_ROUTE = "pair?mode={mode}"
     const val SETTINGS = "settings"
@@ -45,6 +43,10 @@ fun SynaNav(container: AppContainer) {
     // The display name is session-scoped; rememberSaveable keeps it across process
     // death without adding a field to AppContainer. Profile may edit it.
     var displayName by rememberSaveable { mutableStateOf("") }
+
+    // One-shot cross-screen track request: Chat asks for a peer, Home switches to
+    // the Map tab, and MapTab consumes it into its own saveable state.
+    var pendingTrack by rememberSaveable { mutableStateOf<String?>(null) }
 
     // A returning in-process session enters through the local sign-in screen; a fresh
     // install (in-memory fake identity) still starts at Onboarding. remember keeps
@@ -61,6 +63,16 @@ fun SynaNav(container: AppContainer) {
     fun enterMesh() {
         navController.navigate(Routes.HOME) {
             popUpTo(navController.graph.id) { inclusive = true }
+        }
+    }
+
+    // Track is local Map state, so return to the single Home instance and hand it
+    // the peer instead of stacking a second radar destination.
+    fun openTrack(peer: PeerId) {
+        pendingTrack = peer.value
+        navController.navigate(Routes.HOME) {
+            launchSingleTop = true
+            popUpTo(Routes.HOME) { inclusive = false }
         }
     }
 
@@ -122,7 +134,6 @@ fun SynaNav(container: AppContainer) {
                     displayName = displayName,
                     onNameChange = { displayName = it },
                     onOpenChat = { peer -> navController.navigate("${Routes.CHAT}/${peer.value}") },
-                    onOpenFinder = { peer -> navController.navigate("${Routes.FINDER}/${peer.value}") },
                     onOpenPair = { mode ->
                         navController.navigate("${Routes.PAIR}?mode=$mode") { launchSingleTop = true }
                     },
@@ -132,6 +143,8 @@ fun SynaNav(container: AppContainer) {
                             popUpTo(Routes.HOME) { inclusive = true }
                         }
                     },
+                    trackRequest = pendingTrack?.let { PeerId(it) },
+                    onTrackRequestConsumed = { pendingTrack = null },
                 )
             }
             composable(
@@ -143,26 +156,8 @@ fun SynaNav(container: AppContainer) {
                     container = container,
                     peer = peer,
                     onBack = { navController.popBackStack() },
-                    onOpenFinder = {
-                        navController.navigate("${Routes.FINDER}/${peer.value}") {
-                            launchSingleTop = true
-                        }
-                    },
-                )
-            }
-            composable(
-                "${Routes.FINDER}/{peerId}",
-                arguments = listOf(navArgument("peerId") { type = NavType.StringType }),
-            ) { entry ->
-                val peer = PeerId(entry.arguments?.getString("peerId") ?: error("missing peerId"))
-                FinderScreen(
-                    container = container,
-                    peer = peer,
-                    onBack = { navController.popBackStack() },
-                    onOpenChat = {
-                        navController.navigate("${Routes.CHAT}/${peer.value}") {
-                            launchSingleTop = true
-                        }
+                    onTrack = {
+                        openTrack(peer)
                     },
                 )
             }

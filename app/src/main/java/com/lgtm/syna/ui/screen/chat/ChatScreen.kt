@@ -89,7 +89,7 @@ fun ChatScreen(
     container: AppContainer,
     peer: PeerId,
     onBack: () -> Unit,
-    onOpenFinder: () -> Unit,
+    onTrack: () -> Unit,
 ) {
     val vm: ChatViewModel = viewModel(key = "chat-${peer.value}") {
         ChatViewModel(container.network, container.location, peer)
@@ -117,7 +117,6 @@ fun ChatScreen(
     val waypointVisible = targetFix != null && distance != null && bearing != null
 
     val listState = rememberLazyListState()
-    var showRadarDrawer by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -131,7 +130,7 @@ fun ChatScreen(
             state = state,
             distanceMeters = distance,
             onBack = onBack,
-            onOpenFinder = onOpenFinder,
+            onTrack = onTrack,
         )
 
         LazyColumn(
@@ -155,7 +154,7 @@ fun ChatScreen(
                         bearingDeg = bearing,
                         distanceMeters = distance,
                         accuracyM = targetFix.accuracyM,
-                        onLocate = { showRadarDrawer = true },
+                        onTrack = onTrack,
                     )
                 }
             }
@@ -169,17 +168,6 @@ fun ChatScreen(
                     timeLabel = Format.clockTime(line.time),
                     showTicks = line.fromMe,
                 )
-            }
-
-            if (showRadarDrawer && bearing != null && distance != null) {
-                item(key = "radar-drawer") {
-                    RadarDrawer(
-                        name = name,
-                        bearingDeg = bearing,
-                        distanceMeters = distance,
-                        onClose = { showRadarDrawer = false },
-                    )
-                }
             }
         }
 
@@ -196,15 +184,13 @@ fun ChatScreen(
         ChatComposer(
             onSend = { text -> vm.send(text) },
             onBroadcastLocation = { vm.broadcastLocation() },
-            onOpenFinder = onOpenFinder,
         )
     }
 
-    LaunchedEffect(lines.size, showRadarDrawer, waypointVisible) {
+    LaunchedEffect(lines.size, waypointVisible) {
         val headerItems = 1 + if (waypointVisible) 1 else 0
-        val drawerItems = if (showRadarDrawer && bearing != null && distance != null) 1 else 0
-        val total = headerItems + lines.size + drawerItems
-        if (lines.isNotEmpty() || drawerItems > 0) {
+        val total = headerItems + lines.size
+        if (lines.isNotEmpty()) {
             listState.animateScrollToItem((total - 1).coerceAtLeast(0))
         }
     }
@@ -220,7 +206,7 @@ private fun ChatHeader(
     state: PeerState,
     distanceMeters: Double?,
     onBack: () -> Unit,
-    onOpenFinder: () -> Unit,
+    onTrack: () -> Unit,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -311,12 +297,12 @@ private fun ChatHeader(
                     border = BorderStroke(1.dp, SynaHairline),
                 ) {
                     MenuRow(
-                        label = "Proximity Radar",
+                        label = "Track on map",
                         kind = SynaGlyphKind.Compass,
                         tint = SynaGlowBright,
                         onClick = {
                             menuOpen = false
-                            onOpenFinder()
+                            onTrack()
                         },
                     )
                     MenuRow(
@@ -428,117 +414,6 @@ private fun EncryptionPill() {
     }
 }
 
-@Composable
-private fun RadarDrawer(
-    name: String,
-    bearingDeg: Float,
-    distanceMeters: Double,
-    onClose: () -> Unit,
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val (distanceValue, distanceUnit) = Format.distanceParts(distanceMeters)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth(0.88f)
-            .clip(shape)
-            .background(SynaSurface)
-            .border(1.dp, SynaHairline, shape)
-            .padding(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "PROXIMITY RADAR MATRIX",
-                modifier = Modifier.weight(1f),
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp,
-                color = Color(0xFFA2C9FF),
-            )
-            Box(
-                Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(SynaGlyphKind.Close, size = 18.dp, tint = SynaTextLo)
-            }
-        }
-        Box(
-            Modifier
-                .padding(top = 8.dp)
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(SynaMeshLine),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "BEARING",
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    letterSpacing = 0.8.sp,
-                    color = SynaTextLo,
-                )
-                Text(
-                    text = Format.bearing(bearingDeg),
-                    fontSize = 32.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SynaGlowBright,
-                )
-                Text(
-                    text = RadarMath.cardinalLong(bearingDeg).uppercase(),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    color = Color(0xFFA2C9FF),
-                )
-            }
-            Box(Modifier.width(1.dp).height(40.dp).background(SynaMeshLine))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "DISTANCE",
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    letterSpacing = 0.8.sp,
-                    color = SynaTextLo,
-                )
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = distanceValue,
-                        fontSize = 32.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SynaTextHi,
-                    )
-                    if (distanceUnit != null) {
-                        Text(
-                            text = distanceUnit,
-                            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
-                            fontSize = 16.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = SynaGlowBright,
-                        )
-                    }
-                }
-                Text(
-                    text = "LINE OF SIGHT · $name",
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    color = SynaGlowBright,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Composer
 // ---------------------------------------------------------------------------
@@ -547,7 +422,6 @@ private fun RadarDrawer(
 private fun ChatComposer(
     onSend: (String) -> Unit,
     onBroadcastLocation: () -> Unit,
-    onOpenFinder: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -607,15 +481,6 @@ private fun ChatComposer(
                             onClick = {
                                 menuOpen = false
                                 onBroadcastLocation()
-                            },
-                        )
-                        MenuRow(
-                            label = "Send Radar Ping",
-                            kind = SynaGlyphKind.Radar,
-                            tint = Color(0xFFA2C9FF),
-                            onClick = {
-                                menuOpen = false
-                                onOpenFinder()
                             },
                         )
                     }
