@@ -433,20 +433,12 @@ private fun ChatsHeader(searchOpen: Boolean, onSearchToggle: () -> Unit) {
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SynaGlyph(SynaGlyphKind.Beacon, size = 20.dp, tint = SynaGlowBright)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "Syna",
-                    style = SynaType.Title.copy(fontSize = 18.sp, lineHeight = 22.sp),
-                    color = SynaTextHi,
-                )
-                Text(
-                    text = "Nearby chats",
-                    style = SynaType.Caption,
-                    color = SynaTextLo,
-                )
-            }
+            Text(
+                text = "Syna",
+                modifier = Modifier.weight(1f),
+                style = SynaType.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                color = SynaTextHi,
+            )
             Box(
                 Modifier
                     .size(44.dp)
@@ -553,7 +545,7 @@ private fun FilterBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -591,7 +583,7 @@ private fun ChatFilterChip(
 ) {
     Row(
         Modifier
-            .heightIn(min = 44.dp)
+            .height(32.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) SynaGlow else Color.Transparent)
             .clickable(onClick = onClick)
@@ -816,18 +808,28 @@ private fun PairingFab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (expanded) {
-            FabAction(
-                title = "Scan a friend's QR",
-                subtitle = "Camera unavailable · paste a code",
-                kind = SynaGlyphKind.Scan,
-                onClick = onScanQr,
-            )
-            FabAction(
-                title = "Show my QR",
-                subtitle = "Your code, ready to copy",
-                kind = SynaGlyphKind.Qr,
-                onClick = onShowMyQr,
-            )
+            val menuShape = RoundedCornerShape(12.dp)
+            Column(
+                Modifier
+                    .width(260.dp)
+                    .clip(menuShape)
+                    .background(SynaSurfaceHigh)
+                    .border(1.dp, SynaHairlineSoft, menuShape),
+            ) {
+                FabAction(
+                    title = "Scan a friend's QR",
+                    subtitle = "Camera unavailable · paste a code",
+                    kind = SynaGlyphKind.Scan,
+                    onClick = onScanQr,
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
+                FabAction(
+                    title = "Show my QR",
+                    subtitle = "Your code, ready to copy",
+                    kind = SynaGlyphKind.Qr,
+                    onClick = onShowMyQr,
+                )
+            }
         }
         val interaction = remember { MutableInteractionSource() }
         val pressScale = rememberPressScale(interaction)
@@ -867,13 +869,9 @@ private fun FabAction(
     kind: SynaGlyphKind,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
-            .width(260.dp)
-            .clip(shape)
-            .background(SynaSurfaceHigh)
-            .border(1.dp, SynaHairlineSoft, shape)
+            .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
