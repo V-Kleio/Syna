@@ -12,9 +12,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,9 +26,13 @@ import com.lgtm.core.network.NearbyPermissions
 import com.lgtm.core.network.SynaNetworks
 import com.lgtm.core.network.api.NetworkStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 /** Manual check of the Room contacts and secure Nearby session for the local profile. */
 @Composable
@@ -41,18 +45,16 @@ internal fun ContactTestControls() {
     val status by network.status.collectAsState()
     val peers by network.peers.collectAsState()
     val scope = rememberCoroutineScope()
-    var ownsNetwork by remember { mutableStateOf(false) }
+    var connectionJob by remember { mutableStateOf<Job?>(null) }
+    val ownsNetwork = connectionJob != null
     var invite by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var selectedFriend by remember { mutableStateOf<UUID?>(null) }
     var missing by remember { mutableStateOf(missingPermissions(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { missing = missingPermissions(context) }
-
-    DisposableEffect(network) {
-        onDispose { if (ownsNetwork) network.stop() }
-    }
 
     fun submit(failure: String, action: suspend () -> Unit) {
         busy = true
@@ -72,8 +74,8 @@ internal fun ContactTestControls() {
 
     fun stopConnectionTest() {
         submit("Could not stop the connection test.") {
-            network.stop()
-            ownsNetwork = false
+            val active = connectionJob
+            if (active != null) active.cancelAndJoin() else network.stop()
             val stopped = withTimeoutOrNull(5_000) { network.status.first { it == NetworkStatus.Stopped } }
             if (stopped == null) notice = "The network has not stopped yet. Restart the app if this continues."
         }
@@ -101,7 +103,9 @@ internal fun ContactTestControls() {
     if (savedFriends.isEmpty()) Text("No saved friends")
     savedFriends.forEach { contact ->
         val connection = if (ownsNetwork) peers[contact.activePeerId]?.name ?: "Offline" else "Offline"
-        Text("${contact.friend.displayName} · $connection")
+        TextButton(onClick = { selectedFriend = contact.friend.friendId }) {
+            Text("${contact.friend.displayName} · $connection")
+        }
     }
 
     if (ownsNetwork || status != NetworkStatus.Stopped) {
@@ -119,12 +123,25 @@ internal fun ContactTestControls() {
             if (NearbyPermissions.missing(context).isNotEmpty()) {
                 permissionLauncher.launch(required.toTypedArray())
             } else {
-                submit("Could not start the network. Check the current network status.") {
-                    network.start(SynaProfiles.networkSession(context))
-                    ownsNetwork = true
+                notice = null
+                val job = scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        SynaProfiles.runChatConnection(context)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        notice = "Could not run the connection test. Check the network status."
+                    } finally {
+                        connectionJob = null
+                    }
                 }
+                connectionJob = job
+                job.start()
             }
         }) { Text("Start connection test") }
     }
     notice?.let { Text(it) }
+    savedFriends.firstOrNull { it.friend.friendId == selectedFriend }?.let { contact ->
+        key(contact.friend.friendId) { ChatTestControls(contact.friend) }
+    }
 }
