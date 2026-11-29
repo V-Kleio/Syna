@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.lgtm.core.data.SynaProfiles
+import com.lgtm.core.data.ModuleWiring
 import com.lgtm.core.data.model.Friend
 import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.network.api.Outgoing
@@ -40,8 +40,8 @@ import java.util.TimeZone
 @Composable
 internal fun ChatTestControls(friend: Friend) {
     val context = LocalContext.current
-    val chat = remember(context.applicationContext) { SynaProfiles.chat(context) }
-    val deliveries = remember(context.applicationContext) { SynaProfiles.deliveries(context) }
+    val chat = remember(context.applicationContext) { ModuleWiring.chat(context) }
+    val deliveries = remember(context.applicationContext) { ModuleWiring.deliveries(context) }
     val timeline = remember(chat, friend.friendId) { chat.observeDirectMessages(friend.friendId) }
     val statuses = remember(deliveries, friend.friendId) { deliveries.observeDirectDeliveries(friend.friendId) }
     val messages by timeline.collectAsState(initial = emptyList())

@@ -21,7 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.lgtm.core.data.SynaProfiles
+import com.lgtm.core.data.ModuleWiring
 import com.lgtm.core.network.NearbyPermissions
 import com.lgtm.core.network.SynaNetworks
 import com.lgtm.core.network.api.NetworkStatus
@@ -38,7 +38,7 @@ import java.util.UUID
 @Composable
 internal fun ContactTestControls() {
     val context = LocalContext.current
-    val contacts = remember(context.applicationContext) { SynaProfiles.contacts(context) }
+    val contacts = remember(context.applicationContext) { ModuleWiring.contacts(context) }
     val friends = remember(contacts) { contacts.observeContacts() }
     val savedFriends by friends.collectAsState(initial = emptyList())
     val network = remember(context.applicationContext) { SynaNetworks.network(context) }
@@ -126,7 +126,7 @@ internal fun ContactTestControls() {
                 notice = null
                 val job = scope.launch(start = CoroutineStart.LAZY) {
                     try {
-                        SynaProfiles.runChatConnection(context)
+                        ModuleWiring.runChatConnection(context)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {

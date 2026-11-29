@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.lgtm.core.data.SynaProfiles
+import com.lgtm.core.data.ModuleWiring
 import com.lgtm.core.data.repository.AccountSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ProfileTestScreen() {
     val context = LocalContext.current
-    val repository = remember(context.applicationContext) { SynaProfiles.repository(context) }
+    val repository = remember(context.applicationContext) { ModuleWiring.repository(context) }
     val session by repository.session.collectAsState(initial = AccountSession.Loading)
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
