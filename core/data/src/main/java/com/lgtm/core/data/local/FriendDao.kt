@@ -13,6 +13,9 @@ internal interface FriendDao {
     @Query("SELECT * FROM friends WHERE peer_id = :peerId")
     suspend fun findByPeerId(peerId: String): FriendEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM friends WHERE friend_id = :friendId)")
+    suspend fun exists(friendId: String): Boolean
+
     @Insert
     suspend fun insert(friend: FriendEntity)
 

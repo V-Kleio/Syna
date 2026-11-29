@@ -1,0 +1,124 @@
+package com.lgtm.core.data.integration
+
+import android.os.SystemClock
+import com.lgtm.core.data.model.OutboxEntry
+import com.lgtm.core.data.repository.AccountSession
+import com.lgtm.core.data.repository.RoomChatRepository
+import com.lgtm.core.data.repository.RoomContactRepository
+import com.lgtm.core.data.repository.RoomProfileRepository
+import com.lgtm.core.data.repository.canonicalChatId
+import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.Incoming
+import com.lgtm.core.network.api.NetworkSession
+import com.lgtm.core.network.api.NetworkStatus
+import com.lgtm.core.network.api.Outgoing
+import com.lgtm.core.network.api.PeerState
+import com.lgtm.core.network.api.SendResult
+import com.lgtm.core.network.api.SynaNetwork
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+internal class ChatConnection(
+    private val network: SynaNetwork,
+    private val profile: RoomProfileRepository,
+    private val contacts: RoomContactRepository,
+    private val chat: RoomChatRepository,
+    // M1 reports a missing ACK after 10 seconds. Leave room for that report before retrying.
+    private val retryDelayMs: Long = 11_000,
+) {
+    suspend fun run(session: NetworkSession) = coroutineScope {
+        val listeners = mutableListOf(
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                network.incoming.collect { event ->
+                    if (event is Incoming.Chat) chat.saveIncoming(event, System.currentTimeMillis())
+                }
+            },
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                network.deliveryReports.collect { report ->
+                    if (report.delivered) {
+                        canonicalChatId(report.messageId)?.let { chat.acknowledge(it, report.to, System.currentTimeMillis()) }
+                    }
+                }
+            },
+        )
+        var started = false
+        try {
+            network.start(session)
+            started = true
+            listeners += launch { watchSecuredContacts() }
+            merge(
+                profile.session.filter { it !is AccountSession.Unlocked }.map { Unit },
+                network.status.dropWhile { it == NetworkStatus.Stopped }.filter { it == NetworkStatus.Stopped }.map { Unit },
+            ).first()
+        } finally {
+            listeners.forEach { it.cancel() }
+            if (started) network.stop()
+            withContext(NonCancellable) { listeners.joinAll() }
+        }
+    }
+
+    private suspend fun watchSecuredContacts() = coroutineScope {
+        val workers = mutableMapOf<Pair<PeerId, UUID>, Job>()
+        combine(network.peers, contacts.observeContacts()) { peers, saved ->
+            saved.filter { peers[it.activePeerId] == PeerState.SECURED }
+                .map { it.activePeerId to it.friend.friendId }.toSet()
+        }.collect { secured ->
+            for (gone in workers.keys - secured) workers.remove(gone)?.cancelAndJoin()
+            for ((peer, friend) in secured - workers.keys) workers[peer to friend] = launch { drain(peer, friend) }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun drain(peerId: PeerId, friendId: UUID) = coroutineScope {
+        val changes = Channel<List<OutboxEntry>>(Channel.CONFLATED)
+        val observer = launch { chat.observeUnacknowledged(friendId).collect { changes.send(it) } }
+        val window = OutboxRetryWindow(retryDelayMs)
+        try {
+            var queue = changes.receive()
+            while (true) {
+                queue = changes.tryReceive().getOrNull() ?: queue
+                window.retain(queue.mapTo(mutableSetOf()) { it.message.messageId })
+                val now = SystemClock.elapsedRealtime()
+                val ready = queue.firstOrNull { window.isEligible(it.message.messageId, now) }
+                if (ready == null) {
+                    val next = window.nextRetryAt()
+                    queue = if (next == null) changes.receive() else select {
+                        changes.onReceive { it }
+                        onTimeout((next - SystemClock.elapsedRealtime()).coerceAtLeast(0L)) { queue }
+                    }
+                    continue
+                }
+
+                val attempt = chat.beginAttempt(ready.delivery.key, peerId, System.currentTimeMillis())
+                val message = ready.message
+                if (attempt == null) {
+                    window.discard(message.messageId)
+                    continue
+                }
+                val result = network.send(peerId, Outgoing.Chat(message.messageId.toString(), message.bodyText, message.sentAtMs))
+                window.recordAttempt(message.messageId, SystemClock.elapsedRealtime())
+                if (result == SendResult.Sent) chat.markSent(ready.delivery.key, peerId, attempt)
+            }
+        } finally {
+            observer.cancel()
+            changes.cancel()
+        }
+    }
+}

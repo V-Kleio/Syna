@@ -7,10 +7,15 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DeviceProfileEntity::class, FriendEntity::class], version = 2, exportSchema = true)
+@Database(
+    entities = [DeviceProfileEntity::class, FriendEntity::class, ConversationEntity::class, MessageEntity::class, MessageDeliveryEntity::class],
+    version = 3,
+    exportSchema = true,
+)
 internal abstract class SynaDatabase : RoomDatabase() {
     abstract fun deviceProfileDao(): DeviceProfileDao
     abstract fun friendDao(): FriendDao
+    abstract fun chatDao(): ChatDao
 
     companion object {
         const val FILE_NAME = "syna.db"
@@ -18,7 +23,8 @@ internal abstract class SynaDatabase : RoomDatabase() {
         fun open(context: Context, name: String = FILE_NAME): SynaDatabase =
             Room.databaseBuilder(context.applicationContext, SynaDatabase::class.java, name)
                 .addCallback(DeviceProfileConstraints)
-                .addMigrations(AddFriends)
+                .addCallback(ChatConstraints)
+                .addMigrations(AddFriends, AddChat)
                 .build()
     }
 }
