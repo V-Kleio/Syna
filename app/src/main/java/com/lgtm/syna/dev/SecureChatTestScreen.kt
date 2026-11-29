@@ -143,7 +143,7 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
             addLog(if (report.delivered) "✓✓ ${nameOf(report.to)} got ${report.messageId.take(8)}" else "✗ no ACK from ${nameOf(report.to)} for ${report.messageId.take(8)}")
         }
     }
-    LaunchedEffect(network) { network.status.collect { addLog("status: ${it.label()}") } }
+    LaunchedEffect(network) { network.status.collect { addLog("status: ${it.secureTestLabel()}") } }
     LaunchedEffect(sharing) { if (sharing) throttle.reset() }        // first fix after switching on goes at once
     LaunchedEffect(missing) {
         if (!hasLocationPermission(context)) return@LaunchedEffect
@@ -182,7 +182,7 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
     ) {
         item {
             Text("Secure chat test (T2/T3)", style = MaterialTheme.typography.titleLarge)
-            Text("This phone: ${me?.peerId?.hint ?: "creating key…"} · ${status.label()}", style = MaterialTheme.typography.bodyMedium)
+            Text("This phone: ${me?.peerId?.hint ?: "creating key…"} · ${status.secureTestLabel()}", style = MaterialTheme.typography.bodyMedium)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,7 +330,7 @@ private fun Section(title: String) {
 }
 
 /** Nearby's permissions, plus notifications so the "Syna is online" notification shows (API 33+). */
-private fun missingPermissions(context: android.content.Context): List<String> = buildList {
+internal fun missingPermissions(context: android.content.Context): List<String> = buildList {
     addAll(NearbyPermissions.missing(context))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -342,7 +342,7 @@ private fun missingPermissions(context: android.content.Context): List<String> =
 private fun clipboard(context: android.content.Context): ClipboardManager =
     context.getSystemService(ClipboardManager::class.java)
 
-private fun NetworkStatus.label(): String = when (this) {
+internal fun NetworkStatus.secureTestLabel(): String = when (this) {
     NetworkStatus.Stopped -> "stopped"
     NetworkStatus.Running -> "running"
     NetworkStatus.BluetoothOff -> "Bluetooth is off"
