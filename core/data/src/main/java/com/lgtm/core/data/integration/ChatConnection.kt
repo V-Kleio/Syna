@@ -5,6 +5,7 @@ import com.lgtm.core.data.model.OutboxEntry
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.data.repository.RoomChatRepository
 import com.lgtm.core.data.repository.RoomContactRepository
+import com.lgtm.core.data.repository.RoomLastKnownLocationRepository
 import com.lgtm.core.data.repository.RoomProfileRepository
 import com.lgtm.core.data.repository.canonicalChatId
 import com.lgtm.core.model.PeerId
@@ -15,6 +16,7 @@ import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.SynaNetwork
+import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -40,14 +42,23 @@ internal class ChatConnection(
     private val profile: RoomProfileRepository,
     private val contacts: RoomContactRepository,
     private val chat: RoomChatRepository,
-    // M1 reports a missing ACK after 10 seconds. Leave room for that report before retrying.
+    private val locations: RoomLastKnownLocationRepository,
+    private val locationSource: LocationSource,
+    private val onNewMessage: suspend (friendId: UUID, senderName: String, text: String, sentAtMs: Long) -> Unit = { _, _, _, _ -> },
+    // Allow the network's 10-second acknowledgement timeout to elapse before retrying.
     private val retryDelayMs: Long = 11_000,
 ) {
     suspend fun run(session: NetworkSession) = coroutineScope {
         val listeners = mutableListOf(
             launch(start = CoroutineStart.UNDISPATCHED) {
                 network.incoming.collect { event ->
-                    if (event is Incoming.Chat) chat.saveIncoming(event, System.currentTimeMillis())
+                    val receivedAt = System.currentTimeMillis()
+                    when (event) {
+                        is Incoming.Chat -> chat.saveIncoming(event, receivedAt)?.let { saved ->
+                            onNewMessage(saved.friendId, saved.displayName, event.text, event.sentAt)
+                        }
+                        is Incoming.Location -> locations.saveIncoming(event, receivedAt)
+                    }
                 }
             },
             launch(start = CoroutineStart.UNDISPATCHED) {
@@ -63,6 +74,7 @@ internal class ChatConnection(
             network.start(session)
             started = true
             listeners += launch { watchSecuredContacts() }
+            listeners += launch { LocationSharing(network, profile, locationSource).run() }
             merge(
                 profile.session.filter { it !is AccountSession.Unlocked }.map { Unit },
                 network.status.dropWhile { it == NetworkStatus.Stopped }.filter { it == NetworkStatus.Stopped }.map { Unit },

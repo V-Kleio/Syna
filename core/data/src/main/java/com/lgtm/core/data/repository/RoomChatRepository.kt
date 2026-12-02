@@ -56,18 +56,19 @@ internal class RoomChatRepository(
         }
     }
 
-    internal suspend fun saveIncoming(chat: Incoming.Chat, receivedAtMs: Long) {
-        val id = canonicalChatId(chat.messageId) ?: return
-        if (chat.text.length > Outgoing.Chat.MAX_CHAT_CHARS) return
-        profile.ifUnlocked {
+    internal suspend fun saveIncoming(chat: Incoming.Chat, receivedAtMs: Long): IncomingChatSaved? {
+        val id = canonicalChatId(chat.messageId) ?: return null
+        if (chat.text.length > Outgoing.Chat.MAX_CHAT_CHARS) return null
+        return profile.ifUnlocked {
             database.withTransaction {
-                val friend = friends.findByPeerId(chat.from.value) ?: return@withTransaction
-                if (dao.messageExists(id.toString())) return@withTransaction
+                val friend = friends.findByPeerId(chat.from.value) ?: return@withTransaction null
+                if (dao.messageExists(id.toString())) return@withTransaction null
                 val conversation = conversationFor(friend.friendId, receivedAtMs)
                 dao.insertMessage(MessageEntity(
                     id.toString(), conversation.conversationId, friend.friendId, "IN", chat.text,
                     chat.sentAt, receivedAtMs, receivedAtMs,
                 ))
+                IncomingChatSaved(UUID.fromString(friend.friendId), friend.displayName)
             }
         }
     }
@@ -116,6 +117,8 @@ internal class RoomChatRepository(
         attemptCount, lastAttemptAtMs, deliveredAtMs,
     )
 }
+
+internal data class IncomingChatSaved(val friendId: UUID, val displayName: String)
 
 internal fun canonicalChatId(value: String): UUID? {
     if (value.length != 36) return null

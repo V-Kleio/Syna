@@ -4,13 +4,18 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lgtm.core.data.integration.ChatConnection
+import com.lgtm.core.data.integration.FriendFinder
 import com.lgtm.core.data.model.DeliveryKey
 import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.Friend
 import com.lgtm.core.data.repository.LOCAL_ACCOUNT_ID
 import com.lgtm.core.data.repository.RoomChatRepository
 import com.lgtm.core.data.repository.RoomContactRepository
+import com.lgtm.core.data.repository.RoomLastKnownLocationRepository
 import com.lgtm.core.data.repository.RoomProfileRepository
+import com.lgtm.core.model.GeoFix
+import com.lgtm.core.model.Heading
+import com.lgtm.core.model.HeadingAccuracy
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.DeliveryReport
 import com.lgtm.core.network.api.Incoming
@@ -21,13 +26,19 @@ import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.network.fake.FakeIdentityManager
+import com.lgtm.core.sensors.HeadingSource
+import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -81,7 +92,7 @@ class ChatRepositoryTest {
         val (profile, contacts, chat, friend, peer) = fixture
         val queued = chat.enqueueDirectMessage(friend.friendId, "Queued offline")
         val network = TestChatNetwork()
-        val connection = ChatConnection(network, profile, contacts, chat, retryDelayMs = 500)
+        val connection = ChatConnection(network, profile, contacts, chat, fixture.locations, TestLocation(), retryDelayMs = 500)
         kotlinx.coroutines.coroutineScope {
             val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
             withTimeout(5_000) { network.status.first { it == NetworkStatus.Running } }
@@ -115,6 +126,108 @@ class ChatRepositoryTest {
     }
 
     @Test
+    fun notifiesOnlyAfterANewIncomingMessageWasInserted() = withChat { fixture ->
+        val (profile, contacts, chat, friend, peer, locations) = fixture
+        val network = TestChatNetwork()
+        val notifications = Channel<String>(Channel.UNLIMITED)
+        val connection = ChatConnection(
+            network, profile, contacts, chat, locations, TestLocation(),
+            onNewMessage = { id, name, text, _ -> notifications.send("$id|$name|$text") },
+        )
+        kotlinx.coroutines.coroutineScope {
+            val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
+            withTimeout(5_000) { network.status.first { it == NetworkStatus.Running } }
+            val incoming = Incoming.Chat(peer, UUID.randomUUID().toString(), "Hello", 100L)
+            network.incoming.emit(incoming)
+            assertEquals("${friend.friendId}|${friend.displayName}|Hello", withTimeout(5_000) { notifications.receive() })
+            network.incoming.emit(incoming.copy(text = "Retry"))
+            assertNull(withTimeoutOrNull(250) { notifications.receive() })
+            assertEquals(listOf("Hello"), chat.observeDirectMessages(friend.friendId).first().map { it.bodyText })
+            network.stop()
+            withTimeout(5_000) { job.join() }
+        }
+    }
+
+    @Test
+    fun sharesOnlyWhenEnabledAndKeepsLatestFriendFixOffline() = withChat { fixture ->
+        val (profile, contacts, chat, friend, peer, savedLocations) = fixture
+        val network = TestChatNetwork()
+        val local = TestLocation()
+        val connection = ChatConnection(network, profile, contacts, chat, savedLocations, local)
+        val target = Incoming.Location(peer, 0.0, 0.0004, 5f, 200L)
+        kotlinx.coroutines.coroutineScope {
+            val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
+            withTimeout(5_000) { network.status.first { it == NetworkStatus.Running } }
+            network.peers.value = mapOf(peer to PeerState.SECURED)
+            local.fixes.emit(GeoFix(0.0, 0.0, 3f, 150L))
+            assertNull(withTimeoutOrNull(250) { network.sentLocations.receive() })
+
+            profile.setLocationSharingEnabled(true)
+            val sent = withTimeout(5_000) { network.sentLocations.receive() }
+            assertEquals(Outgoing.Location(0.0, 0.0, 3f, 150L), sent)
+            local.fixes.emit(GeoFix(0.0002, 0.0, 3f, 155L))
+            val movedFix = withTimeout(5_000) { network.sentLocations.receive() }
+            assertEquals(Outgoing.Location(0.0002, 0.0, 3f, 155L), movedFix)
+            profile.setLocationSharingEnabled(false)
+            withTimeout(5_000) { network.locationSharing.first { !it } }
+            local.fixes.emit(GeoFix(1.0, 0.0, 3f, 160L))
+            assertNull(withTimeoutOrNull(250) { network.sentLocations.receive() })
+
+            network.incoming.emit(target)
+            val saved = withTimeout(5_000) {
+                savedLocations.observeLastKnownLocation(friend.friendId).first { it != null }
+            }
+            assertEquals(200L, saved?.fix?.fixTime)
+            savedLocations.saveIncoming(target.copy(lon = 2.0, fixTime = 199L), 1_000L)
+            savedLocations.saveIncoming(target.copy(lat = Double.NaN, fixTime = 201L), 2_000L)
+            savedLocations.saveIncoming(target.copy(from = PeerId("00".repeat(16)), fixTime = 202L), 3_000L)
+            assertEquals(saved, savedLocations.observeLastKnownLocation(friend.friendId).first())
+
+            local.fixes.emit(GeoFix(0.0, 0.0, 3f, 210L))
+            val north = object : HeadingSource {
+                override fun heading() = flowOf(Heading(0f, HeadingAccuracy.HIGH))
+            }
+            val finder = FriendFinder(profile, savedLocations, local, north)
+            val bearings = Channel<Float>(Channel.CONFLATED)
+            val observer = launch {
+                finder.observe(friend.friendId).mapNotNull { it.direction?.bearingDeg }
+                    .distinctUntilChanged().collect { bearings.send(it) }
+            }
+            assertEquals(90f, withTimeout(5_000) { bearings.receive() }, 0.001f)
+            network.incoming.emit(target.copy(lat = 0.0004, lon = 0.0, fixTime = 220L))
+            assertEquals(0f, withTimeout(5_000) { bearings.receive() }, 0.001f)
+            observer.cancel()
+            val latest = savedLocations.observeLastKnownLocation(friend.friendId).first()
+            assertEquals(220L, latest?.fix?.fixTime)
+
+            network.stop()
+            withTimeout(5_000) { job.join() }
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val reopened = SynaDatabase.open(context, fixture.databaseName)
+            try {
+                val restored = reopened.friendLocationDao().observe(friend.friendId.toString()).first()
+                assertEquals(latest?.fix?.fixTime, restored?.fixTimeMs)
+                assertEquals(latest?.receivedAtMs, restored?.receivedAtMs)
+            } finally {
+                reopened.close()
+            }
+            val direction = withTimeout(5_000) { finder.observe(friend.friendId).first { it.direction?.arrowRotationDeg != null } }
+            assertEquals(latest, direction.lastLocation)
+            assertEquals(GeoFix(0.0, 0.0, 3f, 210L), direction.deviceFix)
+            assertEquals(Heading(0f, HeadingAccuracy.HIGH), direction.heading)
+            assertEquals(0f, checkNotNull(direction.direction?.arrowRotationDeg), 0.001f)
+            assertNull(finder.observe(UUID.randomUUID()).first().lastLocation)
+
+            profile.logout()
+            assertNull(savedLocations.observeLastKnownLocation(friend.friendId).first())
+            assertTrue(profile.login("test password".toCharArray()))
+            assertEquals(latest, savedLocations.observeLastKnownLocation(friend.friendId).first())
+            contacts.deleteFriend(friend.friendId)
+            assertTrue(savedLocations.observeLastKnownLocations().first().isEmpty())
+        }
+    }
+
+    @Test
     fun migrationAddsChatAndPreservesExistingFriends() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "syna-chat-migration-${UUID.randomUUID()}.db"
@@ -138,6 +251,7 @@ class ChatRepositoryTest {
                 assertEquals("Ada", database.deviceProfileDao().find()?.displayName)
                 assertEquals("Bela", database.friendDao().findByPeerId("peer")?.displayName)
                 assertTrue(database.chatDao().observeTimeline("friend").first().isEmpty())
+                assertNull(database.friendLocationDao().observe("friend").first())
             } finally {
                 database.close()
             }
@@ -159,7 +273,10 @@ class ChatRepositoryTest {
             val remote = FakeIdentityManager()
             val remoteIdentity = remote.createIdentity("remote")
             val friend = contacts.addFromQr(remote.qrPayload("remote", "Bela"))
-            block(ChatFixture(profile, contacts, RoomChatRepository(database, profile), friend, remoteIdentity.peerId))
+            block(ChatFixture(
+                profile, contacts, RoomChatRepository(database, profile), friend, remoteIdentity.peerId,
+                RoomLastKnownLocationRepository(database, profile), name,
+            ))
         } finally {
             database.close()
             context.deleteDatabase(name)
@@ -172,7 +289,15 @@ class ChatRepositoryTest {
         val chat: RoomChatRepository,
         val friend: Friend,
         val peer: PeerId,
+        val locations: RoomLastKnownLocationRepository,
+        val databaseName: String,
     )
+
+    private class TestLocation : LocationSource {
+        val fixes = MutableSharedFlow<GeoFix>(replay = 1)
+        override fun updates(intervalMs: Long) = fixes
+        override suspend fun lastKnown(): GeoFix? = fixes.replayCache.lastOrNull()
+    }
 
     private class TestChatNetwork : SynaNetwork {
         override val status = MutableStateFlow<NetworkStatus>(NetworkStatus.Stopped)
@@ -181,6 +306,7 @@ class ChatRepositoryTest {
         override val deliveryReports = MutableSharedFlow<DeliveryReport>()
         override val locationSharing = MutableStateFlow(false)
         val sent = Channel<Outgoing.Chat>(Channel.UNLIMITED)
+        val sentLocations = Channel<Outgoing.Location>(Channel.UNLIMITED)
 
         override fun start(session: NetworkSession) { status.value = NetworkStatus.Running }
         override fun stop() { status.value = NetworkStatus.Stopped }
@@ -191,7 +317,11 @@ class ChatRepositoryTest {
             return SendResult.Sent
         }
 
-        override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> = emptyMap()
+        override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> {
+            check(locationSharing.value)
+            sentLocations.send(location)
+            return emptyMap()
+        }
         override fun setLocationSharing(enabled: Boolean) { locationSharing.value = enabled }
     }
 }
