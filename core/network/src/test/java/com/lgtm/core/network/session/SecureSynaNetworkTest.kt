@@ -174,6 +174,22 @@ class SecureSynaNetworkTest {
     }
 
     @Test
+    fun `bluetooth off blocks discovery until it is enabled and the network is restarted`() = runTest {
+        var bluetoothOff = true
+        val alice = Phone("alice", air, this, bluetoothIsOff = { bluetoothOff })
+        alice.start()
+        runCurrent()
+        assertEquals(NetworkStatus.BluetoothOff, alice.net.status.value)
+        assertTrue(alice.events.isEmpty())
+
+        bluetoothOff = false
+        alice.net.stop()
+        alice.start()
+        runCurrent()
+        assertEquals(NetworkStatus.Running, alice.net.status.value)
+    }
+
+    @Test
     fun `an account without an identity key fails to start`() = runTest {
         val alice = Phone("alice", air, this)
         alice.net.start(NetworkSession("nokey", FakeTrustStore()))
