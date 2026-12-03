@@ -83,6 +83,7 @@ internal class SecureSynaNetwork(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = {},
     private val random: SecureRandom = SecureRandom(),
+    private val bluetoothIsOff: () -> Boolean = { false },
 ) : SynaNetwork {
 
     private val _status = MutableStateFlow<NetworkStatus>(NetworkStatus.Stopped)
@@ -236,6 +237,10 @@ internal class SecureSynaNetwork(
                 _status.value = NetworkStatus.MissingPermissions(missing)   // M3 asks; then stop() + start()
                 return
             }
+            if (bluetoothIsOff()) {
+                _status.value = NetworkStatus.BluetoothOff
+                return
+            }
             val publicKey = keys.publicKey(session.accountId)
             if (publicKey == null) {
                 _status.value = NetworkStatus.Failed("No identity key for this account")
@@ -254,10 +259,10 @@ internal class SecureSynaNetwork(
                     .collect { ids -> post(this@Run) { onFriends(ids) } }
             }
             val started = transport.start(myHint)
-            _status.value = if (started.isSuccess) {
-                NetworkStatus.Running
-            } else {
-                NetworkStatus.Failed(started.exceptionOrNull()?.message ?: "transport did not start")
+            _status.value = when {
+                started.isSuccess -> NetworkStatus.Running
+                bluetoothIsOff() -> NetworkStatus.BluetoothOff
+                else -> NetworkStatus.Failed(started.exceptionOrNull()?.message ?: "transport did not start")
             }
         }
 

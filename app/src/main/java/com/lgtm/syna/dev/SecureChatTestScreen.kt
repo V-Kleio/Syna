@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lgtm.core.data.model.FriendDirections
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.Heading
 import com.lgtm.core.model.PeerId
@@ -143,7 +144,7 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
             addLog(if (report.delivered) "✓✓ ${nameOf(report.to)} got ${report.messageId.take(8)}" else "✗ no ACK from ${nameOf(report.to)} for ${report.messageId.take(8)}")
         }
     }
-    LaunchedEffect(network) { network.status.collect { addLog("status: ${it.label()}") } }
+    LaunchedEffect(network) { network.status.collect { addLog("status: ${it.secureTestLabel()}") } }
     LaunchedEffect(sharing) { if (sharing) throttle.reset() }        // first fix after switching on goes at once
     LaunchedEffect(missing) {
         if (!hasLocationPermission(context)) return@LaunchedEffect
@@ -182,7 +183,7 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
     ) {
         item {
             Text("Secure chat test (T2/T3)", style = MaterialTheme.typography.titleLarge)
-            Text("This phone: ${me?.peerId?.hint ?: "creating key…"} · ${status.label()}", style = MaterialTheme.typography.bodyMedium)
+            Text("This phone: ${me?.peerId?.hint ?: "creating key…"} · ${status.secureTestLabel()}", style = MaterialTheme.typography.bodyMedium)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -301,7 +302,6 @@ private object DevContacts {
     }
 }
 
-/** Distance, direction and an arrow to a friend: what M3's map and compass will show (W3 acceptance). */
 @Composable
 private fun FriendDirection(theirs: Incoming.Location, receivedAt: Long, mine: GeoFix?, heading: Heading?, now: Long) {
     val age = DevGeo.formatAge((now - receivedAt).coerceAtLeast(0))
@@ -309,15 +309,23 @@ private fun FriendDirection(theirs: Incoming.Location, receivedAt: Long, mine: G
         Text("   their fix ± ${theirs.accuracyM.roundToInt()} m, received $age (no own GPS fix yet)", style = MaterialTheme.typography.bodySmall)
         return
     }
-    val distance = DevGeo.distanceM(mine.lat, mine.lon, theirs.lat, theirs.lon)
-    val bearing = DevGeo.bearingDeg(mine.lat, mine.lon, theirs.lat, theirs.lon)
+    val target = GeoFix(theirs.lat, theirs.lon, theirs.accuracyM, theirs.fixTime)
+    val direction = FriendDirections.calculate(mine, target, heading)
+    if (direction.hasCoarseFix) {
+        Text("GPS accuracy too low for directions · received $age", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val bearing = if (direction.accuracyRadiiOverlap) {
+        " · GPS accuracy areas overlap"
+    } else {
+        direction.bearingDeg?.let { " · bearing ${it.roundToInt() % 360}°" }.orEmpty()
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (heading != null) {
-            // Arrow relative to where the top of the phone points; hold the phone flat.
-            Text("↑", fontSize = 28.sp, modifier = Modifier.rotate(DevGeo.normalize(bearing - heading.azimuthDeg)))
+        direction.arrowRotationDeg?.let { rotation ->
+            Text("↑", fontSize = 28.sp, modifier = Modifier.rotate(rotation))
         }
         Text(
-            "${DevGeo.formatDistance(distance)} · bearing ${bearing.roundToInt()}° · ± ${(theirs.accuracyM + mine.accuracyM).roundToInt()} m · received $age",
+            "${DevGeo.formatDistance(direction.distanceM)}$bearing · ${direction.combinedAccuracyM.roundToInt()} m combined GPS accuracy · received $age",
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -330,7 +338,7 @@ private fun Section(title: String) {
 }
 
 /** Nearby's permissions, plus notifications so the "Syna is online" notification shows (API 33+). */
-private fun missingPermissions(context: android.content.Context): List<String> = buildList {
+internal fun missingPermissions(context: android.content.Context): List<String> = buildList {
     addAll(NearbyPermissions.missing(context))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -342,10 +350,10 @@ private fun missingPermissions(context: android.content.Context): List<String> =
 private fun clipboard(context: android.content.Context): ClipboardManager =
     context.getSystemService(ClipboardManager::class.java)
 
-private fun NetworkStatus.label(): String = when (this) {
+internal fun NetworkStatus.secureTestLabel(): String = when (this) {
     NetworkStatus.Stopped -> "stopped"
     NetworkStatus.Running -> "running"
-    NetworkStatus.BluetoothOff -> "Bluetooth is off"
+    NetworkStatus.BluetoothOff -> "Bluetooth is off. Turn it on and try again."
     is NetworkStatus.MissingPermissions -> "missing ${permissions.size} permission(s)"
     is NetworkStatus.Failed -> "failed: $reason"
 }

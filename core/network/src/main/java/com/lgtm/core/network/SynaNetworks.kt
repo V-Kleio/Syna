@@ -1,5 +1,7 @@
 package com.lgtm.core.network
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.util.Log
 import com.lgtm.core.network.api.IdentityManager
@@ -43,6 +45,7 @@ object SynaNetworks {
                 keys = AndroidIdentityKeyStore(),
                 scope = scope,
                 missingPermissions = { NearbyPermissions.missing(app) },
+                bluetoothIsOff = { bluetoothIsOff(app) },
                 log = { Log.d(TAG, it) },        // only states and short hints, never keys or messages
             ).also { network ->
                 scope.followStatus(network.status, start = { SynaNetworkService.start(app) }, stop = { SynaNetworkService.stop(app) })
@@ -52,4 +55,11 @@ object SynaNetworks {
 
     /** Keystore-backed identities: one key per local account (plan 4.6). */
     fun identityManager(): IdentityManager = KeystoreIdentityManager()
+
+    @SuppressLint("MissingPermission") // Start checks BLUETOOTH_CONNECT before reading the adapter.
+    private fun bluetoothIsOff(context: Context): Boolean = try {
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == false
+    } catch (_: SecurityException) {
+        false
+    }
 }

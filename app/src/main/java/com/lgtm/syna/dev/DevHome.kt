@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lgtm.core.network.fake.FakeSynaNetwork
 
-private enum class DevScreen { MENU, TRANSPORT, SECURE, SENSORS, FAKE }
+private enum class DevScreen { MENU, TRANSPORT, SECURE, SENSORS, FAKE, PROFILE }
 
 @Composable
 fun DevHome() {
@@ -37,10 +37,12 @@ fun DevHome() {
                     onSecure = { screen = DevScreen.SECURE },
                     onSensors = { screen = DevScreen.SENSORS },
                     onFake = { screen = DevScreen.FAKE },
+                    onProfile = { screen = DevScreen.PROFILE },
                 )
                 DevScreen.TRANSPORT -> TransportTestScreen()
                 DevScreen.SECURE -> SecureChatTestScreen()
                 DevScreen.SENSORS -> SensorsTestScreen()
+                DevScreen.PROFILE -> ProfileTestScreen()
                 DevScreen.FAKE -> {
                     val scope = rememberCoroutineScope()
                     val network = remember { FakeSynaNetwork(scope) }
@@ -52,7 +54,13 @@ fun DevHome() {
 }
 
 @Composable
-private fun DevMenu(onTransport: () -> Unit, onSecure: () -> Unit, onSensors: () -> Unit, onFake: () -> Unit) {
+private fun DevMenu(
+    onTransport: () -> Unit,
+    onSecure: () -> Unit,
+    onSensors: () -> Unit,
+    onFake: () -> Unit,
+    onProfile: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -69,6 +77,9 @@ private fun DevMenu(onTransport: () -> Unit, onSecure: () -> Unit, onSensors: ()
         }
         Button(onClick = onFake, modifier = Modifier.fillMaxWidth()) {
             Text("Fake network demo")
+        }
+        Button(onClick = onProfile, modifier = Modifier.fillMaxWidth()) {
+            Text("Local profile test (M2)")
         }
     }
 }

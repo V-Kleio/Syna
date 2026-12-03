@@ -28,6 +28,7 @@ internal class Phone(
     air: LoopbackAir,
     private val test: TestScope,
     missingPermissions: () -> List<String> = { emptyList() },
+    bluetoothIsOff: () -> Boolean = { false },
 ) {
     private val keys = SoftwareIdentityKeyStore().also { it.create(name) }
     val identity = keys.publicKey(name)!!.let { PublicIdentity(peerIdFor(it), it) }
@@ -36,6 +37,7 @@ internal class Phone(
     val transport = air.newPhone()
     val net = SecureSynaNetwork(
         transport, keys, test.backgroundScope, missingPermissions, clock = { test.testScheduler.currentTime },
+        bluetoothIsOff = bluetoothIsOff,
     )
 
     val events = mutableListOf<TransportEvent>()
