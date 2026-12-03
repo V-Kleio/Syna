@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Syna</string>
+    <string name="syna_channel_messages">Chat messages</string>
 </resources>

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lgtm.core.data.model.FriendDirections
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.Heading
 import com.lgtm.core.model.PeerId
@@ -301,7 +302,6 @@ private object DevContacts {
     }
 }
 
-/** Distance, direction and an arrow to a friend: what M3's map and compass will show (W3 acceptance). */
 @Composable
 private fun FriendDirection(theirs: Incoming.Location, receivedAt: Long, mine: GeoFix?, heading: Heading?, now: Long) {
     val age = DevGeo.formatAge((now - receivedAt).coerceAtLeast(0))
@@ -309,15 +309,23 @@ private fun FriendDirection(theirs: Incoming.Location, receivedAt: Long, mine: G
         Text("   their fix ± ${theirs.accuracyM.roundToInt()} m, received $age (no own GPS fix yet)", style = MaterialTheme.typography.bodySmall)
         return
     }
-    val distance = DevGeo.distanceM(mine.lat, mine.lon, theirs.lat, theirs.lon)
-    val bearing = DevGeo.bearingDeg(mine.lat, mine.lon, theirs.lat, theirs.lon)
+    val target = GeoFix(theirs.lat, theirs.lon, theirs.accuracyM, theirs.fixTime)
+    val direction = FriendDirections.calculate(mine, target, heading)
+    if (direction.hasCoarseFix) {
+        Text("GPS accuracy too low for directions · received $age", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val bearing = if (direction.accuracyRadiiOverlap) {
+        " · GPS accuracy areas overlap"
+    } else {
+        direction.bearingDeg?.let { " · bearing ${it.roundToInt() % 360}°" }.orEmpty()
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (heading != null) {
-            // Arrow relative to where the top of the phone points; hold the phone flat.
-            Text("↑", fontSize = 28.sp, modifier = Modifier.rotate(DevGeo.normalize(bearing - heading.azimuthDeg)))
+        direction.arrowRotationDeg?.let { rotation ->
+            Text("↑", fontSize = 28.sp, modifier = Modifier.rotate(rotation))
         }
         Text(
-            "${DevGeo.formatDistance(distance)} · bearing ${bearing.roundToInt()}° · ± ${(theirs.accuracyM + mine.accuracyM).roundToInt()} m · received $age",
+            "${DevGeo.formatDistance(direction.distanceM)}$bearing · ${direction.combinedAccuracyM.roundToInt()} m combined GPS accuracy · received $age",
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -345,7 +353,7 @@ private fun clipboard(context: android.content.Context): ClipboardManager =
 internal fun NetworkStatus.secureTestLabel(): String = when (this) {
     NetworkStatus.Stopped -> "stopped"
     NetworkStatus.Running -> "running"
-    NetworkStatus.BluetoothOff -> "Bluetooth is off"
+    NetworkStatus.BluetoothOff -> "Bluetooth is off. Turn it on and try again."
     is NetworkStatus.MissingPermissions -> "missing ${permissions.size} permission(s)"
     is NetworkStatus.Failed -> "failed: $reason"
 }

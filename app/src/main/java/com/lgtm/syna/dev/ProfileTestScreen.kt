@@ -97,7 +97,9 @@ internal fun ProfileTestScreen() {
                     }
                 }) { Text(if (registering) "Register" else "Log in") }
             }
-            is AccountSession.Unlocked -> {
+            is AccountSession.Unlocked -> ContactTestControls(
+                sharingEnabled = (session as AccountSession.Unlocked).profile.locationSharingEnabled,
+            ) {
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Display name") },
                     singleLine = true, enabled = !busy)
                 Button(enabled = !busy && name.isNotBlank() && name != savedName, onClick = {
@@ -114,7 +116,6 @@ internal fun ProfileTestScreen() {
                     context.startActivity(Intent.createChooser(invite, "Share Syna invite"))
                 } }) { Text("Share invite") }
                 TextButton(enabled = !busy, onClick = { submit { repository.logout() } }) { Text("Log out") }
-                ContactTestControls()
             }
             AccountSession.MissingIdentity -> {
                 Text("The saved profile has no Keystore identity. Reset it to register again.")
