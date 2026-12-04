@@ -89,12 +89,15 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenChat: (PeerId) -> Unit,
 ) {
-    val vm: SearchViewModel = viewModel { SearchViewModel(container.identity, container.accountId, container.network) }
+    val vm: SearchViewModel = viewModel {
+        SearchViewModel(container.identity, container.accountId, container.contacts, container.network)
+    }
     val transcript by vm.transcript.collectAsStateWithLifecycle()
+    val friends by vm.friends.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
 
     val hasIdentity = vm.hasIdentity()
-    val groups = remember(query, transcript) { vm.search(query, transcript) }
+    val groups = remember(query, transcript, friends) { vm.search(query, transcript) }
     val hitCount = groups.sumOf { it.hits.size }
 
     Column(
@@ -138,19 +141,19 @@ fun SearchScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     groups.forEach { group ->
-                        item(key = "group-${group.friend.peerId.value}") {
+                        item(key = "group-${group.friend.activePeerId.value}") {
                             GroupHeader(
-                                name = group.friend.displayName,
+                                name = group.friend.friend.displayName,
                                 count = group.hits.size,
                             )
                         }
                         itemsIndexed(
                             items = group.hits,
                             key = { index, hit ->
-                                "${group.friend.peerId.value}-$index-${hit.timeLabel}-${hit.snippet.hashCode()}"
+                                "${group.friend.activePeerId.value}-$index-${hit.timeLabel}-${hit.snippet.hashCode()}"
                             },
                         ) { _, hit ->
-                            ResultRow(hit = hit, onClick = { onOpenChat(group.friend.peerId) })
+                            ResultRow(hit = hit, onClick = { onOpenChat(group.friend.activePeerId) })
                         }
                     }
                 }

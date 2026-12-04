@@ -35,10 +35,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.syna.ui.components.RadiantGlow
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
@@ -66,7 +66,7 @@ import kotlin.math.abs
  * peer fix exist; the UI must never invent a range.
  */
 data class TrackedPeer(
-    val friend: FakeFriend,
+    val contact: FriendContact,
     val state: PeerState,
     val fix: GeoFix?,
     val distanceMeters: Double?,
@@ -85,16 +85,16 @@ data class TrackedPeer(
 fun resolveTrackedPeer(
     peerId: PeerId,
     my: GeoFix?,
-    friends: List<FakeFriend>,
+    friends: List<FriendContact>,
     locations: Map<PeerId, GeoFix>,
     peers: Map<PeerId, PeerState>,
 ): TrackedPeer? {
-    val friend = friends.firstOrNull { it.peerId == peerId } ?: return null
+    val contact = friends.firstOrNull { it.activePeerId == peerId } ?: return null
     val fix = locations[peerId]
     val distance = if (my != null && fix != null) RadarMath.distanceMeters(my, fix) else null
     val bearing = if (my != null && fix != null) RadarMath.bearingDeg(my, fix) else null
     return TrackedPeer(
-        friend = friend,
+        contact = contact,
         state = peers[peerId] ?: PeerState.LOST,
         fix = fix,
         distanceMeters = distance,
@@ -108,7 +108,7 @@ fun trackGuidance(peer: TrackedPeer?, headingDeg: Float): String {
     if (peer == null) return "Peer not found"
     val bearing = peer.bearingDeg ?: return "Waiting for a live location fix"
     val relative = RadarMath.relativeAngle(bearing, headingDeg)
-    if (abs(relative) < 15f) return "You are facing ${peer.friend.displayName}"
+    if (abs(relative) < 15f) return "You are facing ${peer.contact.friend.displayName}"
     return "Face ${RadarMath.cardinalLong(bearing)}"
 }
 
@@ -121,7 +121,7 @@ fun MapTrackMode(
     peerId: PeerId,
     myLocation: GeoFix?,
     headingDeg: Float,
-    friends: List<FakeFriend>,
+    friends: List<FriendContact>,
     locations: Map<PeerId, GeoFix>,
     peers: Map<PeerId, PeerState>,
     pingStatus: String?,
@@ -131,7 +131,7 @@ fun MapTrackMode(
     modifier: Modifier = Modifier,
 ) {
     val peer = resolveTrackedPeer(peerId, myLocation, friends, locations, peers)
-    val name = peer?.friend?.displayName ?: peerId.hint
+    val name = peer?.contact?.friend?.displayName ?: peerId.hint
     val haptics = Haptics.remember()
 
     Column(modifier.fillMaxSize().background(SynaBg)) {

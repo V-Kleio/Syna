@@ -63,10 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
@@ -119,6 +119,7 @@ fun HomeScreen(
             container.identity,
             container.accountId,
             container.trustStore,
+            container.contacts,
         )
     }
     LaunchedEffect(Unit) { vm.start() }
@@ -289,6 +290,7 @@ private fun ChatsTab(
 ) {
     val peers by vm.peers.collectAsStateWithLifecycle()
     val transcript by vm.transcript.collectAsStateWithLifecycle()
+    val friends by vm.friends.collectAsStateWithLifecycle()
     val locations by vm.lastLocations.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
     val checkInMessage by vm.checkInMessage.collectAsStateWithLifecycle()
@@ -310,12 +312,12 @@ private fun ChatsTab(
     }
 
     val filter = ChatFilter.entries[filterIndex]
-    val visible = vm.friends.filter { friend ->
-        val last = transcript.lastOrNull { it.peer == friend.peerId }
-        val snippet = last?.text ?: friend.greeting
-        filter.matches(peers[friend.peerId]) &&
+    val visible = friends.filter { contact ->
+        val last = transcript.lastOrNull { it.peer == contact.activePeerId }
+        val snippet = last?.text ?: "No messages yet"
+        filter.matches(peers[contact.activePeerId]) &&
             (query.isBlank() ||
-                friend.displayName.contains(query, ignoreCase = true) ||
+                contact.friend.displayName.contains(query, ignoreCase = true) ||
                 snippet.contains(query, ignoreCase = true))
     }
 
@@ -349,28 +351,28 @@ private fun ChatsTab(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(visible, key = { it.peerId.value }) { friend ->
-                        val state = peers[friend.peerId] ?: PeerState.LOST
-                        val fix = locations[friend.peerId]
+                    items(visible, key = { it.activePeerId.value }) { contact ->
+                        val state = peers[contact.activePeerId] ?: PeerState.LOST
+                        val fix = locations[contact.activePeerId]
                         val distance = if (myFix != null && fix != null) {
                             RadarMath.distanceMeters(myFix, fix)
                         } else {
                             null
                         }
-                        val last = transcript.lastOrNull { it.peer == friend.peerId }
+                        val last = transcript.lastOrNull { it.peer == contact.activePeerId }
                         val timeLabel = when {
                             last != null -> Format.shortAgo(last.time, nowMs)
                             fix != null -> Format.shortAgo(fix.fixTime, nowMs)
                             else -> "—"
                         }
                         ChatRow(
-                            friend = friend,
+                            contact = contact,
                             state = state,
                             distanceMeters = distance,
                             timeLabel = timeLabel,
-                            snippet = last?.text ?: friend.greeting,
+                            snippet = last?.text ?: "No messages yet",
                             modifier = Modifier.animateItem(),
-                            onClick = { onOpenChat(friend.peerId) },
+                            onClick = { onOpenChat(contact.activePeerId) },
                         )
                     }
                 }
@@ -615,7 +617,7 @@ private fun rememberPressScale(interaction: MutableInteractionSource): Float {
 
 @Composable
 private fun ChatRow(
-    friend: FakeFriend,
+    contact: FriendContact,
     state: PeerState,
     distanceMeters: Double?,
     timeLabel: String,
@@ -648,7 +650,7 @@ private fun ChatRow(
     ) {
         Box {
             InitialsAvatar(
-                name = friend.displayName,
+                name = contact.friend.displayName,
                 size = 36.dp,
                 background = style.avatarBackground,
                 contentColor = style.avatarContent.copy(alpha = contentAlpha),
@@ -667,7 +669,7 @@ private fun ChatRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = friend.displayName,
+                    text = contact.friend.displayName,
                     modifier = Modifier.weight(1f),
                     style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
                     color = SynaTextHi.copy(alpha = contentAlpha),

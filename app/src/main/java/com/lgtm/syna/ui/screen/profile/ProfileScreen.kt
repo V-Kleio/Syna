@@ -100,10 +100,18 @@ fun ProfileTab(
     onCreateIdentity: () -> Unit,
 ) {
     val vm: ProfileViewModel = viewModel {
-        ProfileViewModel(container.identity, container.accountId, container.network, container.location)
+        ProfileViewModel(
+            container.profile,
+            container.identity,
+            container.accountId,
+            container.contacts,
+            container.network,
+            container.location,
+        )
     }
     val status by vm.status.collectAsStateWithLifecycle()
     val messageCount by vm.messageCount.collectAsStateWithLifecycle()
+    val friendCount by vm.friendCount.collectAsStateWithLifecycle()
     val securedCount by vm.securedCount.collectAsStateWithLifecycle()
     val nearestMeters by vm.nearestMeters.collectAsStateWithLifecycle()
 
@@ -156,7 +164,7 @@ fun ProfileTab(
 
                 StatsRow(
                     messageCount = messageCount,
-                    friendCount = vm.friendCount,
+                    friendCount = friendCount,
                     securedCount = securedCount,
                     nearestMeters = nearestMeters,
                 )

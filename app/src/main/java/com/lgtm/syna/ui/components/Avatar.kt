@@ -34,7 +34,7 @@ import com.lgtm.syna.ui.theme.SynaLost
 /**
  * Initials avatar — no image loading, no network dependency.
  *
- * The design uses photos, but this build has only `FakeFriend.displayName`
+ * The design uses photos, but this build has only the contact's display name
  * (PLAN.md §2.10). Initials are deterministic, so a peer always looks the same.
  */
 @Composable

@@ -2,6 +2,8 @@ package com.lgtm.syna.ui.screen.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.IdentityManager
@@ -12,7 +14,6 @@ import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.TrustStore
 import com.lgtm.core.network.fake.FakeChatLine
-import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.core.network.fake.FakeSynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
@@ -30,12 +31,16 @@ class HomeViewModel(
     private val identity: IdentityManager,
     private val accountId: String,
     private val trustStore: TrustStore,
+    contacts: ContactRepository,
 ) : ViewModel() {
     val status: StateFlow<NetworkStatus> = network.status
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val lastLocations: StateFlow<Map<PeerId, GeoFix>> = network.lastLocations
     val transcript: StateFlow<List<FakeChatLine>> = network.transcript
-    val friends: List<FakeFriend> = network.friends
+
+    /** Real QR-verified contacts for the unlocked account. */
+    val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The device's current fix, used for live row distances and check-in broadcasts. */
     val myLocation: StateFlow<GeoFix?> = location.updates()
@@ -49,7 +54,8 @@ class HomeViewModel(
 
     fun start() = network.start(NetworkSession(accountId, trustStore))
 
-    fun nameOf(peer: PeerId): String = network.nameOf(peer)
+    fun nameOf(peer: PeerId): String =
+        friends.value.firstOrNull { it.activePeerId == peer }?.friend?.displayName ?: peer.hint
 
     /**
      * The real QR payload when an identity exists. Null means the node has not

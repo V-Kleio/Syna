@@ -2,12 +2,13 @@ package com.lgtm.syna.ui.screen.map
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
-import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.core.network.fake.FakeSynaNetwork
 import com.lgtm.core.sensors.HeadingSource
 import com.lgtm.core.sensors.LocationSource
@@ -24,10 +25,12 @@ class MapViewModel(
     private val network: FakeSynaNetwork,
     location: LocationSource,
     heading: HeadingSource,
+    contacts: ContactRepository,
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val lastLocations: StateFlow<Map<PeerId, GeoFix>> = network.lastLocations
-    val friends: List<FakeFriend> = network.friends
+    val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val headingDeg: StateFlow<Float> = heading.heading()
         .map { it.azimuthDeg }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)

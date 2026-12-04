@@ -42,10 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.fake.FakeFriend
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.FriendPin
 import com.lgtm.syna.ui.components.SynaGlyph
@@ -84,9 +84,12 @@ fun MapTab(
     trackRequest: PeerId? = null,
     onTrackRequestConsumed: () -> Unit = {},
 ) {
-    val vm: MapViewModel = viewModel { MapViewModel(container.network, container.location, container.heading) }
+    val vm: MapViewModel = viewModel {
+        MapViewModel(container.network, container.location, container.heading, container.contacts)
+    }
     val my by vm.myLocation.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
+    val friends by vm.friends.collectAsStateWithLifecycle()
     val locations by vm.lastLocations.collectAsStateWithLifecycle()
     val heading by vm.headingDeg.collectAsStateWithLifecycle()
     val pingStatus by vm.pingStatus.collectAsStateWithLifecycle()
@@ -112,7 +115,7 @@ fun MapTab(
             peerId = PeerId(trackedId),
             myLocation = my,
             headingDeg = heading,
-            friends = vm.friends,
+            friends = friends,
             locations = locations,
             peers = peers,
             pingStatus = pingStatus,
@@ -124,13 +127,13 @@ fun MapTab(
     }
 
     val myFix = my
-    val pins = vm.friends.map { friend ->
-        val fix = locations[friend.peerId]
+    val pins = friends.map { contact ->
+        val fix = locations[contact.activePeerId]
         val distance = if (myFix != null && fix != null) RadarMath.distanceMeters(myFix, fix) else null
         val bearing = if (myFix != null && fix != null) RadarMath.bearingDeg(myFix, fix) else null
         MapPinData(
-            friend = friend,
-            state = peers[friend.peerId] ?: PeerState.LOST,
+            contact = contact,
+            state = peers[contact.activePeerId] ?: PeerState.LOST,
             fix = fix,
             distanceMeters = distance,
             bearingDeg = bearing,
@@ -138,7 +141,7 @@ fun MapTab(
         )
     }
 
-    val selected = pins.firstOrNull { it.friend.peerId.value == selectedValue }
+    val selected = pins.firstOrNull { it.contact.activePeerId.value == selectedValue }
     val liveCount = pins.count {
         it.state == PeerState.SECURED || it.state == PeerState.CONNECTING || it.state == PeerState.DISCOVERED
     }
@@ -181,10 +184,10 @@ fun MapTab(
                 MapPinAt(
                     pin = pin,
                     point = point,
-                    focus = pin.friend.peerId == selected?.friend?.peerId,
+                    focus = pin.contact.activePeerId == selected?.contact?.activePeerId,
                     onClick = {
                         haptics.tap()
-                        selectedValue = pin.friend.peerId.value
+                        selectedValue = pin.contact.activePeerId.value
                     },
                 )
             }
@@ -252,10 +255,10 @@ fun MapTab(
                     pin = pin,
                     onTrack = {
                         haptics.confirm()
-                        selectedValue = pin.friend.peerId.value
-                        trackedPeer = pin.friend.peerId.value
+                        selectedValue = pin.contact.activePeerId.value
+                        trackedPeer = pin.contact.activePeerId.value
                     },
-                    onChat = { onOpenChat(pin.friend.peerId) },
+                    onChat = { onOpenChat(pin.contact.activePeerId) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp, vertical = 16.dp),
@@ -304,7 +307,7 @@ private fun NearbyChip(liveCount: Int, modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------------------
 
 private data class MapPinData(
-    val friend: FakeFriend,
+    val contact: FriendContact,
     val state: PeerState,
     val fix: GeoFix?,
     val distanceMeters: Double?,
@@ -331,7 +334,7 @@ private fun MapPinAt(
         contentAlignment = Alignment.TopCenter,
     ) {
         FriendPin(
-            name = pin.friend.displayName,
+            name = pin.contact.friend.displayName,
             state = pin.state,
             distanceMeters = pin.distanceMeters,
             focus = focus,
@@ -412,7 +415,7 @@ private fun SelectedPeerDrawer(
         ) {
             Box(Modifier.size(6.dp).background(accent, CircleShape))
             Text(
-                text = pin.friend.displayName,
+                text = pin.contact.friend.displayName,
                 modifier = Modifier.weight(1f),
                 style = SynaType.Title,
                 color = SynaTextHi,

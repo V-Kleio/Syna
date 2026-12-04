@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,20 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +47,6 @@ import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -66,26 +56,19 @@ import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.IdentityFormat
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
-import kotlinx.coroutines.delay
 
 private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
 private val ScreenTitleStyle = SynaType.Title
 private val BodyStyle = SynaType.Body
-private val LabelStyle = SynaType.Label
 private val MonoMetaStyle = SynaType.MonoMeta
 private val CaptionStyle = SynaType.Caption
-private val CodeStyle = SynaType.DisplayNumber.copy(
-    fontSize = 20.sp,
-    lineHeight = 26.sp,
-    letterSpacing = 0.3.sp,
-)
 
 /**
- * Peer details & safety code (PLAN-ADDITIONS §7).
+ * Peer details (PLAN-ADDITIONS §7).
  *
- * The safety code is the real `IdentityManager.safetyCode` output for this
- * contact. An unknown peer and a missing local identity get honest empty states
- * instead of a fabricated code.
+ * Shows the saved contact, live presence, location and actions. Contacts are
+ * verified at QR-pairing time; this screen has no safety code or public-key
+ * accessor because [com.lgtm.core.data.model.FriendContact] does not expose one.
  */
 @Composable
 fun PeerDetailsScreen(
@@ -96,14 +79,14 @@ fun PeerDetailsScreen(
     onTrack: () -> Unit,
 ) {
     val vm: PeerDetailsViewModel = viewModel(key = "peer-${peer.value}") {
-        PeerDetailsViewModel(container.identity, container.accountId, container.network, container.location, peer)
+        PeerDetailsViewModel(container.contacts, container.network, container.location, peer)
     }
     val peers by vm.peers.collectAsStateWithLifecycle()
     val locations by vm.lastLocations.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
+    val friend by vm.friend.collectAsStateWithLifecycle()
 
-    val friend = vm.friend
-    val hasIdentity = vm.hasIdentity()
+    val contact = friend
     val state = peers[peer] ?: PeerState.LOST
     val fix = locations[peer]
     val myFix = myLocation
@@ -116,18 +99,6 @@ fun PeerDetailsScreen(
         RadarMath.bearingDeg(myFix, fix)
     } else {
         null
-    }
-
-    val safetyCode = remember(friend, hasIdentity) { vm.safetyCode() }
-    val publicKeyId = remember(friend) { vm.publicKeyId() }
-
-    val clipboard = LocalClipboardManager.current
-    var copied by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(copied) {
-        if (copied != null) {
-            delay(1_500)
-            copied = null
-        }
     }
 
     Column(
@@ -146,81 +117,39 @@ fun PeerDetailsScreen(
                 .padding(top = 16.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            when {
-                friend == null -> SynaState(
+            if (contact == null) {
+                SynaState(
                     kind = SynaStateKind.Empty,
                     title = "Peer not found",
                     body = "This node is not in the local contact list.",
                     modifier = Modifier.fillMaxWidth(),
                 )
-
-                !hasIdentity -> SynaState(
-                    kind = SynaStateKind.Offline,
-                    title = "No local identity",
-                    body = "Create a local identity first to compare a safety code.",
-                    modifier = Modifier.fillMaxWidth(),
+            } else {
+                IdentityBlock(
+                    name = contact.friend.displayName,
+                    state = state,
+                    peerIdShort = IdentityFormat.peerIdShort(peer),
                 )
 
-                else -> {
-                    IdentityBlock(
-                        name = friend.displayName,
-                        state = state,
-                        peerIdShort = IdentityFormat.peerIdShort(peer),
-                    )
+                LocationLine(
+                    distanceMeters = distance,
+                    bearingDeg = bearing,
+                    accuracyM = fix?.accuracyM,
+                    fixTime = fix?.fixTime,
+                )
 
-                    LocationLine(
-                        distanceMeters = distance,
-                        bearingDeg = bearing,
-                        accuracyM = fix?.accuracyM,
-                        fixTime = fix?.fixTime,
-                    )
+                ActionRow(onTrack = onTrack, onOpenChat = onOpenChat)
 
-                    if (safetyCode != null) {
-                        SafetyCodeSection(
-                            code = safetyCode,
-                            name = friend.displayName,
-                            copied = copied == SAFETY_CODE,
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(safetyCode))
-                                copied = SAFETY_CODE
-                            },
-                        )
-                    } else {
-                        SynaState(
-                            kind = SynaStateKind.NoFix,
-                            title = "Safety code unavailable",
-                            body = "This device could not derive a code for the peer right now.",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    if (publicKeyId != null) {
-                        PublicKeyRow(
-                            publicKeyId = publicKeyId,
-                            copied = copied == PUBLIC_KEY_ID,
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(publicKeyId))
-                                copied = PUBLIC_KEY_ID
-                            },
-                        )
-                    }
-
-                    ActionRow(onTrack = onTrack, onOpenChat = onOpenChat)
-
-                    Text(
-                        text = "The safety code is derived from both public keys. Nothing " +
-                            "leaves this device during the comparison.",
-                        style = CaptionStyle,
-                        color = SynaLost,
-                    )
-                }
+                Text(
+                    text = "This contact was verified when you scanned their pairing code. " +
+                        "The code is stored locally on this device.",
+                    style = BodyStyle,
+                    color = SynaLost,
+                )
             }
         }
     }
 }
-
-private const val SAFETY_CODE = "safety-code"
-private const val PUBLIC_KEY_ID = "public-key-id"
 
 // ---------------------------------------------------------------------------
 // Header
@@ -354,121 +283,6 @@ private fun LocationLine(
             )
             if (age != null) {
                 Text(text = age, style = CaptionStyle, color = SynaLost)
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Trust data
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun SafetyCodeSection(
-    code: String,
-    name: String,
-    copied: Boolean,
-    onCopy: () -> Unit,
-) {
-    val groups = remember(code) {
-        code.filter { it.isDigit() }.chunked(4).take(3)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Text(text = "Safety code", style = LabelStyle, color = SynaTextLo)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            groups.forEach { group ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SynaSurfaceHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = group,
-                        style = CodeStyle,
-                        color = SynaTextHi,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        Text(
-            text = "Twelve digits in three groups",
-            style = CaptionStyle,
-            color = SynaLost,
-        )
-        Row(
-            Modifier
-                .heightIn(min = 44.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onCopy)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SynaGlyph(
-                kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
-                size = 18.dp,
-                tint = if (copied) SynaGlowBright else SynaTextLo,
-            )
-            Text(
-                text = if (copied) "Copied" else "Copy code",
-                style = LabelStyle,
-                color = if (copied) SynaGlowBright else SynaTextHi,
-            )
-        }
-        Text(
-            text = "Compare this code in person with $name. It must match exactly " +
-                "on both devices.",
-            style = BodyStyle,
-            color = SynaTextLo,
-        )
-    }
-}
-
-@Composable
-private fun PublicKeyRow(
-    publicKeyId: String,
-    copied: Boolean,
-    onCopy: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Row(
-            Modifier.fillMaxWidth().height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Fingerprint, size = 16.dp, tint = SynaLost)
-            Text(text = "Public key ID", style = LabelStyle, color = SynaTextLo)
-            Text(
-                text = publicKeyId,
-                modifier = Modifier.weight(1f),
-                style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onCopy)
-                    .semantics { contentDescription = "Copy public key ID" },
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(
-                    kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
-                    size = 18.dp,
-                    tint = if (copied) SynaGlowBright else SynaTextLo,
-                )
             }
         }
     }
