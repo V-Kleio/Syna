@@ -1,82 +1,54 @@
 package com.lgtm.syna.ui.screen.pair
 
-import com.lgtm.core.network.fake.FakeIdentityManager
-import com.lgtm.syna.ui.components.PairValidation
-import com.lgtm.syna.ui.util.IdentityFormat
+import com.lgtm.core.data.model.Friend
+import com.lgtm.syna.FakeContactRepository
+import com.lgtm.syna.FakeProfileRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class PairViewModelTest {
 
-    private val accountId = "test-account"
+    private val profile = FakeProfileRepository()
+    private val contacts = FakeContactRepository()
 
-    private fun friendPayload(name: String = "Raven-1"): String = runBlocking {
-        val friend = FakeIdentityManager()
-        friend.createIdentity(accountId)
-        friend.qrPayload(accountId, name)
+    @Test
+    fun myPayloadComesFromTheUnlockedProfile() = runBlocking {
+        val vm = PairViewModel(profile, contacts)
+
+        assertEquals("syna://v1/test", vm.myPayload())
     }
 
     @Test
-    fun validateAcceptsARealPayloadWithoutSaving() {
-        val vm = PairViewModel(FakeIdentityManager(), accountId)
-        val payload = friendPayload("Raven-1")
-        val expectedPeer = FakeIdentityManager().parseQr(payload).getOrThrow().identity.peerId
+    fun addFriendTrimsThePayloadAndReturnsTheSavedFriend() = runBlocking {
+        val saved = Friend(
+            friendId = UUID.randomUUID(),
+            displayName = "Mina",
+            addedAtMs = 0L,
+        )
+        contacts.friendToReturn = saved
+        val vm = PairViewModel(profile, contacts)
 
-        val result = vm.validate(payload)
+        val result = vm.addFriend("  syna://v1/friend  \n")
 
-        assertTrue(result is PairValidation.Valid)
-        result as PairValidation.Valid
-        assertEquals("Raven-1", result.displayName)
-        assertEquals(IdentityFormat.peerIdShort(expectedPeer), result.peerIdShort)
+        assertTrue(result.isSuccess)
+        assertEquals(saved, result.getOrThrow())
+        assertEquals("syna://v1/friend", contacts.addedFromQr)
     }
 
     @Test
-    fun validateRejectsGarbage() {
-        val vm = PairViewModel(FakeIdentityManager(), accountId)
+    fun addFriendReturnsTheRepositoryFailure() = runBlocking {
+        contacts.addFailure = IllegalArgumentException("You cannot add your own invitation")
+        val vm = PairViewModel(profile, contacts)
 
-        assertEquals(PairValidation.Invalid, vm.validate("not a syna code"))
-    }
+        val result = vm.addFriend("syna://v1/self")
 
-    @Test
-    fun validateRejectsBlankInput() {
-        val vm = PairViewModel(FakeIdentityManager(), accountId)
-
-        assertEquals(PairValidation.Invalid, vm.validate("   "))
-    }
-
-    @Test
-    fun validateTrimsSurroundingWhitespace() {
-        val vm = PairViewModel(FakeIdentityManager(), accountId)
-        val payload = friendPayload("Mira")
-
-        val result = vm.validate("  $payload  ")
-
-        assertTrue(result is PairValidation.Valid)
-        assertEquals("Mira", (result as PairValidation.Valid).displayName)
-    }
-
-    @Test
-    fun qrPayloadIsNullWithoutIdentity() {
-        val vm = PairViewModel(FakeIdentityManager(), accountId)
-
-        assertNull(vm.qrPayload("Explorer"))
-        assertTrue(!vm.hasIdentity())
-    }
-
-    @Test
-    fun qrPayloadUsesTheLocalIdentity() {
-        val identity = FakeIdentityManager()
-        runBlocking { identity.createIdentity(accountId) }
-        val vm = PairViewModel(identity, accountId)
-
-        val payload = vm.qrPayload("Explorer")
-
-        assertNotNull(payload)
-        assertTrue(payload!!.startsWith("syna://v1/"))
-        assertTrue(vm.hasIdentity())
+        assertTrue(result.isFailure)
+        assertEquals(
+            "You cannot add your own invitation",
+            result.exceptionOrNull()?.message,
+        )
     }
 }

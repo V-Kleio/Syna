@@ -63,14 +63,17 @@ fun PairDevicesScreen(
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.identity, container.accountId) }
-    val hasIdentity = remember { vm.hasIdentity() }
-    val payload = remember(name) { vm.qrPayload(name) }
+    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts) }
+    var payload by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
     var dialogMode by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Process death / deep link with no identity: send the user back to step 1
-    // instead of calling myQrPayload() and crashing.
-    LaunchedEffect(Unit) { if (!hasIdentity) onBack() }
+    LaunchedEffect(Unit) {
+        runCatching { vm.myPayload() }
+            .onSuccess { payload = it }
+            .onFailure { onBack() }
+        loaded = true
+    }
 
     Scaffold(
         containerColor = SynaBg,
@@ -166,13 +169,13 @@ fun PairDevicesScreen(
     }
 
     val mode = dialogMode
-    if (mode != null && hasIdentity) {
+    if (mode != null && loaded && payload != null) {
         Dialog(onDismissRequest = { dialogMode = null }) {
             PairingPanel(
                 mode = if (mode == "scan") PairMode.SCAN else PairMode.SHOW,
                 displayName = name,
                 payload = payload,
-                onValidate = vm::validate,
+                onAdd = vm::addFriend,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

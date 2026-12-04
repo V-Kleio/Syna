@@ -102,7 +102,10 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                 }
             }
             is AccountSession.Unlocked -> {
-                if (navController.currentDestination?.route != Routes.HOME) {
+                val route = navController.currentDestination?.route
+                // Registration now lands on the pair step; "Enter Mesh" owns the
+                // transition from there so the QR hand-off is not skipped.
+                if (route != Routes.HOME && route != Routes.ONBOARDING_PAIR_ROUTE) {
                     navController.navigate(Routes.HOME) {
                         popUpTo(navController.graph.id) { inclusive = true }
                     }
@@ -151,9 +154,13 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                 OnboardingScreen(
                     container = container,
                     onContinue = { name ->
-                        // Registration unlocks the session; the LaunchedEffect above
-                        // owns the transition to Home. Keep the name as a local override.
+                        // Keep the name as a local override, then hand the new account
+                        // to the pair step; "Enter Mesh" finishes onboarding.
                         nameOverride = name
+                        navController.navigate("${Routes.ONBOARDING_PAIR}/${Uri.encode(name)}") {
+                            popUpTo(Routes.ONBOARDING) { inclusive = true }
+                            launchSingleTop = true
+                        }
                     },
                 )
             }

@@ -20,11 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lgtm.core.data.model.Friend
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
@@ -44,16 +45,17 @@ import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import kotlinx.coroutines.launch
 
 /** The two — and only two — pairing actions (PLAN-ADDITIONS §4.1). */
 enum class PairMode { SHOW, SCAN }
 
-/** Outcome of validating a pasted payload with `IdentityManager.parseQr`. */
-sealed interface PairValidation {
-    /** Shape was valid; nothing has been saved or added. */
-    data class Valid(val displayName: String, val peerIdShort: String) : PairValidation
-
-    data object Invalid : PairValidation
+/** Progress of adding a pasted invite through the real contact repository. */
+sealed interface PairState {
+    data object Idle : PairState
+    data object Adding : PairState
+    data class Added(val name: String) : PairState
+    data class Error(val message: String) : PairState
 }
 
 private val PanelShape = RoundedCornerShape(12.dp)
@@ -74,16 +76,16 @@ private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
  * Shared QR-only pairing UI, used by the onboarding step and the `pair` route so
  * the two entry points cannot drift (PLAN-ADDITIONS §4.5, §4.8).
  *
- * - [PairMode.SHOW] renders the honest text payload from `myQrPayload`.
- * - [PairMode.SCAN] explains that the camera is unavailable and validates a
- *   pasted payload with `parseQr`. It never adds a contact or claims a pairing.
+ * - [PairMode.SHOW] renders the real payload for the unlocked profile.
+ * - [PairMode.SCAN] explains that the camera is unavailable and adds a pasted
+ *   invite through [onAdd]. Only a repository success is reported as added.
  */
 @Composable
 fun PairingPanel(
     mode: PairMode,
     displayName: String,
     payload: String?,
-    onValidate: (String) -> PairValidation,
+    onAdd: suspend (String) -> Result<Friend>,
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
     showFootnote: Boolean = true,
@@ -97,7 +99,7 @@ fun PairingPanel(
             showFootnote = showFootnote,
         )
         PairMode.SCAN -> ScanPanel(
-            onValidate = onValidate,
+            onAdd = onAdd,
             modifier = modifier,
             showTitle = showTitle,
             showFootnote = showFootnote,
@@ -159,14 +161,27 @@ private fun ShowPanel(
 
 @Composable
 private fun ScanPanel(
-    onValidate: (String) -> PairValidation,
+    onAdd: suspend (String) -> Result<Friend>,
     modifier: Modifier,
     showTitle: Boolean,
     showFootnote: Boolean,
 ) {
     var code by rememberSaveable { mutableStateOf("") }
-    var result by remember { mutableStateOf<PairValidation?>(null) }
+    var state by remember { mutableStateOf<PairState>(PairState.Idle) }
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val adding = state == PairState.Adding
+
+    fun submit() {
+        if (code.isBlank() || adding) return
+        state = PairState.Adding
+        scope.launch {
+            state = onAdd(code).fold(
+                onSuccess = { PairState.Added(it.displayName) },
+                onFailure = { PairState.Error(pairErrorMessage(it)) },
+            )
+        }
+    }
 
     Column(
         modifier
@@ -186,7 +201,7 @@ private fun ScanPanel(
         }
         Text(
             text = "This build has no camera or QR decoder. Paste the friend's pairing code " +
-                "below; Syna will validate its format with the local identity parser.",
+                "below; Syna adds it to your contacts once the code and key check out.",
             style = SynaType.BodyMd,
             color = SynaTextLo,
         )
@@ -195,7 +210,7 @@ private fun ScanPanel(
             value = code,
             onValueChange = {
                 code = it
-                result = null
+                state = PairState.Idle
             },
         )
         Row(
@@ -209,15 +224,15 @@ private fun ScanPanel(
                     clipboard.getText()?.text?.let { pasted ->
                         if (pasted.isNotBlank()) {
                             code = pasted
-                            result = null
+                            state = PairState.Idle
                         }
                     }
                 },
                 modifier = Modifier.weight(1f),
             )
             Button(
-                onClick = { result = onValidate(code) },
-                enabled = code.isNotBlank(),
+                onClick = ::submit,
+                enabled = code.isNotBlank() && !adding,
                 shape = FieldShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SynaGlowBright,
@@ -228,7 +243,7 @@ private fun ScanPanel(
                 modifier = Modifier.weight(1f).height(48.dp),
             ) {
                 Text(
-                    text = "Validate code",
+                    text = if (adding) "Adding…" else "Add friend",
                     style = LabelStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -236,35 +251,38 @@ private fun ScanPanel(
             }
         }
 
-        when (val state = result) {
-            is PairValidation.Valid -> {
+        when (val result = state) {
+            is PairState.Added -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Valid Syna code for ${state.displayName}",
+                        text = "Added ${result.name}",
                         style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
                         color = SynaTextHi,
                     )
                     Text(
-                        text = "Peer ${state.peerIdShort} · not saved yet",
+                        text = "Saved to your contacts on this device.",
                         style = CaptionStyle,
                         color = SynaTealMuted,
                     )
                 }
-                DisabledFutureRow(label = "Save contact (arrives with M2)")
             }
-            PairValidation.Invalid -> Text(
-                text = "That is not a valid Syna pairing code.",
+            is PairState.Error -> Text(
+                text = result.message,
                 style = SynaType.BodyMd,
                 color = SynaDanger,
             )
-            null -> Unit
+            PairState.Adding, PairState.Idle -> Unit
         }
 
         if (showFootnote) {
-            Footnote("Nothing was paired or added. Contact storage arrives with M2.")
+            Footnote("Only a valid friend invite is added. Your own invite and a conflicting key are rejected.")
         }
     }
 }
+
+/** Repository errors are already user-facing; keep them, with a safe fallback. */
+private fun pairErrorMessage(error: Throwable): String =
+    error.message?.takeIf { it.isNotBlank() } ?: "That is not a valid Syna pairing code."
 
 @Composable
 private fun CodeField(value: String, onValueChange: (String) -> Unit) {
@@ -311,23 +329,6 @@ private fun SecondaryAction(
         contentAlignment = Alignment.Center,
     ) {
         Text(text = label, style = LabelStyle, color = SynaTextHi)
-    }
-}
-
-@Composable
-private fun DisabledFutureRow(label: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .alpha(0.45f)
-            .clip(FieldShape)
-            .border(1.dp, SynaHairline, FieldShape)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SynaGlyph(SynaGlyphKind.Badge, size = 16.dp, tint = SynaTextLo)
-        Text(text = label, style = LabelStyle, color = SynaTextLo)
     }
 }
 

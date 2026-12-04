@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,12 +79,20 @@ fun PairScreen(
     onBack: () -> Unit,
     onCreateIdentity: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.identity, container.accountId) }
+    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts) }
     var mode by rememberSaveable {
         mutableStateOf(if (initialMode == "scan") PairMode.SCAN else PairMode.SHOW)
     }
-    val hasIdentity = remember { vm.hasIdentity() }
-    val payload = remember(displayName) { vm.qrPayload(displayName) }
+    var payload by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        runCatching { vm.myPayload() }
+            .onSuccess { payload = it }
+            .onFailure { loadFailed = true }
+        loaded = true
+    }
 
     Column(
         Modifier
@@ -126,52 +135,57 @@ fun PairScreen(
                 color = SynaTextLo,
             )
 
-            if (!hasIdentity) {
-                NoIdentityPanel(onCreateIdentity = onCreateIdentity)
-            } else if (mode == PairMode.SCAN) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Camera not available",
-                        style = SynaType.HeadlineSm,
-                        color = SynaTextHi,
+            when {
+                !loaded -> Unit
+
+                loadFailed -> NoIdentityPanel(onCreateIdentity = onCreateIdentity)
+
+                mode == PairMode.SCAN -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Camera not available",
+                            style = SynaType.HeadlineSm,
+                            color = SynaTextHi,
+                        )
+                        Text(
+                            text = "Paste a friend's code instead. Syna adds it only if it is a " +
+                                "valid invite from someone else.",
+                            style = CaptionStyle,
+                            color = SynaTextLo,
+                        )
+                    }
+                    PairingPanel(
+                        mode = PairMode.SCAN,
+                        displayName = displayName,
+                        payload = payload,
+                        onAdd = vm::addFriend,
+                        showTitle = false,
+                        showFootnote = false,
                     )
-                    Text(
-                        text = "Paste a friend's code instead. Nothing was paired or added.",
-                        style = CaptionStyle,
-                        color = SynaTextLo,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaLost)
+                        Text(
+                            text = "Contacts are stored on this device only.",
+                            style = CaptionStyle,
+                            color = SynaLost,
+                        )
+                    }
                 }
-                PairingPanel(
-                    mode = PairMode.SCAN,
-                    displayName = displayName,
-                    payload = payload,
-                    onValidate = vm::validate,
-                    showTitle = false,
-                    showFootnote = false,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaLost)
-                    Text(
-                        text = "Nothing was paired or added. Contact storage arrives with M2.",
-                        style = CaptionStyle,
-                        color = SynaLost,
-                    )
-                }
-            } else {
-                PairingPanel(
+
+                else -> PairingPanel(
                     mode = PairMode.SHOW,
                     displayName = displayName,
                     payload = payload,
-                    onValidate = vm::validate,
+                    onAdd = vm::addFriend,
                 )
             }
         }
 
         // Thumb-reachable mode switch: bottom of the screen, full width, two segments.
-        if (hasIdentity) {
+        if (loaded && !loadFailed) {
             PairModeSwitch(
                 mode = mode,
                 onSelect = { mode = it },
