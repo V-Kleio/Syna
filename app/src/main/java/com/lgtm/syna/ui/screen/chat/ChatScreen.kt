@@ -96,7 +96,7 @@ fun ChatScreen(
     container: AppContainer,
     friendId: UUID,
     onBack: () -> Unit,
-    onTrack: (PeerId) -> Unit,
+    onTrack: (UUID) -> Unit,
     onOpenPeerDetails: (PeerId) -> Unit = {},
 ) {
     val vm: ChatViewModel = viewModel(key = "chat-$friendId") {
@@ -167,7 +167,7 @@ fun ChatScreen(
             state = state,
             distanceMeters = if (distance != null) animatedDistance.toDouble() else null,
             onBack = onBack,
-            onTrack = { peer?.let(onTrack) },
+            onTrack = { onTrack(friendId) },
             onOpenPeerDetails = { peer?.let(onOpenPeerDetails) },
         )
 
@@ -203,7 +203,7 @@ fun ChatScreen(
                             bearingDeg = bearing,
                             distanceMeters = distance,
                             accuracyM = targetFix.accuracyM,
-                            onTrack = { peer?.let(onTrack) },
+                            onTrack = { onTrack(friendId) },
                         )
                     }
                 }

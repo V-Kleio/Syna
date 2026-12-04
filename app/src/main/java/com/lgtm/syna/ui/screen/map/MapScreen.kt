@@ -44,7 +44,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.model.GeoFix
-import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.FriendPin
@@ -83,7 +82,7 @@ fun MapTab(
     container: AppContainer,
     onOpenChat: (UUID) -> Unit,
     onOpenPair: () -> Unit,
-    trackRequest: PeerId? = null,
+    trackRequest: UUID? = null,
     onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: MapViewModel = viewModel {
@@ -109,8 +108,7 @@ fun MapTab(
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
-            trackedFriendId = friends.firstOrNull { it.activePeerId == trackRequest }
-                ?.friend?.friendId?.toString()
+            trackedFriendId = trackRequest.toString()
             onTrackRequestConsumed()
         }
     }

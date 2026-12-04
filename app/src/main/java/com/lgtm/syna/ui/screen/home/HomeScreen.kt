@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.data.model.FriendContact
-import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
@@ -111,7 +110,7 @@ fun HomeScreen(
     onOpenSearch: (String) -> Unit,
     onOpenPermissions: () -> Unit,
     onCreateIdentity: () -> Unit,
-    trackRequest: PeerId? = null,
+    trackRequest: UUID? = null,
     onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
@@ -133,7 +132,7 @@ fun HomeScreen(
     var dismissedIssue by rememberSaveable { mutableStateOf<String?>(null) }
 
     // A cross-screen "Track on map" request always lands on the Map tab; MapTab
-    // then owns the peer and consumes the request.
+    // then owns the friend and consumes the request.
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) tabIndex = HomeTab.MAP.ordinal
     }

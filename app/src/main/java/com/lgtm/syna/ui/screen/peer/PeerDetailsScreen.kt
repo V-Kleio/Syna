@@ -77,7 +77,7 @@ fun PeerDetailsScreen(
     peer: PeerId,
     onBack: () -> Unit,
     onOpenChat: (UUID) -> Unit,
-    onTrack: () -> Unit,
+    onTrack: (UUID) -> Unit,
 ) {
     val vm: PeerDetailsViewModel = viewModel(key = "peer-${peer.value}") {
         PeerDetailsViewModel(container.contacts, container.network, container.locations, container.location, peer)
@@ -140,7 +140,7 @@ fun PeerDetailsScreen(
                 )
 
                 ActionRow(
-                    onTrack = onTrack,
+                    onTrack = { onTrack(contact.friend.friendId) },
                     onOpenChat = { onOpenChat(contact.friend.friendId) },
                 )
 

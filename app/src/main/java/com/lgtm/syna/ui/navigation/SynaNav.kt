@@ -128,9 +128,9 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
     }
 
     // Track is local Map state, so return to the single Home instance and hand it
-    // the peer instead of stacking a second radar destination.
-    fun openTrack(peer: PeerId) {
-        pendingTrack = peer.value
+    // the friend instead of stacking a second radar destination.
+    fun openTrack(friendId: UUID) {
+        pendingTrack = friendId.toString()
         navController.navigate(Routes.HOME) {
             launchSingleTop = true
             popUpTo(Routes.HOME) { inclusive = false }
@@ -210,7 +210,7 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                             popUpTo(Routes.HOME) { inclusive = true }
                         }
                     },
-                    trackRequest = pendingTrack?.let { PeerId(it) },
+                    trackRequest = pendingTrack?.let { runCatching { UUID.fromString(it) }.getOrNull() },
                     onTrackRequestConsumed = { pendingTrack = null },
                 )
             }
@@ -228,7 +228,7 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                         container = container,
                         friendId = friendId,
                         onBack = { navController.popBackStack() },
-                        onTrack = { peer -> openTrack(peer) },
+                        onTrack = { trackingFriendId -> openTrack(trackingFriendId) },
                         onOpenPeerDetails = { peer ->
                             navController.navigate("${Routes.PEER}/${peer.value}") {
                                 launchSingleTop = true
@@ -247,7 +247,7 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                     peer = peer,
                     onBack = { navController.popBackStack() },
                     onOpenChat = { friendId -> navController.navigate(Routes.chat(friendId)) },
-                    onTrack = { openTrack(peer) },
+                    onTrack = { friendId -> openTrack(friendId) },
                 )
             }
             composable(
