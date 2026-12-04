@@ -97,13 +97,14 @@ import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import kotlinx.coroutines.delay
+import java.util.UUID
 
 @Composable
 fun HomeScreen(
     container: AppContainer,
     displayName: String,
     onNameChange: (String) -> Unit,
-    onOpenChat: (PeerId) -> Unit,
+    onOpenChat: (UUID) -> Unit,
     onOpenPair: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSearch: (String) -> Unit,
@@ -120,6 +121,7 @@ fun HomeScreen(
             container.accountId,
             container.trustStore,
             container.contacts,
+            container.chat,
         )
     }
     LaunchedEffect(Unit) { vm.start() }
@@ -284,12 +286,12 @@ private fun presenceStyle(state: PeerState): PresenceStyle = when (state) {
 @Composable
 private fun ChatsTab(
     vm: HomeViewModel,
-    onOpenChat: (PeerId) -> Unit,
+    onOpenChat: (UUID) -> Unit,
     onOpenPair: (String) -> Unit,
     onOpenSearch: (String) -> Unit,
 ) {
     val peers by vm.peers.collectAsStateWithLifecycle()
-    val transcript by vm.transcript.collectAsStateWithLifecycle()
+    val latest by vm.latest.collectAsStateWithLifecycle()
     val friends by vm.friends.collectAsStateWithLifecycle()
     val locations by vm.lastLocations.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
@@ -313,8 +315,7 @@ private fun ChatsTab(
 
     val filter = ChatFilter.entries[filterIndex]
     val visible = friends.filter { contact ->
-        val last = transcript.lastOrNull { it.peer == contact.activePeerId }
-        val snippet = last?.text ?: "No messages yet"
+        val snippet = latest[contact.friend.friendId]?.bodyText ?: "No messages yet"
         filter.matches(peers[contact.activePeerId]) &&
             (query.isBlank() ||
                 contact.friend.displayName.contains(query, ignoreCase = true) ||
@@ -351,7 +352,7 @@ private fun ChatsTab(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(visible, key = { it.activePeerId.value }) { contact ->
+                    items(visible, key = { it.friend.friendId.toString() }) { contact ->
                         val state = peers[contact.activePeerId] ?: PeerState.LOST
                         val fix = locations[contact.activePeerId]
                         val distance = if (myFix != null && fix != null) {
@@ -359,20 +360,16 @@ private fun ChatsTab(
                         } else {
                             null
                         }
-                        val last = transcript.lastOrNull { it.peer == contact.activePeerId }
-                        val timeLabel = when {
-                            last != null -> Format.shortAgo(last.time, nowMs)
-                            fix != null -> Format.shortAgo(fix.fixTime, nowMs)
-                            else -> "—"
-                        }
+                        val message = latest[contact.friend.friendId]
+                        val timeMs = message?.createdAtMs ?: contact.friend.addedAtMs
                         ChatRow(
                             contact = contact,
                             state = state,
                             distanceMeters = distance,
-                            timeLabel = timeLabel,
-                            snippet = last?.text ?: "No messages yet",
+                            timeLabel = Format.shortAgo(timeMs, nowMs),
+                            snippet = message?.bodyText ?: "No messages yet",
                             modifier = Modifier.animateItem(),
-                            onClick = { onOpenChat(contact.activePeerId) },
+                            onClick = { onOpenChat(contact.friend.friendId) },
                         )
                     }
                 }

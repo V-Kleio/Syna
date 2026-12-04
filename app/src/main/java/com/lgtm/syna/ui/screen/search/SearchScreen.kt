@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lgtm.core.model.PeerId
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
@@ -61,6 +60,7 @@ import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import java.util.UUID
 
 private val ScreenTitleStyle = SynaType.HeadlineSm
 private val LabelStyle = SynaType.BodyMd.copy(
@@ -79,25 +79,26 @@ private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 1
 /**
  * Chat search route `search?q={q}` (PLAN-ADDITIONS §7).
  *
- * It searches the local transcript across every friend and opens the matching
- * chat. No remote index, no identity requirement beyond the honest empty state.
+ * It searches the latest stored message per contact across every friend and
+ * opens the matching chat. No remote index, no identity requirement beyond the
+ * honest empty state.
  */
 @Composable
 fun SearchScreen(
     container: AppContainer,
     initialQuery: String,
     onBack: () -> Unit,
-    onOpenChat: (PeerId) -> Unit,
+    onOpenChat: (UUID) -> Unit,
 ) {
     val vm: SearchViewModel = viewModel {
-        SearchViewModel(container.identity, container.accountId, container.contacts, container.network)
+        SearchViewModel(container.identity, container.accountId, container.contacts, container.chat)
     }
-    val transcript by vm.transcript.collectAsStateWithLifecycle()
+    val latest by vm.latest.collectAsStateWithLifecycle()
     val friends by vm.friends.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
 
     val hasIdentity = vm.hasIdentity()
-    val groups = remember(query, transcript, friends) { vm.search(query, transcript) }
+    val groups = remember(query, latest, friends) { vm.search(query, latest) }
     val hitCount = groups.sumOf { it.hits.size }
 
     Column(
@@ -113,19 +114,19 @@ fun SearchScreen(
             !hasIdentity -> StatePanel(
                 kind = SynaStateKind.Offline,
                 title = "No local identity",
-                body = "Create a local identity first to search the mesh transcript.",
+                body = "Create a local identity first to search local messages.",
             )
 
             query.isBlank() -> StatePanel(
                 kind = SynaStateKind.Empty,
                 title = "Search messages",
-                body = "Search every transcript and contact stored on this device.",
+                body = "Search the latest message and every contact stored on this device.",
             )
 
             groups.isEmpty() -> StatePanel(
                 kind = SynaStateKind.Empty,
                 title = "No results",
-                body = "No transcript or contact matches “$query”.",
+                body = "No message or contact matches “$query”.",
             )
 
             else -> {
@@ -141,7 +142,7 @@ fun SearchScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     groups.forEach { group ->
-                        item(key = "group-${group.friend.activePeerId.value}") {
+                        item(key = "group-${group.friend.friend.friendId}") {
                             GroupHeader(
                                 name = group.friend.friend.displayName,
                                 count = group.hits.size,
@@ -150,15 +151,15 @@ fun SearchScreen(
                         itemsIndexed(
                             items = group.hits,
                             key = { index, hit ->
-                                "${group.friend.activePeerId.value}-$index-${hit.timeLabel}-${hit.snippet.hashCode()}"
+                                "${hit.friendId}-$index-${hit.timeLabel}-${hit.snippet.hashCode()}"
                             },
                         ) { _, hit ->
-                            ResultRow(hit = hit, onClick = { onOpenChat(group.friend.activePeerId) })
+                            ResultRow(hit = hit, onClick = { onOpenChat(hit.friendId) })
                         }
                     }
                 }
                 Text(
-                    text = "Local transcript only · nothing is sent to search",
+                    text = "Local messages only · nothing is sent to search",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     style = CaptionStyle,
                     color = SynaLost,

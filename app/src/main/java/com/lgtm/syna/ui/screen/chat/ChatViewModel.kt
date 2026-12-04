@@ -2,12 +2,19 @@ package com.lgtm.syna.ui.screen.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lgtm.core.data.model.DeliveryStatus
+import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.Message
+import com.lgtm.core.data.model.MessageDelivery
+import com.lgtm.core.data.model.MessageDirection
+import com.lgtm.core.data.repository.ChatRepository
+import com.lgtm.core.data.repository.ContactRepository
+import com.lgtm.core.data.repository.MessageDeliveryRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
-import com.lgtm.core.network.fake.FakeChatLine
 import com.lgtm.core.network.fake.FakeSynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
@@ -15,44 +22,72 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 class ChatViewModel(
+    contacts: ContactRepository,
+    private val chat: ChatRepository,
+    deliveries: MessageDeliveryRepository,
     private val network: FakeSynaNetwork,
     location: LocationSource,
-    private val peer: PeerId,
+    val friendId: UUID,
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
 
-    val lines: StateFlow<List<FakeChatLine>> = network.transcript
-        .map { it.filter { line -> line.peer == peer } }
+    /** The contact this thread belongs to; null only until the contacts query resolves. */
+    val friend: StateFlow<FriendContact?> = contacts.observeContacts()
+        .map { list -> list.firstOrNull { it.friend.friendId == friendId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Persisted direct messages, oldest first. */
+    val messages: StateFlow<List<Message>> = chat.observeDirectMessages(friendId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Outgoing delivery state keyed by message id; incoming messages have no row. */
+    val deliveries: StateFlow<Map<UUID, MessageDelivery>> =
+        deliveries.observeDirectDeliveries(friendId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** The device's current fix, used for the live header distance and waypoint card. */
     val myLocation: StateFlow<GeoFix?> = location.updates()
         .map<GeoFix, GeoFix?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The peer's last shared fix; null until the radio delivers one. */
-    val peerFix: StateFlow<GeoFix?> = network.lastLocations
-        .map { it[peer] }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The contact's last shared fix; null until the radio delivers one. */
+    val peerFix: StateFlow<GeoFix?> = combine(network.lastLocations, friend) { locations, contact ->
+        contact?.let { locations[it.activePeerId] }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _actionStatus = MutableStateFlow<String?>(null)
 
     /** Transient confirmation line for composer actions; null when idle. */
     val actionStatus: StateFlow<String?> = _actionStatus.asStateFlow()
 
-    fun nameOf(peerId: PeerId): String = network.nameOf(peerId)
+    private val _sendError = MutableStateFlow<String?>(null)
+
+    /** Queue failure from the local chat repository; null after a successful send. */
+    val sendError: StateFlow<String?> = _sendError.asStateFlow()
+
+    fun nameOf(): String = friend.value?.friend?.displayName ?: "Unknown contact"
 
     fun send(text: String) {
-        if (text.isBlank()) return
-        viewModelScope.launch {
-            network.send(peer, Outgoing.Chat(UUID.randomUUID().toString(), text, System.currentTimeMillis()))
-        }
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { enqueue(trimmed) }
+    }
+
+    /** Persists an outgoing message and its PENDING delivery, surfacing repository errors. */
+    internal suspend fun enqueue(text: String): Result<Message> {
+        _sendError.value = null
+        return runCatching { chat.enqueueDirectMessage(friendId, text) }
+            .onFailure { failure ->
+                _sendError.value = failure.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not queue message"
+            }
     }
 
     /**
@@ -75,4 +110,14 @@ class ChatViewModel(
             _actionStatus.value = null
         }
     }
+}
+
+/** Incoming messages never show a delivery state; only outgoing rows have one. */
+fun deliveryStatusFor(
+    message: Message,
+    deliveries: Map<UUID, MessageDelivery>,
+): DeliveryStatus? = if (message.direction == MessageDirection.OUT) {
+    deliveries[message.messageId]?.status
+} else {
+    null
 }

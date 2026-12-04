@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
@@ -71,6 +72,7 @@ import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.components.WaypointCard
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaOnGlow
@@ -87,28 +89,41 @@ import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Composable
 fun ChatScreen(
     container: AppContainer,
-    peer: PeerId,
+    friendId: UUID,
     onBack: () -> Unit,
-    onTrack: () -> Unit,
-    onOpenPeerDetails: () -> Unit = {},
+    onTrack: (PeerId) -> Unit,
+    onOpenPeerDetails: (PeerId) -> Unit = {},
 ) {
-    val vm: ChatViewModel = viewModel(key = "chat-${peer.value}") {
-        ChatViewModel(container.network, container.location, peer)
+    val vm: ChatViewModel = viewModel(key = "chat-$friendId") {
+        ChatViewModel(
+            container.contacts,
+            container.chat,
+            container.deliveries,
+            container.network,
+            container.location,
+            friendId,
+        )
     }
-    val lines by vm.lines.collectAsStateWithLifecycle()
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val deliveries by vm.deliveries.collectAsStateWithLifecycle()
+    val friend by vm.friend.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
     val peerFix by vm.peerFix.collectAsStateWithLifecycle()
     val actionStatus by vm.actionStatus.collectAsStateWithLifecycle()
+    val sendError by vm.sendError.collectAsStateWithLifecycle()
 
+    val contact = friend
+    val peer = contact?.activePeerId
     val myFix = myLocation
     val targetFix = peerFix
-    val state = peers[peer] ?: PeerState.LOST
-    val name = vm.nameOf(peer)
+    val state = peer?.let { peers[it] } ?: PeerState.LOST
+    val name = contact?.friend?.displayName ?: vm.nameOf()
     val distance = if (myFix != null && targetFix != null) {
         RadarMath.distanceMeters(myFix, targetFix)
     } else {
@@ -151,8 +166,8 @@ fun ChatScreen(
             state = state,
             distanceMeters = if (distance != null) animatedDistance.toDouble() else null,
             onBack = onBack,
-            onTrack = onTrack,
-            onOpenPeerDetails = onOpenPeerDetails,
+            onTrack = { peer?.let(onTrack) },
+            onOpenPeerDetails = { peer?.let(onOpenPeerDetails) },
         )
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -166,8 +181,8 @@ fun ChatScreen(
                     EncryptionPill()
                 }
 
-                if (lines.isEmpty()) {
-                    item(key = "empty-transcript") {
+                if (messages.isEmpty()) {
+                    item(key = "empty-timeline") {
                         SynaState(
                             kind = SynaStateKind.Empty,
                             title = "No messages yet",
@@ -177,9 +192,8 @@ fun ChatScreen(
                     }
                 }
 
-                // TODO(M2): FakeChatLine has no location message type. Once the real
-                // transcript can carry one, render this card from that message instead
-                // of from the live peer fix.
+                // TODO(M2): messages do not carry a location type yet. Once they do,
+                // render this card from that message instead of from the live peer fix.
                 if (targetFix != null && distance != null && bearing != null) {
                     item(key = "waypoint") {
                         WaypointCard(
@@ -188,21 +202,22 @@ fun ChatScreen(
                             bearingDeg = bearing,
                             distanceMeters = distance,
                             accuracyM = targetFix.accuracyM,
-                            onTrack = onTrack,
+                            onTrack = { peer?.let(onTrack) },
                         )
                     }
                 }
 
-                items(lines, key = { it.messageId }) { line ->
+                items(messages, key = { it.messageId }) { message ->
+                    val fromMe = message.direction == MessageDirection.OUT
+                    val timeMs = message.sentAtMs.takeIf { it > 0L } ?: message.createdAtMs
                     ChatBubble(
-                        text = line.text,
-                        fromMe = line.fromMe,
-                        senderName = if (line.fromMe) null else vm.nameOf(line.peer),
-                        delivered = if (line.fromMe) line.delivered else null,
-                        timeLabel = Format.clockTime(line.time),
-                        showTicks = line.fromMe,
+                        text = message.bodyText,
+                        fromMe = fromMe,
+                        senderName = if (fromMe) null else vm.nameOf(),
+                        deliveryStatus = deliveryStatusFor(message, deliveries),
+                        timeLabel = Format.clockTime(timeMs),
                         onLongPress = {
-                            clipboard.setText(AnnotatedString(line.text))
+                            clipboard.setText(AnnotatedString(message.bodyText))
                             copiedAt = System.currentTimeMillis()
                             haptics.tap()
                         },
@@ -241,7 +256,14 @@ fun ChatScreen(
             }
         }
 
-        if (actionStatus != null) {
+        if (sendError != null) {
+            Text(
+                text = sendError ?: "",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                style = SynaType.Caption,
+                color = SynaDanger,
+            )
+        } else if (actionStatus != null) {
             Text(
                 text = actionStatus ?: "",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
@@ -259,10 +281,10 @@ fun ChatScreen(
         )
     }
 
-    LaunchedEffect(lines.size, waypointVisible) {
+    LaunchedEffect(messages.size, waypointVisible) {
         val headerItems = 1 + if (waypointVisible) 1 else 0
-        val total = headerItems + lines.size
-        if (lines.isNotEmpty()) {
+        val total = headerItems + messages.size
+        if (messages.isNotEmpty()) {
             listState.animateScrollToItem((total - 1).coerceAtLeast(0))
         }
     }

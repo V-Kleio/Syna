@@ -22,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.syna.ui.theme.SynaBubbleMine
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
@@ -30,6 +31,7 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaTextMine
 import com.lgtm.syna.ui.theme.SynaTheme
+import com.lgtm.syna.ui.theme.SynaType
 
 /**
  * One Stitch chat message (PLAN.md §2.6).
@@ -39,9 +41,9 @@ import com.lgtm.syna.ui.theme.SynaTheme
  * bubbles use [SynaSurface] with a 2 dp top-left corner, outgoing bubbles use
  * [SynaBubbleMine] with a 2 dp top-right corner.
  *
- * [delivered] only applies to outgoing messages: true renders a double tick,
- * false a single sent tick. [showTicks] lets a caller hide ticks while keeping
- * the timestamp.
+ * [deliveryStatus] only applies to outgoing messages: PENDING renders a queued
+ * caption, SENT a single tick and DELIVERED a double tick. Null means incoming,
+ * or an outgoing row whose delivery has not been observed yet.
  */
 @Composable
 fun ChatBubble(
@@ -49,9 +51,8 @@ fun ChatBubble(
     fromMe: Boolean,
     modifier: Modifier = Modifier,
     senderName: String? = null,
-    delivered: Boolean? = null,
+    deliveryStatus: DeliveryStatus? = null,
     timeLabel: String? = null,
-    showTicks: Boolean = false,
     maxWidth: Dp? = null,
     onLongPress: (() -> Unit)? = null,
 ) {
@@ -115,7 +116,7 @@ fun ChatBubble(
                     )
                 }
             }
-            if (timeLabel != null || (fromMe && showTicks)) {
+            if (timeLabel != null || (fromMe && deliveryStatus != null)) {
                 Row(
                     modifier = Modifier.padding(top = 4.dp, start = 6.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -129,12 +130,24 @@ fun ChatBubble(
                             color = SynaTextLo,
                         )
                     }
-                    if (fromMe && showTicks) {
-                        SynaGlyph(
-                            kind = if (delivered == true) SynaGlyphKind.DoneAll else SynaGlyphKind.Done,
-                            size = 14.dp,
-                            tint = SynaGlowBright,
-                        )
+                    if (fromMe && deliveryStatus != null) {
+                        when (deliveryStatus) {
+                            DeliveryStatus.PENDING -> Text(
+                                text = "Queued",
+                                style = SynaType.LabelCodeSm,
+                                color = SynaTextLo,
+                            )
+                            DeliveryStatus.SENT -> SynaGlyph(
+                                kind = SynaGlyphKind.Done,
+                                size = 14.dp,
+                                tint = SynaGlowBright,
+                            )
+                            DeliveryStatus.DELIVERED -> SynaGlyph(
+                                kind = SynaGlyphKind.DoneAll,
+                                size = 14.dp,
+                                tint = SynaGlowBright,
+                            )
+                        }
                     }
                 }
             }
@@ -156,9 +169,14 @@ private fun ChatBubblePreview() {
             ChatBubble(
                 text = "Same here, fully offline. Mesh hopped through Ahsan's beacon.",
                 fromMe = true,
-                delivered = true,
+                deliveryStatus = DeliveryStatus.DELIVERED,
                 timeLabel = "16:41",
-                showTicks = true,
+            )
+            ChatBubble(
+                text = "Queued until the next hop comes back.",
+                fromMe = true,
+                deliveryStatus = DeliveryStatus.PENDING,
+                timeLabel = "16:42",
             )
         }
     }

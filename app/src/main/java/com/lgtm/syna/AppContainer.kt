@@ -3,7 +3,9 @@ package com.lgtm.syna
 import android.content.Context
 import com.lgtm.core.data.ModuleWiring
 import com.lgtm.core.data.repository.AccountSession
+import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
+import com.lgtm.core.data.repository.MessageDeliveryRepository
 import com.lgtm.core.data.repository.ProfileRepository
 import com.lgtm.core.network.SynaNetworks
 import com.lgtm.core.network.api.IdentityManager
@@ -24,8 +26,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Hand-wired dependencies (no Hilt). Composition root: the one place fakes become real.
  *
- * Profile, contacts and identity are the real Room/Keystore implementations. Network,
- * trust store, transcript and locations stay scripted until the network phases land.
+ * Profile, contacts, chat and identity are the real Room/Keystore implementations.
+ * Network, trust store and locations stay scripted until the network phases land.
  * Sensors are wrapped so a denied permission or a phone without a rotation-vector
  * sensor degrades to the UI's "no fix / no heading" state instead of crashing.
  */
@@ -48,6 +50,10 @@ class AppContainer(context: Context) {
 
     /** Real QR-verified contacts for the unlocked account. */
     val contacts: ContactRepository = ModuleWiring.contacts(appContext)
+
+    /** Real offline chat timeline and outgoing delivery state for the unlocked account. */
+    val chat: ChatRepository = ModuleWiring.chat(appContext)
+    val deliveries: MessageDeliveryRepository = ModuleWiring.deliveries(appContext)
 
     val identity: IdentityManager = SynaNetworks.identityManager()
     val network: FakeSynaNetwork = FakeSynaNetwork(scope)

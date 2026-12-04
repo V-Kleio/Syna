@@ -47,6 +47,7 @@ import com.lgtm.syna.ui.screen.profile.LocalOpenLogin
 import com.lgtm.syna.ui.screen.search.SearchScreen
 import com.lgtm.syna.ui.screen.settings.PermissionsScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
+import java.util.UUID
 
 object Routes {
     const val SPLASH = "splash"
@@ -191,7 +192,7 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                     container = container,
                     displayName = displayName,
                     onNameChange = { nameOverride = it },
-                    onOpenChat = { peer -> navController.navigate("${Routes.CHAT}/${peer.value}") },
+                    onOpenChat = { friendId -> navController.navigate("${Routes.CHAT}/$friendId") },
                     onOpenPair = { mode ->
                         navController.navigate("${Routes.PAIR}?mode=$mode") { launchSingleTop = true }
                     },
@@ -215,20 +216,24 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                 "${Routes.CHAT}/{peerId}",
                 arguments = listOf(navArgument("peerId") { type = NavType.StringType }),
             ) { entry ->
-                val peer = PeerId(entry.arguments?.getString("peerId") ?: error("missing peerId"))
-                ChatScreen(
-                    container = container,
-                    peer = peer,
-                    onBack = { navController.popBackStack() },
-                    onTrack = {
-                        openTrack(peer)
-                    },
-                    onOpenPeerDetails = {
-                        navController.navigate("${Routes.PEER}/${peer.value}") {
-                            launchSingleTop = true
-                        }
-                    },
-                )
+                val friendId = entry.arguments
+                    ?.getString("peerId")
+                    ?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
+                if (friendId == null) {
+                    LaunchedEffect(Unit) { navController.popBackStack() }
+                } else {
+                    ChatScreen(
+                        container = container,
+                        friendId = friendId,
+                        onBack = { navController.popBackStack() },
+                        onTrack = { peer -> openTrack(peer) },
+                        onOpenPeerDetails = { peer ->
+                            navController.navigate("${Routes.PEER}/${peer.value}") {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
             }
             composable(
                 Routes.PEER_ROUTE,
@@ -239,9 +244,7 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                     container = container,
                     peer = peer,
                     onBack = { navController.popBackStack() },
-                    onOpenChat = {
-                        navController.navigate("${Routes.CHAT}/${peer.value}")
-                    },
+                    onOpenChat = { friendId -> navController.navigate("${Routes.CHAT}/$friendId") },
                     onTrack = { openTrack(peer) },
                 )
             }
@@ -300,8 +303,8 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                     container = container,
                     initialQuery = entry.arguments?.getString("q").orEmpty(),
                     onBack = { navController.popBackStack() },
-                    onOpenChat = { peer ->
-                        navController.navigate("${Routes.CHAT}/${peer.value}")
+                    onOpenChat = { friendId ->
+                        navController.navigate("${Routes.CHAT}/$friendId")
                     },
                 )
             }

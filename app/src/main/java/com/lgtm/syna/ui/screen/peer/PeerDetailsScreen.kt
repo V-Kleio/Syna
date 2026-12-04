@@ -56,6 +56,7 @@ import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.IdentityFormat
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
+import java.util.UUID
 
 private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
 private val ScreenTitleStyle = SynaType.Title
@@ -75,7 +76,7 @@ fun PeerDetailsScreen(
     container: AppContainer,
     peer: PeerId,
     onBack: () -> Unit,
-    onOpenChat: () -> Unit,
+    onOpenChat: (UUID) -> Unit,
     onTrack: () -> Unit,
 ) {
     val vm: PeerDetailsViewModel = viewModel(key = "peer-${peer.value}") {
@@ -138,7 +139,10 @@ fun PeerDetailsScreen(
                     fixTime = fix?.fixTime,
                 )
 
-                ActionRow(onTrack = onTrack, onOpenChat = onOpenChat)
+                ActionRow(
+                    onTrack = onTrack,
+                    onOpenChat = { onOpenChat(contact.friend.friendId) },
+                )
 
                 Text(
                     text = "This contact was verified when you scanned their pairing code. " +

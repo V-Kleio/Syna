@@ -57,6 +57,7 @@ import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
+import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -126,20 +127,21 @@ fun MapTrackMode(
     peers: Map<PeerId, PeerState>,
     pingStatus: String?,
     onPing: () -> Unit,
-    onOpenChat: (PeerId) -> Unit,
+    onOpenChat: (UUID) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val peer = resolveTrackedPeer(peerId, myLocation, friends, locations, peers)
+    val friendId = peer?.contact?.friend?.friendId
     val name = peer?.contact?.friend?.displayName ?: peerId.hint
     val haptics = Haptics.remember()
 
     Column(modifier.fillMaxSize().background(SynaBg)) {
         TrackHeader(
             name = name,
-            canChat = peer != null,
+            canChat = friendId != null,
             onExit = onExit,
-            onChat = { onOpenChat(peerId) },
+            onChat = { friendId?.let(onOpenChat) },
         )
 
         Column(
@@ -184,7 +186,7 @@ fun MapTrackMode(
                 TrackActions(
                     onChat = {
                         haptics.tap()
-                        onOpenChat(peerId)
+                        friendId?.let(onOpenChat)
                     },
                     onPing = {
                         haptics.confirm()

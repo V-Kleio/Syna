@@ -3,6 +3,8 @@ package com.lgtm.syna.ui.screen.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.Message
+import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
@@ -13,7 +15,6 @@ import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.TrustStore
-import com.lgtm.core.network.fake.FakeChatLine
 import com.lgtm.core.network.fake.FakeSynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class HomeViewModel(
     private val network: FakeSynaNetwork,
@@ -32,15 +34,19 @@ class HomeViewModel(
     private val accountId: String,
     private val trustStore: TrustStore,
     contacts: ContactRepository,
+    chat: ChatRepository,
 ) : ViewModel() {
     val status: StateFlow<NetworkStatus> = network.status
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val lastLocations: StateFlow<Map<PeerId, GeoFix>> = network.lastLocations
-    val transcript: StateFlow<List<FakeChatLine>> = network.transcript
 
     /** Real QR-verified contacts for the unlocked account. */
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Latest persisted message per friend, used for row snippets and times. */
+    val latest: StateFlow<Map<UUID, Message>> = chat.observeLatestDirectMessages()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** The device's current fix, used for live row distances and check-in broadcasts. */
     val myLocation: StateFlow<GeoFix?> = location.updates()

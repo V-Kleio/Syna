@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import java.util.UUID
 
 private const val MAP_ZOOM = 15.0
 private val PIN_WIDTH = 120.dp
@@ -79,7 +80,7 @@ private val PIN_WIDTH = 120.dp
 @Composable
 fun MapTab(
     container: AppContainer,
-    onOpenChat: (PeerId) -> Unit,
+    onOpenChat: (UUID) -> Unit,
     onOpenPair: () -> Unit,
     trackRequest: PeerId? = null,
     onTrackRequestConsumed: () -> Unit = {},
@@ -258,7 +259,7 @@ fun MapTab(
                         selectedValue = pin.contact.activePeerId.value
                         trackedPeer = pin.contact.activePeerId.value
                     },
-                    onChat = { onOpenChat(pin.contact.activePeerId) },
+                    onChat = { onOpenChat(pin.contact.friend.friendId) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp, vertical = 16.dp),
