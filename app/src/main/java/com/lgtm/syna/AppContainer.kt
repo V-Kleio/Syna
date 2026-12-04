@@ -1,6 +1,9 @@
 package com.lgtm.syna
 
 import android.content.Context
+import com.lgtm.core.data.ModuleWiring
+import com.lgtm.core.data.repository.AccountSession
+import com.lgtm.core.data.repository.ProfileRepository
 import com.lgtm.core.network.api.IdentityManager
 import com.lgtm.core.network.api.TrustStore
 import com.lgtm.core.network.fake.FakeIdentityManager
@@ -15,6 +18,7 @@ import com.lgtm.syna.di.SafeLocationSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Hand-wired dependencies (no Hilt). Composition root: the one place fakes become real.
@@ -30,6 +34,10 @@ class AppContainer(context: Context) {
 
     val accountId: String = "local"
     val trustStore: TrustStore = FakeTrustStore()
+
+    /** Real local account: registration, password unlock and the profile session. */
+    val profile: ProfileRepository = ModuleWiring.repository(appContext)
+    val session: Flow<AccountSession> = profile.session
 
     val identity: IdentityManager = FakeIdentityManager()
     val network: FakeSynaNetwork = FakeSynaNetwork(scope)
