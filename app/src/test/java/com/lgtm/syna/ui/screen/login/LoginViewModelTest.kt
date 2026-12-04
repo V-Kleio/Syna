@@ -1,82 +1,43 @@
 package com.lgtm.syna.ui.screen.login
 
-import com.lgtm.core.network.fake.FakeIdentityManager
+import com.lgtm.syna.FakeProfileRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LoginViewModelTest {
 
-    private val accountId = "test-account"
-
     @Test
-    fun noIdentitySignInCreatesOneAndReturnsARealPayload() {
-        val identity = FakeIdentityManager()
-        val vm = LoginViewModel(identity, accountId)
+    fun unlockReturnsTrueForTheMatchingPassword() {
+        val profile = FakeProfileRepository(expectedPassword = "secret")
+        val vm = LoginViewModel(profile)
 
-        assertFalse(vm.hasIdentity())
-        assertNull(vm.peerIdShort())
-        assertNull(vm.fullPeerId())
-        assertNull(vm.handle())
+        val unlocked = runBlocking { vm.unlock("secret".toCharArray()) }
 
-        val result = runBlocking { vm.signIn("  Raven-1  ") }
-
-        assertTrue(result.isSuccess)
-        assertTrue(vm.hasIdentity())
-        assertNotNull(vm.peerIdShort())
-        assertNotNull(vm.fullPeerId())
-        assertNotNull(vm.handle())
-        assertTrue(identity.qrPayload(accountId, "Raven-1").startsWith("syna://v1/"))
+        assertTrue(unlocked)
+        assertEquals(1, profile.loginCalls)
     }
 
     @Test
-    fun signInDoesNotRotateAKeyThatAlreadyExists() {
-        val identity = FakeIdentityManager()
-        val first = runBlocking { identity.createIdentity(accountId) }
-        val vm = LoginViewModel(identity, accountId)
+    fun unlockReturnsFalseForAWrongPassword() {
+        val profile = FakeProfileRepository(expectedPassword = "secret")
+        val vm = LoginViewModel(profile)
 
-        assertTrue(runBlocking { vm.signIn("Another name") }.isSuccess)
+        val unlocked = runBlocking { vm.unlock("wrong".toCharArray()) }
 
-        assertEquals(first.peerId, identity.identityOf(accountId).peerId)
+        assertFalse(unlocked)
+        assertEquals(1, profile.loginCalls)
     }
 
     @Test
-    fun replaceCreatesANewLocalKey() {
-        val identity = FakeIdentityManager()
-        val first = runBlocking { identity.createIdentity(accountId) }
-        val vm = LoginViewModel(identity, accountId)
+    fun resetLocalProfileDeletesTheAccount() {
+        val profile = FakeProfileRepository()
+        val vm = LoginViewModel(profile)
 
-        assertTrue(runBlocking { vm.replace("Raven-1") }.isSuccess)
+        runBlocking { vm.resetLocalProfile() }
 
-        assertNotEquals(first.peerId, identity.identityOf(accountId).peerId)
-    }
-
-    @Test
-    fun blankCallsignNeverCreatesAKey() {
-        val identity = FakeIdentityManager()
-        val vm = LoginViewModel(identity, accountId)
-
-        assertTrue(runBlocking { vm.signIn("   ") }.isFailure)
-        assertFalse(vm.hasIdentity())
-    }
-
-    @Test
-    fun emptyExistingNameFallsBackToLocalNode() {
-        val vm = LoginViewModel(FakeIdentityManager(), accountId)
-
-        assertEquals("Local Node", vm.existingName(""))
-        assertEquals("Raven-1", vm.existingName("  Raven-1  "))
-    }
-
-    @Test
-    fun callsignIsLimitedToTwentyFourCharacters() {
-        val vm = LoginViewModel(FakeIdentityManager(), accountId)
-
-        assertEquals(24, vm.existingName("a".repeat(40)).length)
+        assertEquals(1, profile.deleteCalls)
     }
 }

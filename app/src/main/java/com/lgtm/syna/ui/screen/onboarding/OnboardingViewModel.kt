@@ -1,21 +1,32 @@
 package com.lgtm.syna.ui.screen.onboarding
 
 import androidx.lifecycle.ViewModel
-import com.lgtm.core.network.api.IdentityManager
+import com.lgtm.core.data.repository.ProfileRepository
 
+/**
+ * Creates the local account backed by [ProfileRepository].
+ *
+ * Validation lives here so it can be tested without the Android framework; the
+ * repository still enforces its own limits. The password array is owned by the
+ * caller, which clears it once [register] returns.
+ */
 class OnboardingViewModel(
-    private val identity: IdentityManager,
-    private val accountId: String,
+    private val profile: ProfileRepository,
 ) : ViewModel() {
 
-    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
-
-    /** Creates the identity key and returns the QR payload for [displayName]. */
-    suspend fun createIdentity(displayName: String): String {
-        identity.createIdentity(accountId)
-        return qrPayload(displayName)
+    suspend fun register(displayName: String, password: CharArray): Result<Unit> {
+        val name = displayName.trim()
+        if (name.length !in MIN_NAME..MAX_NAME) {
+            return Result.failure(IllegalArgumentException("Enter a name of 1–64 characters"))
+        }
+        if (password.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter a password"))
+        }
+        return runCatching { profile.register(name, password) }.map { }
     }
 
-    /** Real pairing payload rendered by PairDevicesScreen's Show QR dialog. */
-    fun qrPayload(displayName: String): String = identity.qrPayload(accountId, displayName)
+    private companion object {
+        const val MIN_NAME = 1
+        const val MAX_NAME = 64
+    }
 }

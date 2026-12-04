@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,15 +54,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lgtm.core.data.repository.ProfileRepository
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.SynaBeaconMark
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
@@ -71,45 +76,57 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.SynaCallsigns
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class CreateState { Idle, Deriving }
+private enum class CreateState { Idle, Submitting }
 
 /**
- * Onboarding step 1 (PLAN.md §2.1). Identity creation is real; the QR hand-off
+ * Onboarding step 1 (PLAN.md §2.1). Registration is real: the callsign and a
+ * password create the local account through [ProfileRepository]. The QR hand-off
  * lives on the Pair Devices step instead of inline here.
  *
- * Deliberately minimal: a beacon, the name, one field, one button. The page
+ * Deliberately minimal: a beacon, the name, a password, one button. The page
  * reveals itself on a short stagger so arriving feels deliberate rather than static.
  */
 @Composable
 fun OnboardingScreen(
     container: AppContainer,
-    onReturning: () -> Unit,
     onContinue: (String) -> Unit,
 ) {
-    val vm: OnboardingViewModel = viewModel { OnboardingViewModel(container.identity, container.accountId) }
-    val returning = remember { vm.hasIdentity() }
+    val vm: OnboardingViewModel = viewModel { OnboardingViewModel(container.profile) }
     var name by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var state by rememberSaveable { mutableStateOf(CreateState.Idle) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     var visible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        if (returning) onReturning()
         visible = true
     }
 
-    fun createIdentity() {
+    fun createAccount() {
+        if (state != CreateState.Idle) return
         val trimmed = name.trim()
-        if (trimmed.isEmpty() || state != CreateState.Idle) return
-        state = CreateState.Deriving
+        val buffer = password.toCharArray()
+        error = null
+        state = CreateState.Submitting
         scope.launch {
-            val created = runCatching { vm.createIdentity(trimmed) }.isSuccess
-            delay(800)
-            state = CreateState.Idle
-            if (created) onContinue(trimmed)
+            try {
+                vm.register(trimmed, buffer).fold(
+                    onSuccess = { onContinue(trimmed) },
+                    onFailure = { failure ->
+                        error = if (failure is IllegalArgumentException) {
+                            failure.message ?: "Check your name and password"
+                        } else {
+                            "Could not create your profile. Try again."
+                        }
+                    },
+                )
+            } finally {
+                buffer.fill('\u0000')
+                state = CreateState.Idle
+            }
         }
     }
 
@@ -156,16 +173,32 @@ fun OnboardingScreen(
                 Reveal(visible, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
                     CallsignField(
                         name = name,
-                        onNameChange = { name = it.take(24) },
+                        onNameChange = { name = it.take(64) },
                         onRandomize = ::randomize,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Reveal(visible, delayMillis = 260, modifier = Modifier.fillMaxWidth()) {
+                    PasswordField(
+                        password = password,
+                        onPasswordChange = { password = it },
+                    )
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = error.orEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = SynaType.Caption,
+                        color = SynaDanger,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
                 Reveal(visible, delayMillis = 290, modifier = Modifier.fillMaxWidth()) {
                     CreateButton(
                         state = state,
-                        enabled = name.isNotBlank(),
-                        onCreate = ::createIdentity,
+                        enabled = name.isNotBlank() && password.isNotEmpty(),
+                        onCreate = ::createAccount,
                     )
                 }
             }
@@ -288,6 +321,51 @@ private fun CallsignField(
 }
 
 @Composable
+private fun PasswordField(
+    password: String,
+    onPasswordChange: (String) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(8.dp)
+
+    BasicTextField(
+        value = password,
+        onValueChange = onPasswordChange,
+        singleLine = true,
+        textStyle = SynaType.Body.copy(fontWeight = FontWeight.Medium, color = SynaTextHi),
+        cursorBrush = SolidColor(SynaGlowBright),
+        interactionSource = interaction,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SynaSurfaceHighest.copy(alpha = 0.60f), shape)
+                    .border(1.dp, if (focused) SynaGlowBright else SynaHairlineSoft, shape)
+                    .padding(start = 14.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (password.isEmpty()) {
+                        Text(
+                            text = "Password",
+                            style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
+                            color = SynaTextLo.copy(alpha = 0.50f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> Unit) {
     Button(
         onClick = onCreate,
@@ -302,7 +380,7 @@ private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> U
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
-        if (state == CreateState.Deriving) {
+        if (state == CreateState.Submitting) {
             SynaGlyph(
                 SynaGlyphKind.Sync,
                 size = 18.dp,
@@ -310,9 +388,9 @@ private fun CreateButton(state: CreateState, enabled: Boolean, onCreate: () -> U
                 modifier = Modifier.rotate(deriveAngle()),
             )
             Spacer(Modifier.size(8.dp))
-            Text(text = "Creating identity…", style = SynaType.Label)
+            Text(text = "Creating…", style = SynaType.Label)
         } else {
-            Text(text = "Create identity", style = SynaType.Label)
+            Text(text = "Create account", style = SynaType.Label)
             Spacer(Modifier.size(8.dp))
             SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
         }

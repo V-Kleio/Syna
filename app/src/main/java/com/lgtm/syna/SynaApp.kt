@@ -6,15 +6,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.syna.ui.navigation.SynaNav
 
 @Composable
 fun SynaApp() {
     val context = LocalContext.current
     val container = remember { AppContainer(context.applicationContext) }
+    val session by container.session.collectAsState(initial = AccountSession.Loading)
 
     // The fused GPS behind Map / Track needs a runtime location grant.
     val locationPermissions = remember {
@@ -31,5 +35,5 @@ fun SynaApp() {
         if (!granted) requestLocation.launch(locationPermissions)
     }
 
-    SynaNav(container)
+    SynaNav(container, session)
 }

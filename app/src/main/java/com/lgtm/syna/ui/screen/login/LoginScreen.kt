@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,17 +28,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,104 +47,92 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lgtm.core.network.api.IdentityManager
-import com.lgtm.syna.ui.components.InitialsAvatar
+import com.lgtm.core.data.repository.AccountSession
+import com.lgtm.core.data.repository.ProfileRepository
 import com.lgtm.syna.ui.components.SynaBeaconMark
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaBlue
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
-import com.lgtm.syna.ui.theme.SynaHairlineSoft
-import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
+import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
-import com.lgtm.syna.ui.util.SynaCallsigns
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 
 private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
 private val BodyStyle = SynaType.Body
 private val LabelStyle = SynaType.Label
-private val MonoMetaStyle = SynaType.MonoMeta
 private val CaptionStyle = SynaType.Caption
 
+private enum class UnlockState { Idle, Unlocking, Resetting }
+
 /**
- * Local-only sign-in (PLAN-ADDITIONS §3.1).
+ * Password unlock for the local account.
  *
- * There are no credentials to enter: when a key is already on this device the
- * screen continues it, and when none exists it offers the same local callsign
- * form as Onboarding and then the QR pairing step. This composable never starts
- * the transport; Home owns that.
+ * A locked profile sees the password form; a profile whose identity key is gone
+ * sees the recovery panel and can reset the local profile. Successful unlock and
+ * reset are both reflected by [AccountSession], so SynaNav owns the next route.
  */
 @Composable
 fun LoginScreen(
-    identity: IdentityManager,
-    accountId: String,
-    displayName: String,
-    onNameChange: (String) -> Unit,
+    profile: ProfileRepository,
+    session: AccountSession,
     canGoBack: Boolean,
     onBack: () -> Unit,
-    onContinue: () -> Unit,
-    onSignedIn: (String) -> Unit,
 ) {
-    val vm: LoginViewModel = viewModel { LoginViewModel(identity, accountId) }
-    val hasIdentity = remember { vm.hasIdentity() }
-
-    var name by rememberSaveable { mutableStateOf(displayName) }
-    var creating by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmReplace by remember { mutableStateOf(false) }
+    val vm: LoginViewModel = viewModel { LoginViewModel(profile) }
+    var password by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf(UnlockState.Idle) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val missingIdentity = session == AccountSession.MissingIdentity
 
-    fun signIn() {
-        val trimmed = name.trim().take(24)
-        if (trimmed.isEmpty() || creating) return
-        creating = true
+    fun unlock() {
+        if (state != UnlockState.Idle || password.isEmpty()) return
+        val buffer = password.toCharArray()
         error = null
+        state = UnlockState.Unlocking
         scope.launch {
-            // Let the Creating frame render before the synchronous fake create.
-            yield()
-            val result = vm.signIn(trimmed)
-            creating = false
-            if (result.isSuccess) {
-                onNameChange(trimmed)
-                onSignedIn(trimmed)
-            } else {
-                error = "Could not create a local key. Try again."
+            try {
+                if (!vm.unlock(buffer)) error = "Wrong password"
+                // Success is routed by the session flow in SynaNav.
+            } catch (_: Exception) {
+                error = "Could not unlock. Try again."
+            } finally {
+                buffer.fill('\u0000')
+                state = UnlockState.Idle
             }
         }
     }
 
-    fun replaceKey() {
-        confirmReplace = false
-        val fallback = displayName.trim().take(24).ifBlank { "Local Node" }
+    fun resetProfile() {
+        if (state != UnlockState.Idle) return
         error = null
+        state = UnlockState.Resetting
         scope.launch {
-            val result = vm.replace(fallback)
-            if (result.isSuccess) {
-                onNameChange(fallback)
-                onSignedIn(fallback)
-            } else {
-                error = "Could not create a local key. Try again."
+            try {
+                vm.resetLocalProfile()
+                // The session becomes Unregistered; SynaNav moves to onboarding.
+            } catch (_: Exception) {
+                error = "Could not reset the local profile. Try again."
+            } finally {
+                state = UnlockState.Idle
             }
         }
     }
@@ -161,285 +145,237 @@ fun LoginScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.Top,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.Top,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 384.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 384.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (hasIdentity) {
-                        ExistingIdentityContent(
-                            callsign = vm.existingName(displayName),
-                            handle = vm.handle() ?: "@node",
-                            peerIdShort = vm.peerIdShort() ?: "—",
-                            fullPeerId = vm.fullPeerId(),
-                            canGoBack = canGoBack,
-                            onBack = onBack,
-                            onContinue = onContinue,
-                            onReplace = { confirmReplace = true },
-                            error = error,
-                        )
+                if (canGoBack) {
+                    BackRow(onBack = onBack)
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                SynaBeaconMark(size = 72.dp)
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    text = "LOCAL ACCOUNT",
+                    style = LabelStyle,
+                    color = SynaTealMuted,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (missingIdentity) "Identity missing" else "Unlock Syna",
+                    style = HeroTitleStyle,
+                    color = SynaTextHi,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (missingIdentity) {
+                        "The account is still here, but its identity key is gone from this device."
                     } else {
-                        CreateIdentityContent(
-                            name = name,
-                            onNameChange = { name = it.take(24) },
-                            onRandomize = { name = SynaCallsigns.random(excluding = name) },
-                            creating = creating,
-                            error = error,
-                            canGoBack = canGoBack,
-                            onBack = onBack,
-                            onSubmit = ::signIn,
+                        "Enter your password to open this local profile."
+                    },
+                    style = BodyStyle,
+                    color = SynaTextLo,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 320.dp),
+                )
+                Spacer(Modifier.height(24.dp))
+
+                if (missingIdentity) {
+                    MissingIdentityPanel(
+                        resetting = state == UnlockState.Resetting,
+                        error = error,
+                        onReset = ::resetProfile,
+                    )
+                } else {
+                    PasswordField(
+                        password = password,
+                        onPasswordChange = { password = it },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    UnlockButton(
+                        state = state,
+                        enabled = password.isNotEmpty(),
+                        onUnlock = ::unlock,
+                    )
+                    if (error != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = error.orEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                            style = CaptionStyle,
+                            color = SynaDanger,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
+
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = "Syna · local account",
+                    modifier = Modifier.fillMaxWidth(),
+                    style = CaptionStyle,
+                    color = SynaHairline,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
-
-    if (confirmReplace) {
-        ReplaceKeyDialog(
-            onDismiss = { confirmReplace = false },
-            onConfirm = ::replaceKey,
-        )
-    }
 }
 
 // ---------------------------------------------------------------------------
-// No key: local create / recovery
+// Password unlock
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun CreateIdentityContent(
-    name: String,
-    onNameChange: (String) -> Unit,
-    onRandomize: () -> Unit,
-    creating: Boolean,
-    error: String?,
-    canGoBack: Boolean,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
+private fun PasswordField(
+    password: String,
+    onPasswordChange: (String) -> Unit,
 ) {
-    if (canGoBack) {
-        BackRow(onBack = onBack)
-        Spacer(Modifier.height(12.dp))
-    }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(8.dp)
 
-    SynaBeaconMark(size = 72.dp)
-    Spacer(Modifier.height(16.dp))
-
-    Text(
-        text = "LOCAL · THIS DEVICE",
-        style = LabelStyle,
-        color = SynaTealMuted,
-        textAlign = TextAlign.Center,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        text = "Sign in locally",
-        style = HeroTitleStyle,
-        color = SynaTextHi,
-        textAlign = TextAlign.Center,
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text = "No account. No server. Your key stays on this device.",
-        style = BodyStyle,
-        color = SynaTextLo,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.widthIn(max = 320.dp),
-    )
-    Spacer(Modifier.height(24.dp))
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SynaSurface)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(text = "Callsign", style = LabelStyle, color = SynaTextLo)
-        CallsignField(name = name, onNameChange = onNameChange)
-        RandomizeAction(onClick = onRandomize)
-        LockNote(text = "Local label only · not an account")
-        SignInButton(
-            creating = creating,
-            enabled = name.isNotBlank() && !creating,
-            onClick = onSubmit,
-        )
-        if (error != null) {
-            Text(text = error, style = CaptionStyle, color = SynaDanger)
-        }
-    }
-
-    Spacer(Modifier.height(24.dp))
-    Footer()
-}
-
-// ---------------------------------------------------------------------------
-// Existing key: continue or replace
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun ExistingIdentityContent(
-    callsign: String,
-    handle: String,
-    peerIdShort: String,
-    fullPeerId: String?,
-    canGoBack: Boolean,
-    onBack: () -> Unit,
-    onContinue: () -> Unit,
-    onReplace: () -> Unit,
-    error: String?,
-) {
-    Row(
-        Modifier.fillMaxWidth().height(44.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (canGoBack) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onBack)
-                    .semantics { contentDescription = "Back" },
-                contentAlignment = Alignment.Center,
+    BasicTextField(
+        value = password,
+        onValueChange = onPasswordChange,
+        singleLine = true,
+        textStyle = BodyStyle.copy(fontWeight = FontWeight.Medium, color = SynaTextHi),
+        cursorBrush = SolidColor(SynaGlowBright),
+        interactionSource = interaction,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SynaSurfaceHighest.copy(alpha = 0.60f), shape)
+                    .border(1.dp, if (focused) SynaGlowBright else SynaHairline, shape)
+                    .padding(start = 14.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                SynaGlyph(SynaGlyphKind.ArrowBack, size = 18.dp, tint = SynaTextHi)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (password.isEmpty()) {
+                        Text(
+                            text = "Password",
+                            style = BodyStyle.copy(fontWeight = FontWeight.Medium),
+                            color = SynaTextLo.copy(alpha = 0.50f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
             }
-        }
-        Text(text = "LOCAL SIGN-IN", style = LabelStyle, color = SynaGlowBright)
-        Spacer(Modifier.weight(1f))
-        Text(text = "THIS DEVICE", style = LabelStyle, color = SynaLost)
-    }
+        },
+    )
+}
 
-    Spacer(Modifier.height(24.dp))
-
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            InitialsAvatar(
-                name = callsign,
-                size = 72.dp,
-                shape = RoundedCornerShape(16.dp),
-                background = SynaSurfaceHighest,
-                contentColor = SynaTextHi,
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(14.dp)
-                    .background(SynaBg, CircleShape)
-                    .padding(3.dp)
-                    .background(SynaTealMuted, CircleShape)
-                    .semantics { contentDescription = "Key ready" },
-            )
-        }
-        Column(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = callsign,
-                style = HeroTitleStyle,
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(text = handle, style = CaptionStyle, color = SynaBlue)
-            Text(
-                text = peerIdShort,
-                style = MonoMetaStyle,
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-
-    Spacer(Modifier.height(24.dp))
-
-    PeerIdRow(peerIdShort = peerIdShort, fullPeerId = fullPeerId)
-
-    Spacer(Modifier.height(20.dp))
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(6.dp).background(SynaTealMuted, CircleShape))
-        Text(text = "Key ready", style = CaptionStyle, color = SynaTextLo)
-    }
-
-    Spacer(Modifier.height(24.dp))
-
+@Composable
+private fun UnlockButton(state: UnlockState, enabled: Boolean, onUnlock: () -> Unit) {
     Button(
-        onClick = onContinue,
+        onClick = onUnlock,
+        enabled = enabled && state == UnlockState.Idle,
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = SynaGlowBright,
             contentColor = SynaOnBrightTeal,
+            disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
+            disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.60f),
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
-        Text(
-            text = "Continue as $callsign",
-            style = LabelStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.width(8.dp))
-        SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
+        if (state == UnlockState.Unlocking) {
+            SynaGlyph(
+                SynaGlyphKind.Sync,
+                size = 18.dp,
+                tint = SynaOnBrightTeal,
+                modifier = Modifier.rotate(spinAngle()),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(text = "Unlocking…", style = LabelStyle)
+        } else {
+            Text(text = "Unlock", style = LabelStyle)
+            Spacer(Modifier.width(8.dp))
+            SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
+        }
     }
+}
 
-    Spacer(Modifier.height(12.dp))
+// ---------------------------------------------------------------------------
+// Missing identity recovery
+// ---------------------------------------------------------------------------
 
-    Row(
-        Modifier
+@Composable
+private fun MissingIdentityPanel(
+    resetting: Boolean,
+    error: String?,
+    onReset: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, SynaHairline, RoundedCornerShape(8.dp))
-            .clickable(onClick = onReplace)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .clip(RoundedCornerShape(12.dp))
+            .background(SynaSurfaceLow)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(text = "Use a different callsign", style = LabelStyle, color = SynaTextHi)
-    }
-
-    if (error != null) {
-        Spacer(Modifier.height(8.dp))
-        Text(text = error, style = CaptionStyle, color = SynaDanger)
-    }
-
-    Spacer(Modifier.height(24.dp))
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaTextLo.copy(alpha = 0.7f))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SynaGlyph(SynaGlyphKind.KeyOff, size = 18.dp, tint = SynaDanger)
+            Text(text = "Key not found", style = LabelStyle, color = SynaTextHi)
+        }
         Text(
-            text = "Your key never leaves this device. There is no server backup.",
+            text = "Syna cannot unlock this profile without the identity key that was stored on " +
+                "this device. Resetting creates an empty local profile and removes the old one.",
             style = CaptionStyle,
-            color = SynaTextLo.copy(alpha = 0.7f),
+            color = SynaTextLo,
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, SynaHairline, RoundedCornerShape(8.dp))
+                .clickable(enabled = !resetting, onClick = onReset)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (resetting) {
+                SynaGlyph(
+                    SynaGlyphKind.Sync,
+                    size = 16.dp,
+                    tint = SynaDanger,
+                    modifier = Modifier.rotate(spinAngle()),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(text = "Resetting…", style = LabelStyle, color = SynaDanger)
+            } else {
+                SynaGlyph(SynaGlyphKind.DeleteSweep, size = 16.dp, tint = SynaDanger)
+                Spacer(Modifier.width(8.dp))
+                Text(text = "Reset local profile", style = LabelStyle, color = SynaDanger)
+            }
+        }
+        if (error != null) {
+            Text(text = error, style = CaptionStyle, color = SynaDanger)
+        }
     }
-
-    Spacer(Modifier.height(32.dp))
-    Footer()
 }
 
 // ---------------------------------------------------------------------------
@@ -463,200 +399,15 @@ private fun BackRow(onBack: () -> Unit) {
 }
 
 @Composable
-private fun CallsignField(name: String, onNameChange: (String) -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(8.dp)
-
-    BasicTextField(
-        value = name,
-        onValueChange = onNameChange,
-        singleLine = true,
-        textStyle = BodyStyle.copy(fontWeight = FontWeight.Medium, color = SynaTextHi),
-        cursorBrush = SolidColor(SynaGlowBright),
-        interactionSource = interaction,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(SynaSurfaceHighest.copy(alpha = 0.60f), shape)
-                    .border(1.dp, if (focused) SynaGlowBright else SynaHairline, shape)
-                    .padding(start = 14.dp, end = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (name.isEmpty()) {
-                        Text(
-                            text = "e.g. Raven-1",
-                            style = BodyStyle.copy(fontWeight = FontWeight.Medium),
-                            color = SynaTextLo.copy(alpha = 0.50f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun RandomizeAction(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        SynaGlyph(SynaGlyphKind.Shuffle, size = 16.dp, tint = SynaGlowBright)
-        Text(text = "Randomize", style = LabelStyle, color = SynaGlowBright)
-    }
-}
-
-@Composable
-private fun LockNote(text: String) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaTextLo.copy(alpha = 0.7f))
-        Text(
-            text = text,
-            style = CaptionStyle,
-            color = SynaTextLo.copy(alpha = 0.7f),
-        )
-    }
-}
-
-@Composable
-private fun SignInButton(creating: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val transition = rememberInfiniteTransition(label = "login-create")
+private fun spinAngle(): Float {
+    val transition = rememberInfiniteTransition(label = "unlock-spin")
     val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 900, easing = LinearEasing),
         ),
-        label = "login-create-angle",
+        label = "unlock-angle",
     )
-
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = SynaGlowBright,
-            contentColor = SynaOnBrightTeal,
-            disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
-            disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.60f),
-        ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) {
-        if (creating) {
-            SynaGlyph(
-                SynaGlyphKind.Sync,
-                size = 18.dp,
-                tint = SynaOnBrightTeal,
-                modifier = Modifier.rotate(angle),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(text = "Creating local key…", style = LabelStyle)
-        } else {
-            Text(text = "Sign in locally", style = LabelStyle)
-            Spacer(Modifier.width(8.dp))
-            SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
-        }
-    }
-}
-
-@Composable
-private fun PeerIdRow(peerIdShort: String, fullPeerId: String?) {
-    val clipboard = LocalClipboardManager.current
-    var copied by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1_500)
-            copied = false
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Row(
-            Modifier.fillMaxWidth().height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Fingerprint, size = 16.dp, tint = SynaLost)
-            Text(text = "Peer ID", style = LabelStyle, color = SynaTextLo)
-            Text(
-                text = peerIdShort,
-                modifier = Modifier.weight(1f),
-                style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        fullPeerId?.let { clipboard.setText(AnnotatedString(it)) }
-                        copied = true
-                    }
-                    .semantics { contentDescription = "Copy peer ID" },
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(
-                    kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
-                    size = 18.dp,
-                    tint = if (copied) SynaGlowBright else SynaTextLo,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Footer() {
-    Text(
-        text = "Syna · local only",
-        modifier = Modifier.fillMaxWidth(),
-        style = CaptionStyle,
-        color = SynaHairline,
-        textAlign = TextAlign.Center,
-    )
-}
-
-@Composable
-private fun ReplaceKeyDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SynaSurface,
-        titleContentColor = SynaTextHi,
-        textContentColor = SynaTextLo,
-        title = { Text("Replace local key?") },
-        text = {
-            Text(
-                "This creates a new key and a new peer ID on this device. " +
-                    "The old local key cannot be recovered.",
-                style = BodyStyle,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(text = "Replace local key", color = SynaDanger)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+    return angle
 }

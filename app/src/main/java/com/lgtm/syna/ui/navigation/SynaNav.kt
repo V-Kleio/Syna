@@ -1,25 +1,41 @@
 package com.lgtm.syna.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.model.PeerId
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.components.SynaBeaconMark
+import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaTextHi
+import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.screen.chat.ChatScreen
 import com.lgtm.syna.ui.screen.home.HomeScreen
 import com.lgtm.syna.ui.screen.login.LoginScreen
@@ -33,6 +49,7 @@ import com.lgtm.syna.ui.screen.settings.PermissionsScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
 
 object Routes {
+    const val SPLASH = "splash"
     const val ONBOARDING = "onboarding"
     const val ONBOARDING_PAIR = "onboarding-pair"
     const val ONBOARDING_PAIR_ROUTE = "onboarding-pair/{name}"
@@ -50,23 +67,48 @@ object Routes {
 }
 
 @Composable
-fun SynaNav(container: AppContainer) {
+fun SynaNav(container: AppContainer, session: AccountSession) {
     val navController = rememberNavController()
 
-    // The display name is session-scoped; rememberSaveable keeps it across process
-    // death without adding a field to AppContainer. Profile may edit it.
-    var displayName by rememberSaveable { mutableStateOf("") }
+    // The display name comes from the unlocked profile. A local override keeps the
+    // existing in-session rename affordance until real renaming lands.
+    val sessionName = (session as? AccountSession.Unlocked)?.profile?.displayName.orEmpty()
+    var nameOverride by rememberSaveable { mutableStateOf("") }
+    val displayName = nameOverride.ifBlank { sessionName }
 
     // One-shot cross-screen track request: Chat asks for a peer, Home switches to
     // the Map tab, and MapTab consumes it into its own saveable state.
     var pendingTrack by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // A returning in-process session enters through the local sign-in screen; a fresh
-    // install (in-memory fake identity) still starts at Onboarding. remember keeps
-    // NavHost's first-composition start destination stable while onboarding creates
-    // the key.
-    val startDestination = remember {
-        if (container.identity.hasIdentity(container.accountId)) Routes.LOGIN else Routes.ONBOARDING
+    // The repository owns the access state. Splash covers the initial Loading query;
+    // once the state resolves, the matching entry screen replaces it.
+    LaunchedEffect(session) {
+        when (session) {
+            AccountSession.Loading -> Unit
+            AccountSession.Unregistered -> {
+                if (navController.currentDestination?.route != Routes.ONBOARDING) {
+                    navController.navigate(Routes.ONBOARDING) {
+                        popUpTo(Routes.SPLASH) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            AccountSession.Locked, AccountSession.MissingIdentity -> {
+                if (navController.currentDestination?.route != Routes.LOGIN) {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(Routes.SPLASH) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is AccountSession.Unlocked -> {
+                if (navController.currentDestination?.route != Routes.HOME) {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                }
+            }
+        }
     }
     val openLogin: () -> Unit = remember(navController) {
         { navController.navigate(Routes.LOGIN) { launchSingleTop = true } }
@@ -92,7 +134,7 @@ fun SynaNav(container: AppContainer) {
     CompositionLocalProvider(LocalOpenLogin provides openLogin) {
         NavHost(
             navController = navController,
-            startDestination = startDestination,
+            startDestination = Routes.SPLASH,
             enterTransition = {
                 fadeIn(tween(200)) + slideInHorizontally(tween(200)) { width -> width / 12 }
             },
@@ -102,17 +144,16 @@ fun SynaNav(container: AppContainer) {
                 fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { width -> width / 12 }
             },
         ) {
+            composable(Routes.SPLASH) {
+                SplashScreen()
+            }
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(
                     container = container,
-                    onReturning = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(Routes.ONBOARDING) { inclusive = true }
-                        }
-                    },
                     onContinue = { name ->
-                        displayName = name
-                        navController.navigate("${Routes.ONBOARDING_PAIR}/${Uri.encode(name)}")
+                        // Registration unlocks the session; the LaunchedEffect above
+                        // owns the transition to Home. Keep the name as a local override.
+                        nameOverride = name
                     },
                 )
             }
@@ -132,32 +173,17 @@ fun SynaNav(container: AppContainer) {
             }
             composable(Routes.LOGIN) {
                 LoginScreen(
-                    identity = container.identity,
-                    accountId = container.accountId,
-                    displayName = displayName,
-                    onNameChange = { displayName = it },
+                    profile = container.profile,
+                    session = session,
                     canGoBack = navController.previousBackStackEntry != null,
                     onBack = { navController.popBackStack() },
-                    onContinue = {
-                        if (navController.previousBackStackEntry != null) {
-                            navController.popBackStack()
-                        } else {
-                            navController.navigate(Routes.HOME) {
-                                popUpTo(Routes.LOGIN) { inclusive = true }
-                            }
-                        }
-                    },
-                    onSignedIn = { name ->
-                        displayName = name
-                        navController.navigate("${Routes.ONBOARDING_PAIR}/${Uri.encode(name)}")
-                    },
                 )
             }
             composable(Routes.HOME) {
                 HomeScreen(
                     container = container,
                     displayName = displayName,
-                    onNameChange = { displayName = it },
+                    onNameChange = { nameOverride = it },
                     onOpenChat = { peer -> navController.navigate("${Routes.CHAT}/${peer.value}") },
                     onOpenPair = { mode ->
                         navController.navigate("${Routes.PAIR}?mode=$mode") { launchSingleTop = true }
@@ -243,7 +269,7 @@ fun SynaNav(container: AppContainer) {
                     onWipeComplete = {
                         // The identity key is gone: clear the in-memory name and return to
                         // a genuinely empty onboarding state rather than a dead Settings page.
-                        displayName = ""
+                        nameOverride = ""
                         navController.navigate(Routes.ONBOARDING) {
                             popUpTo(navController.graph.id) { inclusive = true }
                             launchSingleTop = true
@@ -272,6 +298,21 @@ fun SynaNav(container: AppContainer) {
                     },
                 )
             }
+        }
+    }
+}
+
+/** Minimal start destination while the profile session loads its first value. */
+@Composable
+private fun SplashScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(SynaBg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            SynaBeaconMark(size = 88.dp)
+            Spacer(Modifier.height(16.dp))
+            Text(text = "Syna", style = SynaType.Title, color = SynaTextHi)
         }
     }
 }
