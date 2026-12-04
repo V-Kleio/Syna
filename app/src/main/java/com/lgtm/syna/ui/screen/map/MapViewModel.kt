@@ -3,6 +3,7 @@ package com.lgtm.syna.ui.screen.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.model.FriendLastLocation
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LastKnownLocationRepository
@@ -15,6 +16,7 @@ import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.HeadingSource
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +32,7 @@ class MapViewModel(
     heading: HeadingSource,
     contacts: ContactRepository,
     lastKnownLocations: LastKnownLocationRepository,
+    private val observeFinder: (UUID) -> Flow<FriendFinderState>,
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
@@ -45,6 +48,9 @@ class MapViewModel(
     val myLocation: StateFlow<GeoFix?> = location.updates()
         .map<GeoFix, GeoFix?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Finder data (saved fix, distance and screen-relative arrow) for one contact. */
+    fun finder(friendId: UUID): Flow<FriendFinderState> = observeFinder(friendId)
 
     private val _pingStatus = MutableStateFlow<String?>(null)
 

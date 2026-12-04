@@ -2,6 +2,7 @@ package com.lgtm.syna
 
 import android.content.Context
 import com.lgtm.core.data.ModuleWiring
+import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
@@ -59,6 +60,10 @@ class AppContainer(context: Context) {
 
     val identity: IdentityManager = SynaNetworks.identityManager()
     val network: SynaNetwork = SynaNetworks.network(appContext)
+
+    /** Distance and screen-relative direction to a contact, driven by the live finder. */
+    fun observeFinder(friendId: UUID): Flow<FriendFinderState> =
+        ModuleWiring.observeFinder(appContext, friendId)
 
     private val fusedLocation = FusedLocationSource(appContext)
     val location: LocationSource = SafeLocationSource(fusedLocation)

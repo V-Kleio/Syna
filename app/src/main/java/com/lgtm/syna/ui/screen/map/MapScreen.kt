@@ -87,7 +87,14 @@ fun MapTab(
     onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: MapViewModel = viewModel {
-        MapViewModel(container.network, container.location, container.heading, container.contacts, container.locations)
+        MapViewModel(
+            container.network,
+            container.location,
+            container.heading,
+            container.contacts,
+            container.locations,
+            observeFinder = container::observeFinder,
+        )
     }
     val my by vm.myLocation.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
@@ -97,37 +104,34 @@ fun MapTab(
     val pingStatus by vm.pingStatus.collectAsStateWithLifecycle()
     val haptics = Haptics.remember()
 
-    var trackedPeer by rememberSaveable { mutableStateOf<String?>(null) }
+    var trackedFriendId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
-            trackedPeer = trackRequest.value
+            trackedFriendId = friends.firstOrNull { it.activePeerId == trackRequest }
+                ?.friend?.friendId?.toString()
             onTrackRequestConsumed()
         }
     }
 
-    BackHandler(enabled = trackedPeer != null) {
-        trackedPeer = null
+    BackHandler(enabled = trackedFriendId != null) {
+        trackedFriendId = null
     }
 
-    val trackedId = trackedPeer
-    // Track still speaks peer ids; Phase 6 will rework it around friend ids.
-    val trackFixes = friends.mapNotNull { contact ->
-        contact.fixIn(locations)?.let { contact.activePeerId to it }
-    }.toMap()
+    val trackedId = trackedFriendId
     if (trackedId != null) {
+        val friendId = remember(trackedId) { UUID.fromString(trackedId) }
+        val contact = friends.firstOrNull { it.friend.friendId.toString() == trackedId }
         MapTrackMode(
-            peerId = PeerId(trackedId),
-            myLocation = my,
-            headingDeg = heading,
-            friends = friends,
-            locations = trackFixes,
-            peers = peers,
+            friendId = friendId,
+            contact = contact,
+            peerState = peers[contact?.activePeerId] ?: PeerState.LOST,
+            finder = remember(trackedId) { vm.finder(friendId) },
             pingStatus = pingStatus,
-            onPing = { vm.ping() },
+            onPing = vm::ping,
             onOpenChat = onOpenChat,
-            onExit = { trackedPeer = null },
+            onExit = { trackedFriendId = null },
         )
         return
     }
@@ -262,7 +266,7 @@ fun MapTab(
                     onTrack = {
                         haptics.confirm()
                         selectedValue = pin.contact.activePeerId.value
-                        trackedPeer = pin.contact.activePeerId.value
+                        trackedFriendId = pin.contact.friend.friendId.toString()
                     },
                     onChat = { onOpenChat(pin.contact.friend.friendId) },
                     modifier = Modifier

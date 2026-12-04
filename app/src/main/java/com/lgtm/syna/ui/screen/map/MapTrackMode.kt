@@ -35,9 +35,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lgtm.core.data.model.FriendContact
-import com.lgtm.core.model.GeoFix
-import com.lgtm.core.model.PeerId
+import com.lgtm.core.data.model.FriendDirection
+import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.ui.components.RadiantGlow
 import com.lgtm.syna.ui.components.SynaGlyph
@@ -57,91 +58,53 @@ import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
+import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import kotlin.math.abs
 
-/**
- * A tracked peer resolved against the live fix/state streams.
- *
- * Distance and bearing are only populated when *both* the local fix and the
- * peer fix exist; the UI must never invent a range.
- */
-data class TrackedPeer(
-    val contact: FriendContact,
-    val state: PeerState,
-    val fix: GeoFix?,
-    val distanceMeters: Double?,
-    val bearingDeg: Float?,
-    val accuracyM: Float?,
-) {
-    val hasFix: Boolean get() = distanceMeters != null && bearingDeg != null
-    val isLost: Boolean
-        get() = state == PeerState.LOST || state == PeerState.NOT_MUTUAL
-}
-
-/**
- * Resolve [peerId] against the local contact list. Returns null when the peer is
- * not a known friend so the caller can show `Peer not found` without crashing.
- */
-fun resolveTrackedPeer(
-    peerId: PeerId,
-    my: GeoFix?,
-    friends: List<FriendContact>,
-    locations: Map<PeerId, GeoFix>,
-    peers: Map<PeerId, PeerState>,
-): TrackedPeer? {
-    val contact = friends.firstOrNull { it.activePeerId == peerId } ?: return null
-    val fix = locations[peerId]
-    val distance = if (my != null && fix != null) RadarMath.distanceMeters(my, fix) else null
-    val bearing = if (my != null && fix != null) RadarMath.bearingDeg(my, fix) else null
-    return TrackedPeer(
-        contact = contact,
-        state = peers[peerId] ?: PeerState.LOST,
-        fix = fix,
-        distanceMeters = distance,
-        bearingDeg = bearing,
-        accuracyM = fix?.accuracyM,
-    )
-}
-
 /** One-line guidance for the track header; honest about a missing fix. */
-fun trackGuidance(peer: TrackedPeer?, headingDeg: Float): String {
-    if (peer == null) return "Peer not found"
-    val bearing = peer.bearingDeg ?: return "Waiting for a live location fix"
-    val relative = RadarMath.relativeAngle(bearing, headingDeg)
-    if (abs(relative) < 15f) return "You are facing ${peer.contact.friend.displayName}"
-    return "Face ${RadarMath.cardinalLong(bearing)}"
+fun trackGuidance(direction: FriendDirection?, name: String): String {
+    if (direction == null) return "Waiting for a live location fix"
+    val bearing = direction.bearingDeg ?: return "Waiting for a live location fix"
+    val rotation = direction.arrowRotationDeg
+    if (rotation != null && abs(rotation) < 15f) return "You are facing $name"
+    return "Face ${RadarMath.cardinal(bearing)}"
 }
 
 /**
  * Single-peer track mode for the Map tab. It is a state of the Map, not a route:
  * the bottom navigation stays visible and the exit control returns to the canvas.
+ *
+ * The radiant glow is driven by the finder's screen-relative arrow rotation, so
+ * the aim already accounts for the phone's current heading.
  */
 @Composable
 fun MapTrackMode(
-    peerId: PeerId,
-    myLocation: GeoFix?,
-    headingDeg: Float,
-    friends: List<FriendContact>,
-    locations: Map<PeerId, GeoFix>,
-    peers: Map<PeerId, PeerState>,
+    friendId: UUID,
+    contact: FriendContact?,
+    peerState: PeerState,
+    finder: Flow<FriendFinderState>,
     pingStatus: String?,
     onPing: () -> Unit,
     onOpenChat: (UUID) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val peer = resolveTrackedPeer(peerId, myLocation, friends, locations, peers)
-    val friendId = peer?.contact?.friend?.friendId
-    val name = peer?.contact?.friend?.displayName ?: peerId.hint
+    val state by finder.collectAsStateWithLifecycle(initialValue = FriendFinderState())
+    val direction = state.direction
+    val lastFixAt = state.lastLocation?.receivedAtMs
+    val accuracyM = state.lastLocation?.fix?.accuracyM
+    val name = contact?.friend?.displayName ?: "Tracking"
     val haptics = Haptics.remember()
+    val hasFix = direction?.arrowRotationDeg != null
+    val isLost = peerState == PeerState.LOST || peerState == PeerState.NOT_MUTUAL
 
     Column(modifier.fillMaxSize().background(SynaBg)) {
         TrackHeader(
             name = name,
-            canChat = friendId != null,
+            canChat = contact != null,
             onExit = onExit,
-            onChat = { friendId?.let(onOpenChat) },
+            onChat = { onOpenChat(friendId) },
         )
 
         Column(
@@ -152,24 +115,28 @@ fun MapTrackMode(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            if (peer == null) {
+            if (contact == null) {
                 UnknownPeerState(onExit = onExit)
             } else {
-                TrackCompass(peer = peer, headingDeg = headingDeg)
+                TrackCompass(
+                    direction = direction,
+                    peerState = peerState,
+                    lastFixAt = lastFixAt,
+                )
 
                 Text(
-                    text = trackGuidance(peer, headingDeg),
+                    text = trackGuidance(direction, name),
                     style = SynaType.Body,
-                    color = if (peer.hasFix) SynaTextHi else SynaTextLo,
+                    color = if (hasFix) SynaTextHi else SynaTextLo,
                     textAlign = TextAlign.Center,
                 )
 
-                TrackReadouts(peer = peer)
+                TrackReadouts(direction = direction, accuracyM = accuracyM)
 
-                if (peer.isLost && peer.fix != null && peer.fix.fixTime > 0L) {
+                if (isLost && lastFixAt != null && lastFixAt > 0L) {
                     Text(
                         text = "Last fix " +
-                            Format.shortAgo(peer.fix.fixTime, System.currentTimeMillis()),
+                            Format.shortAgo(lastFixAt, System.currentTimeMillis()),
                         style = SynaType.Caption,
                         color = SynaTextLo,
                     )
@@ -186,7 +153,7 @@ fun MapTrackMode(
                 TrackActions(
                     onChat = {
                         haptics.tap()
-                        friendId?.let(onOpenChat)
+                        onOpenChat(friendId)
                     },
                     onPing = {
                         haptics.confirm()
@@ -276,33 +243,33 @@ private fun TrackHeader(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun TrackCompass(peer: TrackedPeer, headingDeg: Float) {
-    // Live fixes arrive every few seconds; tween the bearing and distance so the
+private fun TrackCompass(
+    direction: FriendDirection?,
+    peerState: PeerState,
+    lastFixAt: Long?,
+) {
+    // Live fixes arrive every few seconds; tween the arrow and distance so the
     // glow glides instead of jumping. The data source itself is untouched.
-    val animatedBearing by animateFloatAsState(
-        targetValue = peer.bearingDeg ?: 0f,
+    val animatedRotation by animateFloatAsState(
+        targetValue = direction?.arrowRotationDeg ?: 0f,
         animationSpec = tween(durationMillis = 600),
-        label = "trackBearing",
+        label = "trackRotation",
     )
     val animatedDistance by animateFloatAsState(
-        targetValue = (peer.distanceMeters ?: 0.0).toFloat(),
+        targetValue = (direction?.distanceM ?: 0.0).toFloat(),
         animationSpec = tween(durationMillis = 600),
         label = "trackDistance",
     )
-    val relative = if (peer.hasFix) {
-        RadarMath.relativeAngle(animatedBearing, headingDeg)
-    } else {
-        0f
-    }
-    val maxDistance = maxOf(peer.distanceMeters ?: 0.0, 75.0).toFloat()
-    val freshness = remember(peer.fix?.fixTime) { fixFreshness(peer.fix?.fixTime) }
+    val distance = direction?.distanceM?.toFloat()
+    val hasFix = direction?.arrowRotationDeg != null
+    val freshness = remember(lastFixAt) { fixFreshness(lastFixAt) }
 
     RadiantGlow(
-        bearingRelativeDeg = relative,
-        distanceMeters = if (peer.hasFix) animatedDistance else null,
-        maxDistanceMeters = maxDistance,
-        stateColor = peerStateColor(peer.state),
-        hasFix = peer.hasFix,
+        bearingRelativeDeg = animatedRotation,
+        distanceMeters = if (distance != null) animatedDistance else null,
+        maxDistanceMeters = maxOf(distance ?: 0f, 75f),
+        stateColor = peerStateColor(peerState),
+        hasFix = hasFix,
         freshness = freshness,
         modifier = Modifier
             .widthIn(max = 340.dp)
@@ -323,23 +290,23 @@ private fun fixFreshness(fixTime: Long?): Float {
 }
 
 @Composable
-private fun TrackReadouts(peer: TrackedPeer) {
+private fun TrackReadouts(direction: FriendDirection?, accuracyM: Float?) {
     val animatedDistance by animateFloatAsState(
-        targetValue = (peer.distanceMeters ?: 0.0).toFloat(),
+        targetValue = (direction?.distanceM ?: 0.0).toFloat(),
         animationSpec = tween(durationMillis = 600),
         label = "readoutDistance",
     )
     val animatedBearing by animateFloatAsState(
-        targetValue = peer.bearingDeg ?: 0f,
+        targetValue = direction?.bearingDeg ?: 0f,
         animationSpec = tween(durationMillis = 600),
         label = "readoutBearing",
     )
-    val distance = if (peer.distanceMeters != null) {
+    val distance = if (direction?.distanceM != null) {
         Format.distanceParts(animatedDistance.toDouble())
     } else {
         null
     }
-    val bearing = if (peer.bearingDeg != null) animatedBearing else null
+    val bearing = if (direction?.bearingDeg != null) animatedBearing else null
 
     Column(
         Modifier.fillMaxWidth(),
@@ -364,7 +331,7 @@ private fun TrackReadouts(peer: TrackedPeer) {
             )
         }
         Text(
-            text = peer.accuracyM?.let { "±${it.toInt()} m accuracy" } ?: "No accuracy reported",
+            text = accuracyM?.let { "±${it.toInt()} m accuracy" } ?: "No accuracy reported",
             style = SynaType.Caption,
             color = SynaTextLo,
         )
