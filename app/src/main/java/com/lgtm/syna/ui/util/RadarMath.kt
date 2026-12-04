@@ -1,6 +1,5 @@
 package com.lgtm.syna.ui.util
 
-import androidx.compose.ui.geometry.Offset
 import com.lgtm.core.model.GeoFix
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -27,14 +26,6 @@ object RadarMath {
         val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
         val deg = Math.toDegrees(atan2(y, x))
         return ((deg + 360.0) % 360.0).toFloat()
-    }
-
-    /** Bearing minus heading, wrapped to -180..180. */
-    fun relativeAngle(bearingDeg: Float, headingDeg: Float): Float {
-        var d = (bearingDeg - headingDeg) % 360f
-        if (d > 180f) d -= 360f
-        if (d < -180f) d += 360f
-        return d
     }
 
     /** Haversine distance between two fixes, in metres. */
@@ -64,27 +55,6 @@ object RadarMath {
     /** 8-point long rose for guidance copy: 42 -> "Northeast". */
     fun cardinalLong(deg: Float): String =
         CARDINALS_8[(normalize(deg) / 45f).roundToInt() % CARDINALS_8.size]
-
-    /**
-     * Project a peer onto the offline map as a fraction of the viewport.
-     *
-     * Centre is "you" at (0.5, 0.58); north is up. The distance ratio is clamped
-     * to 0.12..0.42 of the viewport so near pins stay readable and far pins stay
-     * inside the canvas.
-     */
-    fun projectToMap(bearingDeg: Float, distanceMeters: Double, maxMeters: Double): Offset {
-        val centreX = 0.5f
-        val centreY = 0.58f
-        val radius = if (maxMeters > 0.0) {
-            (distanceMeters / maxMeters).toFloat().coerceIn(0.12f, 0.42f)
-        } else {
-            0.12f
-        }
-        val angle = Math.toRadians(normalize(bearingDeg).toDouble())
-        val x = centreX + sin(angle).toFloat() * radius
-        val y = centreY - cos(angle).toFloat() * radius
-        return Offset(x.coerceIn(0.08f, 0.92f), y.coerceIn(0.08f, 0.92f))
-    }
 
     private fun normalize(deg: Float): Float = ((deg % 360f) + 360f) % 360f
 }
