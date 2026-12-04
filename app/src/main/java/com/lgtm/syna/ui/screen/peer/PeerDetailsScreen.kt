@@ -80,16 +80,16 @@ fun PeerDetailsScreen(
     onTrack: () -> Unit,
 ) {
     val vm: PeerDetailsViewModel = viewModel(key = "peer-${peer.value}") {
-        PeerDetailsViewModel(container.contacts, container.network, container.location, peer)
+        PeerDetailsViewModel(container.contacts, container.network, container.locations, container.location, peer)
     }
     val peers by vm.peers.collectAsStateWithLifecycle()
-    val locations by vm.lastLocations.collectAsStateWithLifecycle()
+    val lastLocation by vm.lastLocation.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
     val friend by vm.friend.collectAsStateWithLifecycle()
 
     val contact = friend
     val state = peers[peer] ?: PeerState.LOST
-    val fix = locations[peer]
+    val fix = lastLocation?.fix
     val myFix = myLocation
     val distance = if (myFix != null && fix != null) {
         RadarMath.distanceMeters(myFix, fix)

@@ -106,6 +106,8 @@ fun ProfileTab(
             container.accountId,
             container.contacts,
             container.network,
+            container.chat,
+            container.locations,
             container.location,
         )
     }
@@ -323,7 +325,7 @@ private fun StatsRow(
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         StatCell(
-            label = "Messages",
+            label = "Threads",
             value = messageCount.toString(),
             caption = "on this device",
             modifier = Modifier.weight(1f),

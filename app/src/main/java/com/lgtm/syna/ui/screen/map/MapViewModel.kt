@@ -3,13 +3,15 @@ package com.lgtm.syna.ui.screen.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.FriendLastLocation
 import com.lgtm.core.data.repository.ContactRepository
+import com.lgtm.core.data.repository.LastKnownLocationRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
-import com.lgtm.core.network.fake.FakeSynaNetwork
+import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.HeadingSource
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
@@ -20,17 +22,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class MapViewModel(
-    private val network: FakeSynaNetwork,
+    private val network: SynaNetwork,
     location: LocationSource,
     heading: HeadingSource,
     contacts: ContactRepository,
+    lastKnownLocations: LastKnownLocationRepository,
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
-    val lastLocations: StateFlow<Map<PeerId, GeoFix>> = network.lastLocations
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Latest saved fix per contact, joined to contacts by friend id in the UI. */
+    val locations: StateFlow<Map<UUID, FriendLastLocation>> = lastKnownLocations.observeLastKnownLocations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val headingDeg: StateFlow<Float> = heading.heading()
         .map { it.azimuthDeg }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
@@ -44,7 +52,7 @@ class MapViewModel(
     val pingStatus: StateFlow<String?> = _pingStatus.asStateFlow()
 
     /**
-     * Broadcast the current fix through the existing location API. Only 1:1
+     * Broadcast the current fix through the real location API. Only 1:1
      * sends produce delivery reports, so the status reports nodes reached and
      * never claims an ACK.
      */

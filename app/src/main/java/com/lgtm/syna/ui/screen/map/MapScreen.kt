@@ -86,12 +86,12 @@ fun MapTab(
     onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: MapViewModel = viewModel {
-        MapViewModel(container.network, container.location, container.heading, container.contacts)
+        MapViewModel(container.network, container.location, container.heading, container.contacts, container.locations)
     }
     val my by vm.myLocation.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
     val friends by vm.friends.collectAsStateWithLifecycle()
-    val locations by vm.lastLocations.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
     val heading by vm.headingDeg.collectAsStateWithLifecycle()
     val pingStatus by vm.pingStatus.collectAsStateWithLifecycle()
     val haptics = Haptics.remember()
@@ -111,13 +111,17 @@ fun MapTab(
     }
 
     val trackedId = trackedPeer
+    // Track still speaks peer ids; Phase 6 will rework it around friend ids.
+    val trackFixes = friends.mapNotNull { contact ->
+        locations[contact.friend.friendId]?.fix?.let { contact.activePeerId to it }
+    }.toMap()
     if (trackedId != null) {
         MapTrackMode(
             peerId = PeerId(trackedId),
             myLocation = my,
             headingDeg = heading,
             friends = friends,
-            locations = locations,
+            locations = trackFixes,
             peers = peers,
             pingStatus = pingStatus,
             onPing = { vm.ping() },
@@ -129,7 +133,7 @@ fun MapTab(
 
     val myFix = my
     val pins = friends.map { contact ->
-        val fix = locations[contact.activePeerId]
+        val fix = locations[contact.friend.friendId]?.fix
         val distance = if (myFix != null && fix != null) RadarMath.distanceMeters(myFix, fix) else null
         val bearing = if (myFix != null && fix != null) RadarMath.bearingDeg(myFix, fix) else null
         MapPinData(

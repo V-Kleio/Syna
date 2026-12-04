@@ -119,12 +119,11 @@ fun HomeScreen(
             container.location,
             container.identity,
             container.accountId,
-            container.trustStore,
             container.contacts,
             container.chat,
+            container.locations,
         )
     }
-    LaunchedEffect(Unit) { vm.start() }
     var tabIndex by rememberSaveable { mutableIntStateOf(HomeTab.CHATS.ordinal) }
     val tab = HomeTab.entries[tabIndex]
 
@@ -293,7 +292,7 @@ private fun ChatsTab(
     val peers by vm.peers.collectAsStateWithLifecycle()
     val latest by vm.latest.collectAsStateWithLifecycle()
     val friends by vm.friends.collectAsStateWithLifecycle()
-    val locations by vm.lastLocations.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
     val checkInMessage by vm.checkInMessage.collectAsStateWithLifecycle()
 
@@ -354,7 +353,7 @@ private fun ChatsTab(
                 ) {
                     items(visible, key = { it.friend.friendId.toString() }) { contact ->
                         val state = peers[contact.activePeerId] ?: PeerState.LOST
-                        val fix = locations[contact.activePeerId]
+                        val fix = locations[contact.friend.friendId]?.fix
                         val distance = if (myFix != null && fix != null) {
                             RadarMath.distanceMeters(myFix, fix)
                         } else {

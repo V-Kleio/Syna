@@ -2,14 +2,16 @@ package com.lgtm.syna.ui.screen.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
+import com.lgtm.core.data.repository.LastKnownLocationRepository
 import com.lgtm.core.data.repository.ProfileRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.IdentityManager
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.fake.FakeSynaNetwork
+import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import com.lgtm.syna.ui.util.IdentityFormat
 import com.lgtm.syna.ui.util.ProfileStats
@@ -34,15 +36,17 @@ class ProfileViewModel(
     private val identity: IdentityManager,
     private val accountId: String,
     contacts: ContactRepository,
-    network: FakeSynaNetwork,
+    network: SynaNetwork,
+    chat: ChatRepository,
+    lastKnownLocations: LastKnownLocationRepository,
     location: LocationSource,
 ) : ViewModel() {
 
     val status: StateFlow<NetworkStatus> = network.status
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
 
-    /** Real scripted transcript size; 0 when nothing has been exchanged yet. */
-    val messageCount: StateFlow<Int> = network.transcript
+    /** One entry per conversation with a message; the UI labels this as threads. */
+    val messageCount: StateFlow<Int> = chat.observeLatestDirectMessages()
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -56,22 +60,22 @@ class ProfileViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
-     * Closest fix among peers that are actually live. LOST and NOT_MUTUAL fixes are
-     * excluded so the `live fix` caption is always true.
+     * Closest fix among contacts that are actually live. LOST and NOT_MUTUAL fixes
+     * are excluded so the `live fix` caption is always true.
      */
     val nearestMeters: StateFlow<Double?> = combine(
-        network.lastLocations,
+        contacts.observeContacts(),
+        lastKnownLocations.observeLastKnownLocations(),
         network.peers,
         myLocation,
-    ) { locations, states, mine ->
-        val liveFixes = locations
-            .filterKeys { peer ->
-                when (states[peer]) {
-                    PeerState.SECURED, PeerState.CONNECTING, PeerState.DISCOVERED -> true
-                    PeerState.LOST, PeerState.NOT_MUTUAL, null -> false
-                }
+    ) { contacts, locations, states, mine ->
+        val liveFixes = contacts.mapNotNull { contact ->
+            val live = when (states[contact.activePeerId]) {
+                PeerState.SECURED, PeerState.CONNECTING, PeerState.DISCOVERED -> true
+                PeerState.LOST, PeerState.NOT_MUTUAL, null -> false
             }
-            .values
+            if (live) locations[contact.friend.friendId]?.fix else null
+        }
         ProfileStats.nearestMeters(mine, liveFixes)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

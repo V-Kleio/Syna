@@ -9,20 +9,20 @@ import com.lgtm.core.data.model.MessageDelivery
 import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
+import com.lgtm.core.data.repository.LastKnownLocationRepository
 import com.lgtm.core.data.repository.MessageDeliveryRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
-import com.lgtm.core.network.fake.FakeSynaNetwork
+import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,8 +32,9 @@ class ChatViewModel(
     contacts: ContactRepository,
     private val chat: ChatRepository,
     deliveries: MessageDeliveryRepository,
-    private val network: FakeSynaNetwork,
+    private val network: SynaNetwork,
     location: LocationSource,
+    locations: LastKnownLocationRepository,
     val friendId: UUID,
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
@@ -57,10 +58,10 @@ class ChatViewModel(
         .map<GeoFix, GeoFix?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The contact's last shared fix; null until the radio delivers one. */
-    val peerFix: StateFlow<GeoFix?> = combine(network.lastLocations, friend) { locations, contact ->
-        contact?.let { locations[it.activePeerId] }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The contact's last saved fix; null until the radio delivers one. */
+    val peerFix: StateFlow<GeoFix?> = locations.observeLastKnownLocation(friendId)
+        .map { it?.fix }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _actionStatus = MutableStateFlow<String?>(null)
 

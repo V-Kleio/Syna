@@ -106,6 +106,7 @@ fun ChatScreen(
             container.deliveries,
             container.network,
             container.location,
+            container.locations,
             friendId,
         )
     }

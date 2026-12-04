@@ -90,7 +90,16 @@ fun SettingsScreen(
     onWipeComplete: () -> Unit,
 ) {
     val vm: SettingsViewModel = viewModel {
-        SettingsViewModel(container.identity, container.accountId, container.network, container.location)
+        SettingsViewModel(
+            container.identity,
+            container.accountId,
+            container.profile,
+            container.network,
+            container.contacts,
+            container.chat,
+            container.locations,
+            container.location,
+        )
     }
     val status by vm.status.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
@@ -172,8 +181,8 @@ fun SettingsScreen(
             InfoRow(
                 glyph = SynaGlyphKind.Folder,
                 title = "Local transcript",
-                subtitle = "Not persisted yet",
-                value = "$messageCount messages",
+                subtitle = "Saved on this device",
+                value = "$messageCount threads",
             )
             MenuDivider()
             DangerRow(
