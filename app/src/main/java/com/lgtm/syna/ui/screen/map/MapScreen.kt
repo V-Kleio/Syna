@@ -68,6 +68,7 @@ import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
+import com.lgtm.syna.ui.util.fixIn
 import kotlin.math.roundToInt
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -113,7 +114,7 @@ fun MapTab(
     val trackedId = trackedPeer
     // Track still speaks peer ids; Phase 6 will rework it around friend ids.
     val trackFixes = friends.mapNotNull { contact ->
-        locations[contact.friend.friendId]?.fix?.let { contact.activePeerId to it }
+        contact.fixIn(locations)?.let { contact.activePeerId to it }
     }.toMap()
     if (trackedId != null) {
         MapTrackMode(
@@ -133,7 +134,7 @@ fun MapTab(
 
     val myFix = my
     val pins = friends.map { contact ->
-        val fix = locations[contact.friend.friendId]?.fix
+        val fix = contact.fixIn(locations)
         val distance = if (myFix != null && fix != null) RadarMath.distanceMeters(myFix, fix) else null
         val bearing = if (myFix != null && fix != null) RadarMath.bearingDeg(myFix, fix) else null
         MapPinData(

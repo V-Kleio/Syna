@@ -96,6 +96,7 @@ import com.lgtm.syna.ui.theme.SynaType
 import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
+import com.lgtm.syna.ui.util.fixIn
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -353,7 +354,7 @@ private fun ChatsTab(
                 ) {
                     items(visible, key = { it.friend.friendId.toString() }) { contact ->
                         val state = peers[contact.activePeerId] ?: PeerState.LOST
-                        val fix = locations[contact.friend.friendId]?.fix
+                        val fix = contact.fixIn(locations)
                         val distance = if (myFix != null && fix != null) {
                             RadarMath.distanceMeters(myFix, fix)
                         } else {

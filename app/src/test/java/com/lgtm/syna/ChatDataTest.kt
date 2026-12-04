@@ -36,6 +36,23 @@ class ChatDataTest {
     }
 
     @Test
+    fun theLatestMapCountsThreadsNotIndividualMessages() = runBlocking {
+        val repository = FakeChatRepository()
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+
+        repository.enqueueDirectMessage(first, "First thread, old message")
+        repository.enqueueDirectMessage(first, "First thread, new message")
+        repository.enqueueDirectMessage(second, "Second thread")
+
+        val latest = repository.observeLatestDirectMessages().first()
+
+        // Two conversations, three messages: the UI stat is a thread count.
+        assertEquals(2, latest.size)
+        assertEquals("First thread, new message", latest.getValue(first).bodyText)
+    }
+
+    @Test
     fun enqueueFailureIsSurfacedAndLeavesTheTimelineEmpty() = runBlocking {
         val repository = FakeChatRepository().apply {
             enqueueFailure = IllegalArgumentException("Contact does not exist")

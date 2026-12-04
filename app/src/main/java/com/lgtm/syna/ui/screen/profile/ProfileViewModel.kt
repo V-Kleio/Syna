@@ -15,6 +15,7 @@ import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import com.lgtm.syna.ui.util.IdentityFormat
 import com.lgtm.syna.ui.util.ProfileStats
+import com.lgtm.syna.ui.util.liveContactFixes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -69,14 +70,7 @@ class ProfileViewModel(
         network.peers,
         myLocation,
     ) { contacts, locations, states, mine ->
-        val liveFixes = contacts.mapNotNull { contact ->
-            val live = when (states[contact.activePeerId]) {
-                PeerState.SECURED, PeerState.CONNECTING, PeerState.DISCOVERED -> true
-                PeerState.LOST, PeerState.NOT_MUTUAL, null -> false
-            }
-            if (live) locations[contact.friend.friendId]?.fix else null
-        }
-        ProfileStats.nearestMeters(mine, liveFixes)
+        ProfileStats.nearestMeters(mine, liveContactFixes(contacts, locations, states))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The real local contact count; never hardcoded in the UI. */

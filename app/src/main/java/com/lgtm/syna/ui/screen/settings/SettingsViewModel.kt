@@ -16,6 +16,7 @@ import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import com.lgtm.syna.ui.util.IdentityFormat
 import com.lgtm.syna.ui.util.RadarMath
+import com.lgtm.syna.ui.util.liveContactFixes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -78,13 +79,8 @@ class SettingsViewModel(
         if (mine == null) {
             null
         } else {
-            contacts.mapNotNull { contact ->
-                val live = when (states[contact.activePeerId]) {
-                    PeerState.SECURED, PeerState.CONNECTING, PeerState.DISCOVERED -> true
-                    PeerState.LOST, PeerState.NOT_MUTUAL, null -> false
-                }
-                if (live) locations[contact.friend.friendId]?.fix else null
-            }.maxOfOrNull { fix -> RadarMath.distanceMeters(mine, fix) }
+            liveContactFixes(contacts, locations, states)
+                .maxOfOrNull { fix -> RadarMath.distanceMeters(mine, fix) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
