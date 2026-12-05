@@ -46,6 +46,7 @@ import com.lgtm.syna.ui.components.ChatBubble
 import com.lgtm.syna.ui.components.FloatingNavItem
 import com.lgtm.syna.ui.components.FloatingNavPill
 import com.lgtm.syna.ui.components.FriendPin
+import com.lgtm.syna.ui.components.PresenceDot
 import com.lgtm.syna.ui.components.RadiantGlow
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
@@ -55,6 +56,7 @@ import com.lgtm.syna.ui.screen.home.ChatRow
 import com.lgtm.syna.ui.screen.home.EmptyFilterState
 import com.lgtm.syna.ui.screen.home.HomeStatusBanner
 import com.lgtm.syna.ui.screen.home.NoContactsState
+import com.lgtm.syna.ui.screen.map.NearbyChip
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
@@ -98,6 +100,8 @@ fun DebugGalleryScreen(onBack: () -> Unit) {
             item { ChatRowsSection() }
             item { StatusBannerSection() }
             item { MapPinsSection() }
+            item { PresenceDotsSection() }
+            item { MapChipsSection() }
             item { TrackGlowSection() }
             item { EmptyStatesSection() }
             item { NavigationSection() }
@@ -155,6 +159,65 @@ private fun StatusBannerSection() {
             onReview = {},
             onDismiss = {},
         )
+    }
+}
+
+@Composable
+private fun PresenceDotsSection() {
+    GallerySection(
+        title = "Status dots",
+        variants = PeerState.entries.map {
+            GalleryVariant(it.name, it, "PresenceDot · peerState = ${it.name}")
+        },
+    ) { state ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PresenceDot(state = state, ring = SynaBg)
+            Text(text = state.name, style = SynaType.Caption, color = SynaTextLo)
+        }
+    }
+}
+
+@Composable
+private fun MapChipsSection() {
+    val variants = listOf(
+        GalleryVariant("Nearby", "nearby", "NearbyChip · liveCount = 3"),
+        GalleryVariant("No nodes", "empty", "NearbyChip · empty + Pair + dismiss"),
+        GalleryVariant("Dismissed", "dismissed", "NearbyChip · empty + dismissed (renders nothing)"),
+    )
+    GallerySection(title = "Map chips", variants = variants) { kind ->
+        when (kind) {
+            "nearby" -> NearbyChip(
+                liveCount = 3,
+                empty = false,
+                dismissed = false,
+                onPair = {},
+                onDismiss = {},
+            )
+            "empty" -> NearbyChip(
+                liveCount = 0,
+                empty = true,
+                dismissed = false,
+                onPair = {},
+                onDismiss = {},
+            )
+            else -> {
+                NearbyChip(
+                    liveCount = 0,
+                    empty = true,
+                    dismissed = true,
+                    onPair = {},
+                    onDismiss = {},
+                )
+                Text(
+                    text = "(hidden when dismissed)",
+                    style = SynaType.Caption,
+                    color = SynaTextLo,
+                )
+            }
+        }
     }
 }
 
