@@ -59,7 +59,7 @@ fun PresenceDot(
     state: PeerState,
     modifier: Modifier = Modifier,
     size: Dp = 10.dp,
-    shape: Shape = RoundedCornerShape(2.dp),
+    shape: Shape = CircleShape,
     ring: Color? = null,
     ringWidth: Dp = 2.dp,
     color: Color = peerStateColor(state),
