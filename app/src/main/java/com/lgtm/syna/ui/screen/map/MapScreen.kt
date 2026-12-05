@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -105,6 +107,7 @@ fun MapTab(
 
     var trackedFriendId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
+    var emptyHintDismissed by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
@@ -236,19 +239,7 @@ fun MapTab(
                     .padding(end = 16.dp, bottom = if (selected != null) 200.dp else 92.dp),
             )
 
-            if (pins.isEmpty()) {
-                SynaState(
-                    kind = SynaStateKind.Empty,
-                    title = "No nearby nodes",
-                    body = "Pair a friend with their QR code to see them on the map.",
-                    actionLabel = "Pair with QR",
-                    onAction = onOpenPair,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth()
-                        .padding(horizontal = 32.dp),
-                )
-            } else if (projectedPins.isEmpty()) {
+            if (pins.isNotEmpty() && projectedPins.isEmpty()) {
                 Text(
                     text = "Waiting for location fixes",
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
@@ -275,6 +266,10 @@ fun MapTab(
 
         NearbyChip(
             liveCount = liveCount,
+            empty = pins.isEmpty(),
+            dismissed = emptyHintDismissed,
+            onPair = onOpenPair,
+            onDismiss = { emptyHintDismissed = true },
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
@@ -288,24 +283,61 @@ fun MapTab(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun NearbyChip(liveCount: Int, modifier: Modifier = Modifier) {
+internal fun NearbyChip(
+    liveCount: Int,
+    empty: Boolean,
+    dismissed: Boolean,
+    onPair: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (empty && dismissed) return
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .clip(shape)
             .background(SynaSurfaceHigh.copy(alpha = 0.92f))
             .border(1.dp, SynaHairlineSoft, shape)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .heightIn(min = 36.dp)
+            .then(if (empty) Modifier.clickable(onClick = onPair) else Modifier)
+            .padding(
+                start = 12.dp,
+                end = if (empty) 2.dp else 10.dp,
+                top = 6.dp,
+                bottom = 6.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(6.dp).background(SynaTealMuted, CircleShape))
+        Box(
+            Modifier
+                .size(6.dp)
+                .background(if (empty) SynaLost else SynaTealMuted, CircleShape),
+        )
         Text(
-            text = "Nearby · $liveCount",
+            text = if (empty) "No nearby nodes" else "Nearby · $liveCount",
             style = SynaType.Caption,
             color = SynaTextLo,
             maxLines = 1,
         )
+        if (empty) {
+            Text(
+                text = "Pair",
+                style = SynaType.Label,
+                color = SynaGlowBright,
+                maxLines = 1,
+            )
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onDismiss)
+                    .semantics { contentDescription = "Dismiss map hint" },
+                contentAlignment = Alignment.Center,
+            ) {
+                SynaGlyph(SynaGlyphKind.Close, size = 14.dp, tint = SynaTextLo)
+            }
+        }
     }
 }
 
