@@ -48,6 +48,46 @@ sealed interface Outgoing {
         val accuracyM: Float,
         val fixTime: Long,
     ) : Outgoing
+
+    /**
+     * One chunk of one file. [attachmentId] is stable for every chunk; [messageId] is the
+     * chat message that owns it. The peer ACKs [chunkId], never the whole file at once.
+     */
+    data class Attachment(
+        val attachmentId: String,
+        val messageId: String,
+        val fileName: String,
+        val mimeType: String,
+        val byteSize: Long,
+        val sha256: String,
+        val index: Int,
+        val count: Int,
+        val data: ByteArray,
+        val sentAt: Long,
+    ) : Outgoing {
+        init {
+            require(attachmentId.isNotBlank() && attachmentId.length <= 64) { "Invalid attachment id" }
+            require(messageId.isNotBlank() && messageId.length <= 64) { "Invalid attachment message id" }
+            require(fileName.isNotBlank() && fileName.length <= 255) { "Invalid attachment name" }
+            require(mimeType.isNotBlank() && mimeType.length <= 100) { "Invalid attachment MIME type" }
+            require(byteSize in 1..MAX_ATTACHMENT_BYTES) { "Invalid attachment size" }
+            require(count in 1..MAX_CHUNKS) { "Invalid attachment chunk count" }
+            require(index in 0 until count) { "Invalid attachment chunk index" }
+            require(data.isNotEmpty() && data.size <= MAX_CHUNK_BYTES) { "Invalid attachment chunk size" }
+            require(sentAt > 0L) { "Invalid attachment timestamp" }
+            require(sha256.length == 64 && sha256.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+                "Invalid attachment hash"
+            }
+        }
+
+        val chunkId: String get() = "att:$attachmentId:$index"
+
+        companion object {
+            const val MAX_CHUNK_BYTES = 32 * 1024
+            const val MAX_ATTACHMENT_BYTES = 25L * 1024 * 1024
+            const val MAX_CHUNKS = 800
+        }
+    }
 }
 
 /** Everything here is already decrypted and authenticated (from W2 on). */
@@ -68,6 +108,22 @@ sealed interface Incoming {
         val accuracyM: Float,
         val fixTime: Long,
     ) : Incoming
+
+    data class Attachment(
+        override val from: PeerId,
+        val attachmentId: String,
+        val messageId: String,
+        val fileName: String,
+        val mimeType: String,
+        val byteSize: Long,
+        val sha256: String,
+        val index: Int,
+        val count: Int,
+        val data: ByteArray,
+        val sentAt: Long,
+    ) : Incoming {
+        val chunkId: String get() = "att:$attachmentId:$index"
+    }
 }
 
 sealed interface SendResult {
