@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lgtm.core.data.integration.ChatConnection
 import com.lgtm.core.data.integration.FriendFinder
+import com.lgtm.core.data.model.AttachmentPolicy
+import com.lgtm.core.data.model.AttachmentStatus
+import com.lgtm.core.data.model.AttachmentChunk
 import com.lgtm.core.data.model.DeliveryKey
 import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.Friend
@@ -40,6 +43,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -293,6 +298,56 @@ class ChatRepositoryTest {
         assertTrue(chat.searchMessages("north", offset = 0, pageSize = 10).first().hits.isEmpty())
     }
 
+    @Test
+    fun storesAttachmentChunksAndReassemblesTheFile() = withChat { fixture ->
+        val (_, _, chat, friend, _, _) = fixture
+        val bytes = jpegBytes(70_000)
+        val message = chat.enqueueAttachment(friend.friendId, "photo.jpg", "image/jpeg", bytes)
+        val attachment = checkNotNull(message.attachment)
+        assertEquals(AttachmentStatus.PENDING, attachment.status)
+        assertEquals(3, attachment.chunkCount)
+
+        val pending = chat.pendingAttachmentChunks(friend.friendId)
+        assertEquals(listOf(0, 1, 2), pending.map { it.index })
+        assertArrayEquals(bytes, chat.attachmentBytes(attachment.id))
+
+        pending.forEach { chat.acknowledgeAttachmentChunk(attachment.id, it.index, 1_000L) }
+        val stored = chat.observeAttachments(friend.friendId).first().getValue(message.messageId)
+        assertEquals(AttachmentStatus.SENT, stored?.status)
+        assertEquals(bytes.size.toLong(), stored?.transferredBytes)
+    }
+
+    @Test
+    fun storesIncomingAttachmentChunksAndVerifiesTheHash() = withChat { fixture ->
+        val (_, _, chat, friend, peer, _) = fixture
+        val bytes = jpegBytes(70_000)
+        val attachmentId = UUID.randomUUID()
+        val messageId = UUID.randomUUID()
+        val hash = AttachmentPolicy.sha256(bytes)
+        val count = AttachmentPolicy.chunkCount(bytes.size.toLong())
+        val chunks = (0 until count).map { index ->
+            val start = index * AttachmentPolicy.CHUNK_BYTES
+            val end = minOf(start + AttachmentPolicy.CHUNK_BYTES, bytes.size)
+            AttachmentChunk(
+                attachmentId, messageId, "photo.jpg", "image/jpeg", bytes.size.toLong(), hash,
+                index, count, bytes.copyOfRange(start, end), 7_000L,
+            )
+        }
+
+        val first = chat.saveIncomingAttachmentChunk(peer, chunks.first(), 8_000L)
+        assertNotNull(first)
+        assertTrue(first?.complete == false)
+        val middle = chat.saveIncomingAttachmentChunk(peer, chunks[1], 8_000L)
+        assertTrue(middle?.complete == false)
+        val last = chat.saveIncomingAttachmentChunk(peer, chunks.last(), 8_000L)
+        assertTrue(last?.complete == true)
+
+        val stored = chat.observeDirectMessages(friend.friendId).first().last()
+        assertEquals(messageId, stored.messageId)
+        assertEquals(AttachmentStatus.RECEIVED, stored.attachment?.status)
+        assertArrayEquals(bytes, chat.attachmentBytes(attachmentId))
+    }
+
     private fun withChat(block: suspend (ChatFixture) -> Unit) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "syna-chat-test-${UUID.randomUUID()}.db"
@@ -312,6 +367,15 @@ class ChatRepositoryTest {
         } finally {
             database.close()
             context.deleteDatabase(name)
+        }
+    }
+
+    private fun jpegBytes(size: Int): ByteArray = ByteArray(size) { index ->
+        when (index) {
+            0 -> 0xFF.toByte()
+            1 -> 0xD8.toByte()
+            2 -> 0xFF.toByte()
+            else -> 0
         }
     }
 
