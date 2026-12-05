@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
+import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
@@ -192,8 +194,10 @@ fun PairScreen(
                 mode = mode,
                 onSelect = { mode = it },
                 modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 280.dp)
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+                    .padding(top = 8.dp, bottom = 16.dp),
             )
         }
     }
@@ -205,12 +209,13 @@ private fun PairModeSwitch(
     onSelect: (PairMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(30.dp)
     Row(
         modifier
             .clip(shape)
-            .background(SynaSurfaceHigh)
-            .padding(4.dp),
+            .background(SynaSurfaceHigh.copy(alpha = 0.94f))
+            .border(1.dp, SynaHairlineSoft, shape)
+            .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PairSegment(
@@ -241,8 +246,8 @@ private fun PairSegment(
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) SynaSurfaceHighest else Color.Transparent)
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (selected) SynaGlow else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -251,12 +256,12 @@ private fun PairSegment(
         SynaGlyph(
             kind = kind,
             size = 18.dp,
-            tint = if (selected) SynaTextHi else SynaTextLo,
+            tint = if (selected) SynaOnGlow else SynaTextLo,
         )
         Text(
             text = label,
             style = LabelStyle,
-            color = if (selected) SynaTextHi else SynaTextLo,
+            color = if (selected) SynaOnGlow else SynaTextLo,
             maxLines = 1,
         )
     }
