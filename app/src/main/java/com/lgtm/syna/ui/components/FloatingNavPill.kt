@@ -52,14 +52,14 @@ fun FloatingNavPill(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(30.dp)
     Row(
         modifier
-            .shadow(elevation = 14.dp, shape = shape, clip = false)
+            .shadow(elevation = 18.dp, shape = shape, clip = false)
             .clip(shape)
             .background(SynaSurfaceHigh.copy(alpha = 0.94f))
             .border(1.dp, SynaHairlineSoft, shape)
-            .padding(4.dp),
+            .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,12 +83,12 @@ fun FloatingNavPill(
 
             Box(
                 Modifier
-                    .size(width = 56.dp, height = 44.dp)
+                    .size(width = 60.dp, height = 48.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                     }
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(bubble)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
