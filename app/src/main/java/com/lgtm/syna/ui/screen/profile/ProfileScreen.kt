@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -41,13 +40,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
@@ -56,18 +53,15 @@ import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
-import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
-import com.lgtm.syna.ui.util.Format
 import kotlinx.coroutines.delay
 
 private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
@@ -76,7 +70,6 @@ private val BodyStyle = SynaType.Body
 private val LabelStyle = SynaType.Label
 private val MonoMetaStyle = SynaType.MonoMeta
 private val CaptionStyle = SynaType.Caption
-private val StatValueStyle = SynaType.DisplayNumber
 
 /**
  * Login is a full-screen route owned by SynaNav. HomeScreen composes ProfileTab
@@ -88,9 +81,9 @@ val LocalOpenLogin = staticCompositionLocalOf<() -> Unit> { {} }
 /**
  * Profile is tab 2 (`You`) of the three-tab shell (PLAN-ADDITIONS §3.2).
  *
- * It answers “who am I on this mesh?” with the identity block, live personal stats,
- * peer ID, callsign editing, and the single link to Settings. Technical node data
- * stays in Settings; there is no RF telemetry, storage, or destructive action here.
+ * It answers “who am I on this mesh?” with the identity block, peer ID, callsign
+ * editing, and the single link to Settings. Technical node data stays in Settings;
+ * there is no RF telemetry, storage, or destructive action here.
  */
 @Composable
 fun ProfileTab(
@@ -106,25 +99,12 @@ fun ProfileTab(
             container.profile,
             container.identity,
             container.accountId,
-            container.contacts,
-            container.network,
-            container.chat,
-            container.locations,
-            container.location,
         )
     }
-    val status by vm.status.collectAsStateWithLifecycle()
-    val messageCount by vm.messageCount.collectAsStateWithLifecycle()
-    val friendCount by vm.friendCount.collectAsStateWithLifecycle()
-    val securedCount by vm.securedCount.collectAsStateWithLifecycle()
-    val nearestMeters by vm.nearestMeters.collectAsStateWithLifecycle()
-
     val hasIdentity = vm.hasIdentity()
     val callsign = displayName.trim().ifBlank { "Local Node" }
-    val online = status is NetworkStatus.Running
     val peerIdShort = remember { vm.peerIdShort() }
     val fullPeerId = remember { vm.fullPeerId() }
-    val handle = remember { vm.handle() }
     val openLogin = LocalOpenLogin.current
 
     val clipboard = LocalClipboardManager.current
@@ -152,9 +132,6 @@ fun ProfileTab(
             } else {
                 IdentityBlock(
                     callsign = callsign,
-                    handle = handle ?: "@node",
-                    online = online,
-                    securedCount = securedCount,
                 )
 
                 PeerIdRow(
@@ -164,13 +141,6 @@ fun ProfileTab(
                         fullPeerId?.let { clipboard.setText(AnnotatedString(it)) }
                         copied = true
                     },
-                )
-
-                StatsRow(
-                    messageCount = messageCount,
-                    friendCount = friendCount,
-                    securedCount = securedCount,
-                    nearestMeters = nearestMeters,
                 )
 
                 ShowQrButton(onClick = onOpenPair)
@@ -190,14 +160,6 @@ fun ProfileTab(
             LocalSignInRow(onClick = openLogin)
 
             LocalNote()
-
-            Text(
-                text = "Syna · local only",
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                style = CaptionStyle,
-                color = SynaLine,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 
@@ -224,9 +186,6 @@ fun ProfileTab(
 @Composable
 private fun IdentityBlock(
     callsign: String,
-    handle: String,
-    online: Boolean,
-    securedCount: Int,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         InitialsAvatar(
@@ -249,22 +208,6 @@ private fun IdentityBlock(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(text = handle, style = CaptionStyle, color = SynaTealMuted)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .background(if (online) SynaTealMuted else SynaLost, CircleShape),
-                )
-                Text(
-                    text = if (online) "Online · $securedCount secured" else "Offline",
-                    style = CaptionStyle,
-                    color = SynaTextLo,
-                )
-            }
         }
     }
 }
@@ -311,59 +254,6 @@ private fun PeerIdRow(
                 )
             }
         }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Personal stats
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun StatsRow(
-    messageCount: Int,
-    friendCount: Int,
-    securedCount: Int,
-    nearestMeters: Double?,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        StatCell(
-            label = "Threads",
-            value = messageCount.toString(),
-            caption = "on this device",
-            modifier = Modifier.weight(1f),
-        )
-        StatCell(
-            label = "Friends",
-            value = friendCount.toString(),
-            caption = "$securedCount secured",
-            modifier = Modifier.weight(1f),
-        )
-        StatCell(
-            label = "Nearest",
-            value = nearestMeters?.let { Format.distance(it) } ?: "—",
-            caption = if (nearestMeters != null) "live fix" else "no fix",
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun StatCell(
-    label: String,
-    value: String,
-    caption: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = label, style = CaptionStyle, color = SynaLost)
-        Text(
-            text = value,
-            style = StatValueStyle,
-            color = SynaTextHi,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(text = caption, style = CaptionStyle, color = SynaTextLo)
     }
 }
 
