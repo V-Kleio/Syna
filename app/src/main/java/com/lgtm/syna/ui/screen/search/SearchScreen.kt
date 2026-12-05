@@ -201,7 +201,7 @@ private fun SearchHeader(onBack: () -> Unit) {
 
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
             .fillMaxWidth()
@@ -286,7 +286,7 @@ private fun ResultRow(hit: SearchHit, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -25,9 +25,8 @@ import com.lgtm.syna.ui.theme.SynaType
 fun QrCard(payload: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         color = SynaSurfaceLow,
-        border = BorderStroke(1.dp, SynaHairlineSoft),
     ) {
         Text(
             text = payload,

@@ -58,8 +58,8 @@ sealed interface PairState {
     data class Error(val message: String) : PairState
 }
 
-private val PanelShape = RoundedCornerShape(12.dp)
-private val FieldShape = RoundedCornerShape(8.dp)
+private val PanelShape = RoundedCornerShape(20.dp)
+private val FieldShape = RoundedCornerShape(14.dp)
 private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
 private val LabelStyle = SynaType.BodyMd.copy(
     fontSize = 12.sp,
@@ -121,7 +121,6 @@ private fun ShowPanel(
             .fillMaxWidth()
             .clip(PanelShape)
             .background(SynaSurface)
-            .border(1.dp, SynaHairline, PanelShape)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -188,7 +187,6 @@ private fun ScanPanel(
             .fillMaxWidth()
             .clip(PanelShape)
             .background(SynaSurface)
-            .border(1.dp, SynaHairline, PanelShape)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

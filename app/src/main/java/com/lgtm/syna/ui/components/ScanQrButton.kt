@@ -26,7 +26,7 @@ fun ScanQrButton(
     modifier: Modifier = Modifier,
     text: String = "Scan a friend's QR",
     onClick: (() -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
     containerColor: Color = SynaSurfaceHigh,
     contentColor: Color = SynaTextHi,
 ) {

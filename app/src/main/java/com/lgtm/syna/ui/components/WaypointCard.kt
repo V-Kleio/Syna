@@ -64,8 +64,7 @@ fun WaypointCard(
         modifier = modifier
             .fillMaxWidth(0.88f)
             .clip(shape)
-            .background(SynaSurface)
-            .border(1.dp, SynaHairline, shape),
+            .background(SynaSurface),
     ) {
         Box(Modifier.fillMaxWidth().height(144.dp).background(Color(0xFF181D28))) {
             Canvas(Modifier.fillMaxSize()) {
@@ -165,7 +164,7 @@ fun WaypointCard(
                 }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(SynaGlowBright)
                         .clickable(onClick = onTrack)
                         .padding(horizontal = 12.dp, vertical = 8.dp),

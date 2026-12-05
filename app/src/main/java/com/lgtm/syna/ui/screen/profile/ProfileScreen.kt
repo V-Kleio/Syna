@@ -53,12 +53,14 @@ import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaOnBrightTeal
+import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaSurface
+import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTealMuted
@@ -230,7 +232,7 @@ private fun IdentityBlock(
         InitialsAvatar(
             name = callsign,
             size = 72.dp,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             background = SynaSurfaceHighest,
             contentColor = SynaTextHi,
             ring = SynaTealMuted.copy(alpha = 0.35f),
@@ -297,7 +299,7 @@ private fun PeerIdRow(
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable(onClick = onCopy)
                     .semantics { contentDescription = "Copy peer ID" },
                 contentAlignment = Alignment.Center,
@@ -374,17 +376,17 @@ private fun ShowQrButton(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SynaGlowBright)
+            .height(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(SynaGlow)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        SynaGlyph(SynaGlyphKind.Qr, size = 18.dp, tint = SynaOnBrightTeal)
+        SynaGlyph(SynaGlyphKind.Qr, size = 18.dp, tint = SynaOnGlow)
         Spacer(Modifier.width(8.dp))
-        Text(text = "Show QR", style = LabelStyle, color = SynaOnBrightTeal)
+        Text(text = "Show QR", style = LabelStyle, color = SynaOnGlow)
     }
 }
 
@@ -397,17 +399,17 @@ private fun TextAction(
     Row(
         Modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SynaGlyph(kind, size = 18.dp, tint = SynaGlowBright)
+        SynaGlyph(kind, size = 18.dp, tint = SynaTextLo)
         Text(
             text = label,
             style = LabelStyle,
-            color = SynaGlowBright,
+            color = SynaTextHi,
         )
     }
 }
@@ -424,7 +426,7 @@ private fun SettingsRow(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SynaGlyph(SynaGlyphKind.Tune, size = 20.dp, tint = SynaGlowBright)
+            SynaGlyph(SynaGlyphKind.Tune, size = 20.dp, tint = SynaTextLo)
             Column(Modifier.weight(1f)) {
                 Text(text = "Node & settings", style = LabelStyle, color = SynaTextHi)
                 Text(
@@ -492,8 +494,8 @@ private fun NoIdentityPanel(onCreateIdentity: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SynaSurfaceLow)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SynaSurfaceHigh)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -506,19 +508,19 @@ private fun NoIdentityPanel(onCreateIdentity: () -> Unit) {
         Row(
             Modifier
                 .padding(top = 8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SynaGlowBright)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SynaGlow)
                 .clickable(onClick = onCreateIdentity)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = "Create identity",
                 style = LabelStyle,
-                color = SynaOnBrightTeal,
+                color = SynaOnGlow,
             )
-            SynaGlyph(SynaGlyphKind.ArrowForward, size = 16.dp, tint = SynaOnBrightTeal)
+            SynaGlyph(SynaGlyphKind.ArrowForward, size = 16.dp, tint = SynaOnGlow)
         }
     }
 }
@@ -563,14 +565,14 @@ private fun EditCallsignDialog(
 
 @Composable
 private fun CallsignField(value: String, onValueChange: (String) -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(52.dp)
             .clip(shape)
-            .background(SynaSurfaceHighest.copy(alpha = 0.6f))
-            .border(1.dp, SynaLine.copy(alpha = 0.6f), shape)
+            .background(SynaSurface)
+            .border(1.dp, SynaHairlineSoft, shape)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {

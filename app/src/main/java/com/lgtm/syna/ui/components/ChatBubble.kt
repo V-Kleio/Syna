@@ -57,9 +57,9 @@ fun ChatBubble(
     onLongPress: (() -> Unit)? = null,
 ) {
     val bubbleShape = if (fromMe) {
-        RoundedCornerShape(topStart = 16.dp, topEnd = 2.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
     } else {
-        RoundedCornerShape(topStart = 2.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+        RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
     }
     val longPressModifier = if (onLongPress != null) {
         Modifier
@@ -92,13 +92,8 @@ fun ChatBubble(
                 modifier = longPressModifier,
                 shape = bubbleShape,
                 color = if (fromMe) SynaBubbleMine else SynaSurface,
-                border = if (fromMe) {
-                    BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
-                } else {
-                    BorderStroke(1.dp, SynaHairlineSoft)
-                },
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
                     if (!fromMe && senderName != null) {
                         Text(
                             text = senderName,

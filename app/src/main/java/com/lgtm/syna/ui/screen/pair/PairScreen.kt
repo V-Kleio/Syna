@@ -43,11 +43,13 @@ import com.lgtm.syna.ui.components.PairingPanel
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
+import com.lgtm.syna.ui.theme.SynaOnGlow
+import com.lgtm.syna.ui.theme.SynaSurfaceHigh
+import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
@@ -108,7 +110,7 @@ fun PairScreen(
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -203,12 +205,11 @@ private fun PairModeSwitch(
     onSelect: (PairMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
             .clip(shape)
-            .background(SynaSurfaceLow)
-            .border(1.dp, SynaHairline, shape)
+            .background(SynaSurfaceHigh)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -240,8 +241,8 @@ private fun PairSegment(
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) SynaGlowBright else Color.Transparent)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) SynaSurfaceHighest else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -250,12 +251,12 @@ private fun PairSegment(
         SynaGlyph(
             kind = kind,
             size = 18.dp,
-            tint = if (selected) SynaOnBrightTeal else SynaTextLo,
+            tint = if (selected) SynaTextHi else SynaTextLo,
         )
         Text(
             text = label,
             style = LabelStyle,
-            color = if (selected) SynaOnBrightTeal else SynaTextHi,
+            color = if (selected) SynaTextHi else SynaTextLo,
             maxLines = 1,
         )
     }
@@ -266,9 +267,8 @@ private fun NoIdentityPanel(onCreateIdentity: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SynaSurfaceLow)
-            .border(1.dp, SynaHairline, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(SynaSurfaceHigh)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -285,15 +285,15 @@ private fun NoIdentityPanel(onCreateIdentity: () -> Unit) {
         Row(
             Modifier
                 .padding(top = 8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SynaGlowBright)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SynaGlow)
                 .clickable(onClick = onCreateIdentity)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = "Create identity", style = LabelStyle, color = SynaOnBrightTeal)
-            SynaGlyph(SynaGlyphKind.ArrowForward, size = 16.dp, tint = SynaOnBrightTeal)
+            Text(text = "Create identity", style = LabelStyle, color = SynaOnGlow)
+            SynaGlyph(SynaGlyphKind.ArrowForward, size = 16.dp, tint = SynaOnGlow)
         }
     }
 }

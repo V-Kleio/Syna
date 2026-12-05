@@ -164,7 +164,7 @@ fun MapTrackMode(
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onExit)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
@@ -172,7 +172,7 @@ fun MapTrackMode(
                     Text(
                         text = "Back to map",
                         style = SynaType.Label,
-                        color = SynaGlowBright,
+                        color = SynaTextHi,
                     )
                 }
             }
@@ -407,7 +407,7 @@ private fun TrackButton(
     border: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .height(48.dp)

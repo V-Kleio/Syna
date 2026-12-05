@@ -290,7 +290,7 @@ fun MapTab(
 
 @Composable
 private fun NearbyChip(liveCount: Int, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .clip(shape)
@@ -379,7 +379,7 @@ private fun YouPin(headingDeg: Float) {
 
 @Composable
 private fun MapRecenter(onRecenter: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .size(44.dp)
@@ -405,15 +405,14 @@ private fun SelectedPeerDrawer(
     onChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(20.dp)
     val accent = stateColor(pin.state)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(SynaSurfaceHigh)
-            .border(1.dp, SynaHairlineSoft, shape)
-            .padding(16.dp),
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
@@ -528,7 +527,7 @@ private fun androidx.compose.foundation.layout.RowScope.DrawerAction(
     onClick: () -> Unit,
     border: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
             .weight(weight)

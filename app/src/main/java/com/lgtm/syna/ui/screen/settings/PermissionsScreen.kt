@@ -45,9 +45,10 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaLost
-import com.lgtm.syna.ui.theme.SynaOnBrightTeal
+import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
@@ -235,19 +236,19 @@ private fun OpenSettingsButton(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SynaGlowBright)
+            .height(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(SynaGlow)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        SynaGlyph(SynaGlyphKind.Tune, size = 18.dp, tint = SynaOnBrightTeal)
+        SynaGlyph(SynaGlyphKind.Tune, size = 18.dp, tint = SynaOnGlow)
         Spacer(Modifier.width(8.dp))
         Text(
             text = "Open app settings",
             style = LabelStyle,
-            color = SynaOnBrightTeal,
+            color = SynaOnGlow,
         )
     }
 }

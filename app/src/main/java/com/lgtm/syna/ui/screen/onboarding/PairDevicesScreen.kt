@@ -44,8 +44,9 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.screen.pair.PairViewModel
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaOnBrightTeal
+import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
@@ -94,7 +95,7 @@ fun PairDevicesScreen(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -106,13 +107,13 @@ fun PairDevicesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "Welcome, $name",
-                        style = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                        style = SynaType.LargeTitle,
                         color = SynaTextHi,
                     )
                     Text(
@@ -148,20 +149,20 @@ fun PairDevicesScreen(
                 ) {
                     Button(
                         onClick = onDone,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SynaGlowBright,
-                            contentColor = SynaOnBrightTeal,
+                            containerColor = SynaGlow,
+                            contentColor = SynaOnGlow,
                         ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) {
                         Text(
                             text = "Enter Mesh",
                             style = SynaType.Label,
                         )
                         Spacer(Modifier.size(8.dp))
-                        SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
+                        SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnGlow)
                     }
                 }
             }
@@ -192,14 +193,14 @@ private fun PairActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        SynaGlyph(glyph, size = 22.dp, tint = SynaGlowBright)
+        SynaGlyph(glyph, size = 22.dp, tint = SynaTextLo)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

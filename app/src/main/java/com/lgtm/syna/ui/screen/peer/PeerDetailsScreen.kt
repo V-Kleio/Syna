@@ -42,9 +42,11 @@ import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
+import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
@@ -306,8 +308,8 @@ private fun ActionRow(onTrack: () -> Unit, onOpenChat: () -> Unit) {
         ActionButton(
             label = "Track on map",
             kind = SynaGlyphKind.Navigation,
-            container = SynaGlowBright,
-            content = SynaOnBrightTeal,
+            container = SynaGlow,
+            content = SynaOnGlow,
             modifier = Modifier.weight(1f),
             onClick = onTrack,
         )
@@ -333,7 +335,7 @@ private fun ActionButton(
     border: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .height(48.dp)

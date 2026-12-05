@@ -64,11 +64,12 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaDanger
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
-import com.lgtm.syna.ui.theme.SynaOnBrightTeal
-import com.lgtm.syna.ui.theme.SynaSurfaceHighest
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
+import com.lgtm.syna.ui.theme.SynaOnGlow
+import com.lgtm.syna.ui.theme.SynaSurface
+import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
@@ -245,7 +246,7 @@ private fun PasswordField(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
 
     BasicTextField(
         value = password,
@@ -256,12 +257,12 @@ private fun PasswordField(
         interactionSource = interaction,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SynaSurfaceHighest.copy(alpha = 0.60f), shape)
+                    .background(SynaSurface, shape)
                     .border(1.dp, if (focused) SynaGlowBright else SynaHairline, shape)
                     .padding(start = 14.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -288,21 +289,21 @@ private fun UnlockButton(state: UnlockState, enabled: Boolean, onUnlock: () -> U
     Button(
         onClick = onUnlock,
         enabled = enabled && state == UnlockState.Idle,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = SynaGlowBright,
-            contentColor = SynaOnBrightTeal,
-            disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
-            disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.60f),
+            containerColor = SynaGlow,
+            contentColor = SynaOnGlow,
+            disabledContainerColor = SynaGlow.copy(alpha = 0.35f),
+            disabledContentColor = SynaOnGlow.copy(alpha = 0.60f),
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
         if (state == UnlockState.Unlocking) {
             SynaGlyph(
                 SynaGlyphKind.Sync,
                 size = 18.dp,
-                tint = SynaOnBrightTeal,
+                tint = SynaOnGlow,
                 modifier = Modifier.rotate(spinAngle()),
             )
             Spacer(Modifier.width(8.dp))
@@ -310,7 +311,7 @@ private fun UnlockButton(state: UnlockState, enabled: Boolean, onUnlock: () -> U
         } else {
             Text(text = "Unlock", style = LabelStyle)
             Spacer(Modifier.width(8.dp))
-            SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnBrightTeal)
+            SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnGlow)
         }
     }
 }
@@ -328,8 +329,8 @@ private fun MissingIdentityPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SynaSurfaceLow)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SynaSurfaceHigh)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -350,8 +351,7 @@ private fun MissingIdentityPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, SynaHairline, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(enabled = !resetting, onClick = onReset)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -388,7 +388,7 @@ private fun BackRow(onBack: () -> Unit) {
         Box(
             Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onBack)
                 .semantics { contentDescription = "Back" },
             contentAlignment = Alignment.Center,

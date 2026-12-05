@@ -227,7 +227,7 @@ private fun HomeStatusBanner(
             text = "Review",
             modifier = Modifier
                 .heightIn(min = 44.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onReview)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             style = SynaType.Label,
@@ -469,7 +469,7 @@ private fun ChatsHeader(
                 Box(
                     Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onSearchToggle)
                         .semantics {
                             contentDescription = if (searchOpen) "Close search" else "Search chats"
@@ -895,8 +895,8 @@ private fun PairingFab(
                     scaleX = pressScale
                     scaleY = pressScale
                 }
-                .shadow(12.dp, RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp))
+                .shadow(12.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(SynaGlow)
                 .clickable(
                     interactionSource = interaction,
