@@ -60,6 +60,13 @@ class AttachmentPolicyTest {
         assertTrue(hash.matches(Regex("[0-9a-f]{64}")))
     }
 
+    @Test
+    fun everyHashStaysAt64CharactersForHighBytes() {
+        val hash = AttachmentPolicy.sha256(ByteArray(256) { it.toByte() })
+        assertEquals(64, hash.length)
+        assertTrue(hash.matches(Regex("[0-9a-f]{64}")))
+    }
+
     private fun jpeg(size: Int): ByteArray = ByteArray(size) { index ->
         when (index) {
             0 -> 0xFF.toByte()

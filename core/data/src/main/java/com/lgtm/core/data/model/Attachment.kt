@@ -103,7 +103,8 @@ object AttachmentPolicy {
         if (byteSize <= 0L) 0 else ((byteSize + CHUNK_BYTES - 1) / CHUNK_BYTES).toInt()
 
     fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     /**
      * Validates name, MIME, size and the leading bytes. Throws [IllegalArgumentException]
