@@ -50,8 +50,11 @@ class MessageNotifier(context: Context) {
 
         val contentIntent = PendingIntent.getActivity(
             appContext,
-            0,
-            Intent(appContext, MainActivity::class.java),
+            friendId.hashCode(),
+            Intent(appContext, MainActivity::class.java).apply {
+                putExtra(EXTRA_CHAT_FRIEND_ID, friendId.toString())
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -73,8 +76,9 @@ class MessageNotifier(context: Context) {
         }
     }
 
-    private companion object {
-        const val CHANNEL_ID = "messages"
-        const val CHANNEL_NAME = "Messages"
+    companion object {
+        const val EXTRA_CHAT_FRIEND_ID = "com.lgtm.syna.extra.CHAT_FRIEND_ID"
+        private const val CHANNEL_ID = "messages"
+        private const val CHANNEL_NAME = "Messages"
     }
 }

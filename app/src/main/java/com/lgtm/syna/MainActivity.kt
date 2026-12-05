@@ -1,10 +1,13 @@
 package com.lgtm.syna
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
+import com.lgtm.syna.notify.MessageNotifier
 import com.lgtm.syna.ui.theme.SynaTheme
 
 /**
@@ -15,8 +18,13 @@ import com.lgtm.syna.ui.theme.SynaTheme
  * If your theme function has another name, use that name here.
  */
 class MainActivity : ComponentActivity() {
+
+    // A notification tap can arrive before or after Compose is attached.
+    private val pendingChatId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingChatId.value = intent.chatId()
         // Syna is always dark: light system-bar icons regardless of the device theme.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -24,8 +32,20 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             SynaTheme {
-                SynaApp()
+                SynaApp(
+                    openChatId = pendingChatId.value,
+                    onChatOpened = { pendingChatId.value = null },
+                )
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingChatId.value = intent.chatId()
+    }
+
+    private fun Intent.chatId(): String? =
+        getStringExtra(MessageNotifier.EXTRA_CHAT_FRIEND_ID)
 }

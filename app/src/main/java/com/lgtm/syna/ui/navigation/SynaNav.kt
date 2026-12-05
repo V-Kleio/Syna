@@ -74,7 +74,12 @@ object Routes {
 }
 
 @Composable
-fun SynaNav(container: AppContainer, session: AccountSession) {
+fun SynaNav(
+    container: AppContainer,
+    session: AccountSession,
+    openChatId: String? = null,
+    onChatOpened: () -> Unit = {},
+) {
     val navController = rememberNavController()
 
     // The display name comes from the unlocked profile. A local override keeps the
@@ -112,13 +117,35 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                 val route = navController.currentDestination?.route
                 // Registration now lands on the pair step; "Enter Mesh" owns the
                 // transition from there so the QR hand-off is not skipped.
-                if (route != Routes.HOME && route != Routes.ONBOARDING_PAIR_ROUTE) {
+                if (route != Routes.HOME && route != Routes.ONBOARDING_PAIR_ROUTE && route != Routes.CHAT) {
                     navController.navigate(Routes.HOME) {
                         popUpTo(navController.graph.id) { inclusive = true }
                     }
                 }
             }
         }
+    }
+
+    // A notification tap carries a friend id. Wait for the account to unlock, then
+    // build a Home base under the chat so back never returns to the splash/login.
+    LaunchedEffect(session, openChatId) {
+        if (session !is AccountSession.Unlocked || openChatId == null) return@LaunchedEffect
+        val friendId = runCatching { UUID.fromString(openChatId) }.getOrNull()
+        if (friendId == null) {
+            onChatOpened()
+            return@LaunchedEffect
+        }
+        val route = navController.currentDestination?.route
+        if (route != Routes.HOME && route != Routes.CHAT && route != Routes.ONBOARDING_PAIR_ROUTE) {
+            navController.navigate(Routes.HOME) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+        navController.navigate(Routes.chat(friendId)) {
+            launchSingleTop = true
+            popUpTo(Routes.HOME) { inclusive = false }
+        }
+        onChatOpened()
     }
     val openLogin: () -> Unit = remember(navController) {
         { navController.navigate(Routes.LOGIN) { launchSingleTop = true } }

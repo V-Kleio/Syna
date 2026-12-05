@@ -29,7 +29,10 @@ import com.lgtm.syna.ui.navigation.SynaNav
 import com.lgtm.syna.ui.screen.launch.LaunchScreen
 
 @Composable
-fun SynaApp() {
+fun SynaApp(
+    openChatId: String? = null,
+    onChatOpened: () -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val container = remember { AppContainer(context.applicationContext) }
@@ -81,7 +84,12 @@ fun SynaApp() {
     }
 
     Box(Modifier.fillMaxSize()) {
-        SynaNav(container, session)
+        SynaNav(
+            container = container,
+            session = session,
+            openChatId = openChatId,
+            onChatOpened = onChatOpened,
+        )
         if (showLaunch) {
             LaunchScreen(onDone = { showLaunch = false })
         }
