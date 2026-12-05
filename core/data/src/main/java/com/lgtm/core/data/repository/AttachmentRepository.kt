@@ -1,0 +1,47 @@
+package com.lgtm.core.data.repository
+
+import com.lgtm.core.data.model.Attachment
+import com.lgtm.core.data.model.AttachmentChunk
+import com.lgtm.core.data.model.Message
+import com.lgtm.core.model.PeerId
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/** Attachment metadata, content and chunk progress for the unlocked account. */
+interface AttachmentRepository {
+    /** Observed attachments for one friend's conversation, keyed by message id. */
+    fun observeAttachments(friendId: UUID): Flow<Map<UUID, Attachment>>
+
+    /**
+     * Validates, stores and queues one outgoing file. One attachment per message; the
+     * returned message has no delivery row because the attachment worker owns transport.
+     */
+    suspend fun enqueueAttachment(friendId: UUID, fileName: String, mimeType: String, bytes: ByteArray): Message
+
+    /** Reassembles the stored chunks; null when the file is incomplete or the account is locked. */
+    suspend fun attachmentBytes(attachmentId: UUID): ByteArray?
+
+    /** Outgoing chunks that have not been acknowledged, oldest attachment first. */
+    suspend fun pendingAttachmentChunks(friendId: UUID): List<AttachmentChunk>
+
+    /** Applies a peer ACK for one chunk and marks the file SENT when all chunks are done. */
+    suspend fun acknowledgeAttachmentChunk(attachmentId: UUID, chunkIndex: Int, receivedAtMs: Long)
+
+    /**
+     * Stores one incoming chunk after validating its metadata. The first chunk creates the
+     * message and attachment; the last verifies SHA-256 and returns [complete] true.
+     */
+    suspend fun saveIncomingAttachmentChunk(
+        from: PeerId,
+        chunk: AttachmentChunk,
+        receivedAtMs: Long,
+    ): IncomingAttachmentSaved?
+}
+
+data class IncomingAttachmentSaved(
+    val friendId: UUID,
+    val displayName: String,
+    val messageId: UUID,
+    val fileName: String,
+    val complete: Boolean,
+)

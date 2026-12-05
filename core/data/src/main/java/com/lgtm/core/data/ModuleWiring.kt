@@ -6,6 +6,7 @@ import com.lgtm.core.data.integration.FriendFinder
 import com.lgtm.core.data.local.SynaDatabase
 import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.repository.ChatRepository
+import com.lgtm.core.data.repository.AttachmentRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LOCAL_ACCOUNT_ID
 import com.lgtm.core.data.repository.LastKnownLocationRepository
@@ -37,6 +38,8 @@ object ModuleWiring {
     fun contacts(context: Context): ContactRepository = repositories(context).contacts
 
     fun chat(context: Context): ChatRepository = repositories(context).chat
+
+    fun attachments(context: Context): AttachmentRepository = repositories(context).chat
 
     fun deliveries(context: Context): MessageDeliveryRepository = repositories(context).chat
 
