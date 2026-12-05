@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.data.repository.ProfileRepository
 import com.lgtm.core.network.api.IdentityManager
-import com.lgtm.syna.ui.util.IdentityFormat
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -30,12 +29,6 @@ class SettingsViewModel(
     fun setLocationSharing(enabled: Boolean) {
         viewModelScope.launch { profile.setLocationSharingEnabled(enabled) }
     }
-
-    /**
-     * First 8 public-key bytes, uppercase and grouped in fours
-     * (`F92A-88C1-4B90-E07F`). An em dash keeps the row honest before onboarding.
-     */
-    fun peerIdHex(): String = IdentityFormat.publicKeyId(identity, accountId) ?: "—"
 
     /** The only supported destructive action: removes the local identity key. */
     fun wipe() = identity.wipe(accountId)

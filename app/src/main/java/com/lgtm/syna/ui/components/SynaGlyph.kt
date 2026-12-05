@@ -90,6 +90,7 @@ enum class SynaGlyphKind {
     KeyOff,
     DeleteSweep,
     Copy,
+    Edit,
     Straighten,
     Campaign,
     Volume,
@@ -530,6 +531,13 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
         SynaGlyphKind.Copy -> {
             g.rect(8.5f, 8.5f, 20.5f, 20.5f, 2f)
             g.rect(3.5f, 3.5f, 15.5f, 15.5f, 2f)
+        }
+
+        SynaGlyphKind.Edit -> {
+            g.line(4f, 20f, 16f, 8f)
+            g.line(8f, 22f, 20f, 10f)
+            g.line(4f, 20f, 8f, 22f)
+            g.line(16f, 8f, 20f, 10f)
         }
 
         SynaGlyphKind.Straighten -> {

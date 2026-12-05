@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
@@ -132,9 +134,6 @@ fun ProfileTab(
             } else {
                 IdentityBlock(
                     callsign = callsign,
-                )
-
-                PeerIdRow(
                     peerIdShort = peerIdShort ?: "—",
                     copied = copied,
                     onCopy = {
@@ -145,9 +144,7 @@ fun ProfileTab(
 
                 ShowQrButton(onClick = onOpenPair)
 
-                TextAction(
-                    label = "Edit callsign",
-                    kind = SynaGlyphKind.Badge,
+                EditCallsignRow(
                     onClick = {
                         draft = displayName
                         editOpen = true
@@ -155,9 +152,22 @@ fun ProfileTab(
                 )
             }
 
-            SettingsRow(onClick = onOpenSettings)
-
-            LocalSignInRow(onClick = openLogin)
+            Column {
+                Text(
+                    text = "Menu",
+                    style = CaptionStyle,
+                    color = SynaTextLo,
+                )
+                ProfileMenuRow(
+                    title = "Node & settings",
+                    onClick = onOpenSettings,
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
+                ProfileMenuRow(
+                    title = "Local sign-in",
+                    onClick = openLogin,
+                )
+            }
 
             LocalNote()
         }
@@ -186,6 +196,9 @@ fun ProfileTab(
 @Composable
 private fun IdentityBlock(
     callsign: String,
+    peerIdShort: String,
+    copied: Boolean,
+    onCopy: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         InitialsAvatar(
@@ -199,7 +212,7 @@ private fun IdentityBlock(
         )
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = callsign,
@@ -208,50 +221,32 @@ private fun IdentityBlock(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Peer ID
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PeerIdRow(
-    peerIdShort: String,
-    copied: Boolean,
-    onCopy: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Row(
-            Modifier.fillMaxWidth().height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Fingerprint, size = 16.dp, tint = SynaLost)
-            Text(text = "Peer ID", style = LabelStyle, color = SynaTextLo)
-            Text(
-                text = peerIdShort,
-                modifier = Modifier.weight(1f),
-                style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onCopy)
-                    .semantics { contentDescription = "Copy peer ID" },
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                SynaGlyph(
-                    kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
-                    size = 18.dp,
-                    tint = if (copied) SynaGlowBright else SynaTextLo,
+                Text(
+                    text = peerIdShort,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MonoMetaStyle,
+                    color = SynaTextLo,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onCopy)
+                        .semantics { contentDescription = "Copy peer ID" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(
+                        kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
+                        size = 16.dp,
+                        tint = if (copied) SynaGlowBright else SynaTextLo,
+                    )
+                }
             }
         }
     }
@@ -281,98 +276,57 @@ private fun ShowQrButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun TextAction(
-    label: String,
-    kind: SynaGlyphKind,
+private fun EditCallsignRow(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Edit callsign",
+            modifier = Modifier.weight(1f),
+            style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
+            color = SynaTextHi,
+        )
+        SynaGlyph(SynaGlyphKind.Edit, size = 18.dp, tint = SynaTextLo)
+    }
+}
+
+@Composable
+private fun ProfileMenuRow(
+    title: String,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(kind, size = 18.dp, tint = SynaTextLo)
         Text(
-            text = label,
-            style = LabelStyle,
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
             color = SynaTextHi,
         )
-    }
-}
-
-@Composable
-private fun SettingsRow(onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .clickable(onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Tune, size = 20.dp, tint = SynaTextLo)
-            Column(Modifier.weight(1f)) {
-                Text(text = "Node & settings", style = LabelStyle, color = SynaTextHi)
-                Text(
-                    text = "Identity, sharing, permissions, data",
-                    style = CaptionStyle,
-                    color = SynaLost,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
-        }
-    }
-}
-
-@Composable
-private fun LocalSignInRow(onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .clickable(onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Lock, size = 20.dp, tint = SynaTextLo)
-            Column(Modifier.weight(1f)) {
-                Text(text = "Local sign-in", style = LabelStyle, color = SynaTextHi)
-                Text(
-                    text = "Continue with this key or replace it",
-                    style = CaptionStyle,
-                    color = SynaLost,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
-        }
+        SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
     }
 }
 
 @Composable
 private fun LocalNote() {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SynaGlyph(SynaGlyphKind.Lock, size = 14.dp, tint = SynaLost)
-        Text(
-            text = "Profile data stays on this device. Syna has no account server.",
-            style = CaptionStyle,
-            color = SynaLost,
-        )
-    }
+    Text(
+        text = "Profile data stays on this device. Syna has no account server.",
+        style = CaptionStyle,
+        color = SynaLost,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -426,31 +380,38 @@ private fun EditCallsignDialog(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = SynaSurface,
-        titleContentColor = SynaTextHi,
-        textContentColor = SynaTextLo,
-        title = { Text("Edit callsign") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CallsignField(value = draft, onValueChange = onDraftChange)
-                Text(
-                    text = "Changes your label and QR name. Your peer ID and key do not change.",
-                    style = CaptionStyle,
-                    color = SynaTextLo,
-                )
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(SynaSurfaceHigh)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(text = "Edit callsign", style = SynaType.HeadlineSm, color = SynaTextHi)
+            CallsignField(value = draft, onValueChange = onDraftChange)
+            Text(
+                text = "Changes your label and QR name. Your peer ID and key do not change.",
+                style = CaptionStyle,
+                color = SynaTextLo,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) { Text("Cancel", color = SynaTextLo) }
+                TextButton(onClick = onSave, enabled = draft.isNotBlank()) {
+                    Text("Save", color = if (draft.isNotBlank()) SynaGlowBright else SynaLost)
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onSave, enabled = draft.isNotBlank()) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        }
+    }
 }
 
 @Composable

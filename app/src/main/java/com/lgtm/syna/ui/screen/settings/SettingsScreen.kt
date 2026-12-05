@@ -73,7 +73,6 @@ private val InnerShape = RoundedCornerShape(12.dp)
 @Composable
 fun SettingsScreen(
     container: AppContainer,
-    displayName: String,
     onBack: () -> Unit,
     onOpenPermissions: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
@@ -88,25 +87,9 @@ fun SettingsScreen(
     }
     val locationSharing by vm.locationSharing.collectAsStateWithLifecycle()
 
-    val peerIdHex = remember { vm.peerIdHex() }
-
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
-    var keyCopied by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(keyCopied) {
-        if (keyCopied) {
-            delay(1_500)
-            keyCopied = false
-        }
-    }
-
-    val copyKey: () -> Unit = {
-        clipboard.setText(AnnotatedString(peerIdHex))
-        keyCopied = true
-    }
 
     Column(
         Modifier
@@ -122,18 +105,8 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 40.dp),
         ) {
-            IdentityRow(
-                callsign = displayName,
-                peerIdHex = peerIdHex,
-                copied = keyCopied,
-                onCopy = copyKey,
-            )
-
-            Spacer(Modifier.height(20.dp))
-
             SectionLabel("Network")
             ToggleRow(
-                glyph = SynaGlyphKind.NearMe,
                 title = "Share my location",
                 subtitle = "Broadcasts to secured friends",
                 checked = locationSharing,
@@ -141,7 +114,6 @@ fun SettingsScreen(
             )
             MenuDivider()
             LinkRow(
-                glyph = SynaGlyphKind.Shield,
                 title = "Radio & permissions",
                 onClick = onOpenPermissions,
             )
@@ -150,7 +122,6 @@ fun SettingsScreen(
                 Spacer(Modifier.height(20.dp))
                 SectionLabel("Developer")
                 LinkRow(
-                    glyph = SynaGlyphKind.Tune,
                     title = "Debug states",
                     onClick = onOpenDebug,
                 )
@@ -241,74 +212,6 @@ private fun SettingsHeader(onBack: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// Identity
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun IdentityRow(
-    callsign: String,
-    peerIdHex: String,
-    copied: Boolean,
-    onCopy: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        InitialsAvatar(
-            name = callsign,
-            size = 56.dp,
-            shape = RoundedCornerShape(16.dp),
-            background = SynaSurfaceHigh,
-            contentColor = SynaTextHi,
-            ring = SynaHairlineSoft,
-            ringWidth = 1.dp,
-        )
-        Column(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = callsign,
-                style = SynaType.HeadlineSm,
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(text = "peer", style = SynaType.Caption, color = SynaTextLo)
-                Text(
-                    text = peerIdHex,
-                    modifier = Modifier.weight(1f),
-                    style = SynaType.MonoMeta,
-                    color = SynaTextHi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(InnerShape)
-                        .clickable(onClick = onCopy)
-                        .semantics { contentDescription = "Copy peer ID" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SynaGlyph(
-                        kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
-                        size = 18.dp,
-                        tint = if (copied) SynaGlowBright else SynaTextLo,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Flat menu rows
 // ---------------------------------------------------------------------------
 
@@ -327,7 +230,6 @@ private fun MenuDivider() {
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 52.dp)
             .height(1.dp)
             .background(SynaHairlineSoft),
     )
@@ -335,7 +237,6 @@ private fun MenuDivider() {
 
 @Composable
 private fun ToggleRow(
-    glyph: SynaGlyphKind,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -346,7 +247,6 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
@@ -366,7 +266,6 @@ private fun ToggleRow(
 
 @Composable
 private fun LinkRow(
-    glyph: SynaGlyphKind,
     title: String,
     onClick: () -> Unit,
 ) {
@@ -379,7 +278,6 @@ private fun LinkRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
         Text(
             text = title,
             modifier = Modifier.weight(1f),
@@ -405,7 +303,6 @@ private fun DangerRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(SynaGlyphKind.DeleteSweep, size = 20.dp, tint = SynaDanger)
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,

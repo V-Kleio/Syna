@@ -279,7 +279,6 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     container = container,
-                    displayName = displayName.ifBlank { "Your Node" },
                     onBack = { navController.popBackStack() },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenDebug = { navController.navigate(Routes.DEBUG) },
