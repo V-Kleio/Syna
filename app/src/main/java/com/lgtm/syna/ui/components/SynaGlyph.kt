@@ -98,6 +98,7 @@ enum class SynaGlyphKind {
     Group,
     ChevronRight,
     Focus,
+    Info,
 }
 
 @Composable
@@ -241,6 +242,12 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
             g.rect(5f, 10f, 19f, 21f, 2.5f)
             g.arc(12f, 10f, 4f, 180f, 180f)
             g.disc(12f, 15.2f, 1.4f)
+        }
+
+        SynaGlyphKind.Info -> {
+            g.circle(12f, 12f, 8.5f)
+            g.disc(12f, 7.6f, 1.15f)
+            g.line(12f, 10.8f, 12f, 16.6f)
         }
 
         SynaGlyphKind.Key -> {

@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,22 +89,22 @@ fun PairingPanel(
     payload: String?,
     onAdd: suspend (String) -> Result<Friend>,
     modifier: Modifier = Modifier,
-    showTitle: Boolean = true,
     showFootnote: Boolean = true,
+    surface: Boolean = true,
 ) {
     when (mode) {
         PairMode.SHOW -> ShowPanel(
             displayName = displayName,
             payload = payload,
             modifier = modifier,
-            showTitle = showTitle,
             showFootnote = showFootnote,
+            surface = surface,
         )
         PairMode.SCAN -> ScanPanel(
             onAdd = onAdd,
             modifier = modifier,
-            showTitle = showTitle,
             showFootnote = showFootnote,
+            surface = surface,
         )
     }
 }
@@ -112,39 +114,42 @@ private fun ShowPanel(
     displayName: String,
     payload: String?,
     modifier: Modifier,
-    showTitle: Boolean,
     showFootnote: Boolean,
+    surface: Boolean,
 ) {
     val clipboard = LocalClipboardManager.current
-    Column(
+    val container = if (surface) {
         modifier
             .fillMaxWidth()
             .clip(PanelShape)
             .background(SynaSurface)
-            .padding(20.dp),
+            .padding(20.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+    Column(
+        container,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (showTitle) {
-            Text(
-                text = "Your pairing code",
-                style = SynaType.HeadlineSm,
-                color = SynaTextHi,
-            )
-        }
-        Text(
-            text = displayName,
-            style = CaptionStyle,
-            color = SynaTealMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         if (payload != null) {
-            QrCard(payload = payload, modifier = Modifier.fillMaxWidth())
-            SecondaryAction(
-                label = "Copy code",
-                onClick = { clipboard.setText(AnnotatedString(payload)) },
-                modifier = Modifier.fillMaxWidth(),
+            QrCard(
+                payload = payload,
+                header = displayName,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .fillMaxWidth()
+                    .align(Alignment.CenterHorizontally),
             )
+            TextButton(
+                onClick = { clipboard.setText(AnnotatedString(payload)) },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text(
+                    text = "Copy pairing code",
+                    style = CaptionStyle,
+                    color = SynaTextLo,
+                )
+            }
         } else {
             Text(
                 text = "Create a local identity first.",
@@ -153,7 +158,7 @@ private fun ShowPanel(
             )
         }
         if (showFootnote) {
-            Footnote("This build shows the code as text. A scannable QR image is not included yet.")
+            Footnote("The QR contains your pairing invite. Share it only with the person you are pairing.")
         }
     }
 }
@@ -162,89 +167,122 @@ private fun ShowPanel(
 private fun ScanPanel(
     onAdd: suspend (String) -> Result<Friend>,
     modifier: Modifier,
-    showTitle: Boolean,
     showFootnote: Boolean,
+    surface: Boolean,
 ) {
     var code by rememberSaveable { mutableStateOf("") }
     var state by remember { mutableStateOf<PairState>(PairState.Idle) }
+    var cameraOpen by rememberSaveable { mutableStateOf(true) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val adding = state == PairState.Adding
 
-    fun submit() {
-        if (code.isBlank() || adding) return
+    fun submit(raw: String = code) {
+        if (raw.isBlank() || adding) return
         state = PairState.Adding
         scope.launch {
-            state = onAdd(code).fold(
+            state = onAdd(raw).fold(
                 onSuccess = { PairState.Added(it.displayName) },
                 onFailure = { PairState.Error(pairErrorMessage(it)) },
             )
         }
     }
 
-    Column(
+    val container = if (surface) {
         modifier
             .fillMaxWidth()
             .clip(PanelShape)
             .background(SynaSurface)
-            .padding(20.dp),
+            .padding(20.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+    Column(
+        container,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (showTitle) {
-            Text(
-                text = "Camera not available",
-                style = SynaType.HeadlineSm,
-                color = SynaTextHi,
-            )
-        }
         Text(
-            text = "This build has no camera or QR decoder. Paste the friend's pairing code " +
-                "below; Syna adds it to your contacts once the code and key check out.",
+            text = if (cameraOpen) {
+                "Point the camera at their Syna QR."
+            } else {
+                "Paste the pairing code they copied for you."
+            },
             style = SynaType.BodyMd,
             color = SynaTextLo,
         )
-        Text(text = "Friend's pairing code", style = LabelStyle, color = SynaTextLo)
-        CodeField(
-            value = code,
-            onValueChange = {
-                code = it
-                state = PairState.Idle
-            },
-        )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SecondaryAction(
-                label = "Paste",
-                onClick = {
-                    clipboard.getText()?.text?.let { pasted ->
-                        if (pasted.isNotBlank()) {
-                            code = pasted
-                            state = PairState.Idle
-                        }
-                    }
+
+        if (cameraOpen) {
+            QrScanner(
+                onCode = { raw ->
+                    cameraOpen = false
+                    submit(raw)
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Button(
-                onClick = ::submit,
-                enabled = code.isNotBlank() && !adding,
-                shape = FieldShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SynaGlowBright,
-                    contentColor = SynaOnBrightTeal,
-                    disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
-                    disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.7f),
-                ),
-                modifier = Modifier.weight(1f).height(48.dp),
+            TextButton(
+                onClick = { cameraOpen = false },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
                 Text(
-                    text = if (adding) "Adding…" else "Add friend",
-                    style = LabelStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = "Enter code instead",
+                    style = CaptionStyle,
+                    color = SynaTextLo,
+                )
+            }
+        } else {
+            Text(text = "Friend's pairing code", style = LabelStyle, color = SynaTextLo)
+            CodeField(
+                value = code,
+                onValueChange = {
+                    code = it
+                    state = PairState.Idle
+                },
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SecondaryAction(
+                    label = "Paste",
+                    onClick = {
+                        clipboard.getText()?.text?.let { pasted ->
+                            if (pasted.isNotBlank()) {
+                                code = pasted
+                                state = PairState.Idle
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = { submit() },
+                    enabled = code.isNotBlank() && !adding,
+                    shape = FieldShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SynaGlowBright,
+                        contentColor = SynaOnBrightTeal,
+                        disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
+                        disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.7f),
+                    ),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text(
+                        text = if (adding) "Adding…" else "Add friend",
+                        style = LabelStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            TextButton(
+                onClick = { cameraOpen = true },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text(
+                    text = "Scan with camera instead",
+                    style = CaptionStyle,
+                    color = SynaTextLo,
                 )
             }
         }

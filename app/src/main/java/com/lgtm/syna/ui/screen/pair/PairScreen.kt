@@ -17,12 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,8 +51,8 @@ import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
-import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnGlow
+import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
 import com.lgtm.syna.ui.theme.SynaTealMuted
@@ -63,14 +66,13 @@ private val LabelStyle = SynaType.BodyMd.copy(
     lineHeight = 16.sp,
     fontWeight = FontWeight.SemiBold,
 )
-private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
 
 /**
  * Shared QR-only pairing route: `pair?mode=show|scan` (PLAN-ADDITIONS §4.2).
  *
- * There is no camera and no decoder in this build. `show` displays the honest
- * text payload; `scan` explains the missing camera and validates a pasted code
- * with the local identity parser. Nothing is ever paired or saved here.
+ * `show` renders a real scannable QR for the unlocked profile; `scan` uses the
+ * camera decoder and also accepts a pasted code as a fallback. Nothing is paired
+ * or saved here; the repository validates the invite.
  *
  * The Show/Scan switch is a single segmented control pinned to the bottom, so
  * the same thumb that opens the page can flip modes without reaching the top.
@@ -90,6 +92,7 @@ fun PairScreen(
     var payload by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
+    var showLocalInfo by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         runCatching { vm.myPayload() }
@@ -124,67 +127,55 @@ fun PairScreen(
                 style = SynaType.HeadlineSm,
                 color = SynaTextHi,
             )
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { showLocalInfo = true }
+                    .semantics { contentDescription = "About local storage" },
+                contentAlignment = Alignment.Center,
+            ) {
+                SynaGlyph(SynaGlyphKind.Info, size = 20.dp, tint = SynaTextLo)
+            }
         }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Box(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "One QR code is the whole pairing flow. Show yours, or enter a friend's code.",
-                style = BodyStyle,
-                color = SynaTextLo,
-            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when {
+                    !loaded -> Unit
 
-            when {
-                !loaded -> Unit
+                    loadFailed -> NoIdentityPanel(onCreateIdentity = onCreateIdentity)
 
-                loadFailed -> NoIdentityPanel(onCreateIdentity = onCreateIdentity)
-
-                mode == PairMode.SCAN -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Camera not available",
-                            style = SynaType.HeadlineSm,
-                            color = SynaTextHi,
-                        )
-                        Text(
-                            text = "Paste a friend's code instead. Syna adds it only if it is a " +
-                                "valid invite from someone else.",
-                            style = CaptionStyle,
-                            color = SynaTextLo,
+                    mode == PairMode.SCAN -> {
+                        PairingPanel(
+                            mode = PairMode.SCAN,
+                            displayName = displayName,
+                            payload = payload,
+                            onAdd = vm::addFriend,
+                            showFootnote = false,
+                            surface = false,
                         )
                     }
-                    PairingPanel(
-                        mode = PairMode.SCAN,
+
+                    else -> PairingPanel(
+                        mode = PairMode.SHOW,
                         displayName = displayName,
                         payload = payload,
                         onAdd = vm::addFriend,
-                        showTitle = false,
                         showFootnote = false,
+                        surface = false,
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaLost)
-                        Text(
-                            text = "Contacts are stored on this device only.",
-                            style = CaptionStyle,
-                            color = SynaLost,
-                        )
-                    }
                 }
-
-                else -> PairingPanel(
-                    mode = PairMode.SHOW,
-                    displayName = displayName,
-                    payload = payload,
-                    onAdd = vm::addFriend,
-                )
             }
         }
 
@@ -195,11 +186,29 @@ fun PairScreen(
                 onSelect = { mode = it },
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 280.dp)
-                    .fillMaxWidth()
                     .padding(top = 8.dp, bottom = 16.dp),
             )
         }
+    }
+
+    if (showLocalInfo) {
+        AlertDialog(
+            onDismissRequest = { showLocalInfo = false },
+            title = { Text("Stored on this device") },
+            text = {
+                Text(
+                    "Pairing codes and contacts stay on this phone. Syna does not " +
+                        "upload them to a server. Only a valid friend invite is added; " +
+                        "your own invite and a conflicting key are rejected.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLocalInfo = false }) { Text("Got it") }
+            },
+            containerColor = SynaSurface,
+            titleContentColor = SynaTextHi,
+            textContentColor = SynaTextLo,
+        )
     }
 }
 
@@ -223,14 +232,12 @@ private fun PairModeSwitch(
             kind = SynaGlyphKind.Qr,
             selected = mode == PairMode.SHOW,
             onClick = { onSelect(PairMode.SHOW) },
-            modifier = Modifier.weight(1f),
         )
         PairSegment(
             label = "Scan QR",
             kind = SynaGlyphKind.Scan,
             selected = mode == PairMode.SCAN,
             onClick = { onSelect(PairMode.SCAN) },
-            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -247,7 +254,7 @@ private fun PairSegment(
         modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) SynaGlow else Color.Transparent)
+            .background(if (selected) SynaSurfaceHighest else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -256,12 +263,12 @@ private fun PairSegment(
         SynaGlyph(
             kind = kind,
             size = 18.dp,
-            tint = if (selected) SynaOnGlow else SynaTextLo,
+            tint = if (selected) SynaGlowBright else SynaTextLo,
         )
         Text(
             text = label,
             style = LabelStyle,
-            color = if (selected) SynaOnGlow else SynaTextLo,
+            color = if (selected) SynaGlowBright else SynaTextLo,
             maxLines = 1,
         )
     }
