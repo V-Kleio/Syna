@@ -31,6 +31,9 @@ object ModuleWiring {
 
     fun repository(context: Context): ProfileRepository = repositories(context).profile
 
+    /** The singleton local account key shared with the identity and profile repositories. */
+    fun accountId(): String = LOCAL_ACCOUNT_ID
+
     fun contacts(context: Context): ContactRepository = repositories(context).contacts
 
     fun chat(context: Context): ChatRepository = repositories(context).chat
