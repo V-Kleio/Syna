@@ -342,11 +342,8 @@ private fun ChatsTab(
 
     Column(Modifier.fillMaxSize()) {
         ChatsHeader(
-            searchOpen = searchOpen,
-            onSearchToggle = {
-                searchOpen = !searchOpen
-                if (!searchOpen) query = ""
-            },
+            searchOpen = false,
+            onSearchToggle = { onOpenSearch("") },
         )
         if (searchOpen) {
             ChatSearchField(
