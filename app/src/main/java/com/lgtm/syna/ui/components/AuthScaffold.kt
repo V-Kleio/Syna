@@ -63,6 +63,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.lgtm.syna.ui.components.SynaGlyph
+import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlow
@@ -91,6 +93,7 @@ fun AuthScaffold(
     stepLabel: String?,
     title: String,
     subtitle: String,
+    onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -127,6 +130,19 @@ fun AuthScaffold(
                     .graphicsLayer { alpha = headerAlpha }
                     .padding(start = 24.dp, end = 24.dp, top = 24.dp),
             ) {
+                if (onBack != null) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onBack)
+                            .semantics { contentDescription = "Back" },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        SynaGlyph(SynaGlyphKind.ArrowBack, size = 22.dp, tint = SynaTextHi)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (stepLabel != null) {
                     Text(
                         text = stepLabel,

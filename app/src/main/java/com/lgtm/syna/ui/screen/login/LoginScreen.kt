@@ -124,11 +124,8 @@ fun LoginScreen(
             stepLabel = null,
             title = "Identity missing",
             subtitle = "The account is still here, but its identity key is gone from this device.",
+            onBack = if (canGoBack) onBack else null,
         ) {
-            if (canGoBack) {
-                BackRow(onBack = onBack)
-                Spacer(Modifier.height(12.dp))
-            }
             Text(
                 text = "Key not found",
                 style = SynaType.Label,
@@ -163,15 +160,12 @@ fun LoginScreen(
             stepLabel = null,
             title = "Welcome back",
             subtitle = "Enter your password to unlock this device.",
+            onBack = if (canGoBack) onBack else null,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (canGoBack) {
-                    BackButton(onBack = onBack)
-                    Spacer(Modifier.width(10.dp))
-                }
                 InitialsAvatar(
                     name = callsign,
                     size = 64.dp,
