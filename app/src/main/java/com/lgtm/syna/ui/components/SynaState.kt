@@ -1,7 +1,6 @@
 package com.lgtm.syna.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,17 +16,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaDanger
+import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
+import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
-import com.lgtm.syna.ui.theme.SynaSurfaceLow
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
@@ -35,14 +32,9 @@ import com.lgtm.syna.ui.theme.SynaType
 /** The four honest states shared by Map, Track, Chat and Peer details (§7). */
 enum class SynaStateKind { Empty, NoFix, Error, Offline }
 
-private val StateShape = RoundedCornerShape(12.dp)
 private val TitleStyle = SynaType.HeadlineSm
-private val BodyStyle = SynaType.BodyMd
-private val ActionStyle = SynaType.BodyMd.copy(
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontWeight = FontWeight.SemiBold,
-)
+private val BodyStyle = SynaType.Body
+private val ActionStyle = SynaType.Label
 
 /**
  * Quiet empty/error panel: one icon, a title, an explanation and an optional
@@ -74,13 +66,9 @@ fun SynaState(
     }
 
     Column(
-        modifier = modifier
-            .clip(StateShape)
-            .background(SynaSurfaceLow)
-            .border(1.dp, SynaHairlineSoft, StateShape)
-            .padding(24.dp),
+        modifier = modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             Modifier.size(48.dp).background(SynaSurfaceHigh, CircleShape),
@@ -103,20 +91,22 @@ fun SynaState(
         if (actionLabel != null && onAction != null) {
             Box(
                 Modifier
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, SynaHairlineSoft, RoundedCornerShape(8.dp))
+                    .padding(top = 10.dp)
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SynaGlow)
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(text = actionLabel, style = ActionStyle, color = SynaGlowBright)
+                Text(text = actionLabel, style = ActionStyle, color = SynaOnGlow)
             }
         }
         if (secondaryActionLabel != null && onSecondaryAction != null) {
             Box(
                 Modifier
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onSecondaryAction)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,

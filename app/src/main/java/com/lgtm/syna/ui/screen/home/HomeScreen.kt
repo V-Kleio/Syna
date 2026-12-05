@@ -205,14 +205,13 @@ private fun HomeStatusBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(shape)
             .background(SynaSurfaceHigh)
-            .border(1.dp, SynaHairlineSoft, shape)
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -370,7 +369,7 @@ private fun ChatsTab(
                 val myFix = myLocation
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 210.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 210.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(visible, key = { it.friend.friendId.toString() }) { contact ->
@@ -457,13 +456,13 @@ private fun ChatsHeader(
             .statusBarsPadding(),
     ) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "Syna",
                 modifier = Modifier.weight(1f),
-                style = SynaType.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                style = SynaType.LargeTitle,
                 color = SynaTextHi,
             )
             if (searchEnabled) {
@@ -485,7 +484,6 @@ private fun ChatsHeader(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
     }
 }
 
@@ -495,15 +493,15 @@ private fun ChatSearchField(
     onQueryChange: (String) -> Unit,
     onSeeAll: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
-                .height(44.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp)
+                .height(46.dp)
                 .clip(shape)
-                .background(SynaSurfaceHighest.copy(alpha = 0.6f))
+                .background(SynaSurface)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -574,7 +572,7 @@ private fun FilterBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -612,9 +610,9 @@ private fun ChatFilterChip(
 ) {
     Row(
         Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) SynaGlow else Color.Transparent)
+            .height(34.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) SynaSurfaceHighest else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -626,7 +624,7 @@ private fun ChatFilterChip(
         Text(
             text = label,
             style = SynaType.Label,
-            color = if (selected) SynaOnTealPill else SynaTextLo,
+            color = if (selected) SynaTextHi else SynaTextLo,
         )
     }
 }
@@ -664,20 +662,20 @@ private fun ChatRow(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 onClick = onClick,
             )
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box {
             InitialsAvatar(
                 name = contact.friend.displayName,
-                size = 36.dp,
+                size = 40.dp,
                 background = style.avatarBackground,
                 contentColor = style.avatarContent.copy(alpha = contentAlpha),
             )
@@ -697,7 +695,7 @@ private fun ChatRow(
                 Text(
                     text = contact.friend.displayName,
                     modifier = Modifier.weight(1f),
-                    style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
+                    style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
                     color = SynaTextHi.copy(alpha = contentAlpha),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -786,7 +784,7 @@ private fun QuickActionRibbon(
     onSos: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -821,7 +819,7 @@ private fun QuickActionRibbon(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(SynaSurface)
                     .clickable(onClick = onCheckIn)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -840,7 +838,7 @@ private fun QuickActionRibbon(
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(SynaDangerContainer.copy(alpha = 0.8f))
                     .clickable(onClick = onSos)
                     .semantics { contentDescription = "Emergency SOS" },
@@ -866,13 +864,12 @@ private fun PairingFab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (expanded) {
-            val menuShape = RoundedCornerShape(12.dp)
+            val menuShape = RoundedCornerShape(20.dp)
             Column(
                 Modifier
                     .width(260.dp)
                     .clip(menuShape)
-                    .background(SynaSurfaceHigh)
-                    .border(1.dp, SynaHairlineSoft, menuShape),
+                    .background(SynaSurfaceHigh),
             ) {
                 FabAction(
                     title = "Scan a friend's QR",

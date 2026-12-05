@@ -73,7 +73,7 @@ import kotlinx.coroutines.delay
 
 private val MonoMeta = SynaType.MonoMeta
 private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
-private val InnerShape = RoundedCornerShape(8.dp)
+private val InnerShape = RoundedCornerShape(12.dp)
 
 /**
  * Profile & Node Identity (PLAN.md §2.8), kept honest to the core and styled like
@@ -274,7 +274,6 @@ private fun SettingsHeader(online: Boolean, onBack: () -> Unit) {
             )
             StatusDot(online = online)
         }
-        MenuDivider()
     }
 }
 
@@ -303,7 +302,7 @@ private fun IdentityBlock(
         InitialsAvatar(
             name = callsign,
             size = 72.dp,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             background = SynaSurfaceHigh,
             contentColor = SynaTextHi,
             ring = SynaHairlineSoft,
@@ -400,7 +399,7 @@ private fun MeshRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(SynaGlyphKind.Hub, size = 20.dp, tint = SynaGlowBright)
+        SynaGlyph(SynaGlyphKind.Hub, size = 20.dp, tint = SynaTextLo)
         Column(Modifier.weight(1f)) {
             Text(
                 text = "Mesh status",
@@ -424,7 +423,13 @@ private fun MeshRow(
 
 @Composable
 private fun MenuDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp)
+            .height(1.dp)
+            .background(SynaHairlineSoft),
+    )
 }
 
 @Composable
@@ -440,7 +445,7 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(glyph, size = 20.dp, tint = SynaGlowBright)
+        SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
@@ -474,7 +479,7 @@ private fun LinkRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(glyph, size = 20.dp, tint = SynaGlowBright)
+        SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -505,7 +510,7 @@ private fun InfoRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SynaGlyph(glyph, size = 20.dp, tint = SynaGlowBright)
+        SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,

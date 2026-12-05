@@ -328,7 +328,7 @@ private fun ChatHeader(
                     size = 40.dp,
                     background = SynaSurfaceHigh,
                     contentColor = SynaTextHi,
-                    ring = SynaGlowBright.copy(alpha = 0.30f),
+                    ring = SynaHairlineSoft,
                     ringWidth = 1.dp,
                 )
                 PresenceDot(
@@ -345,7 +345,7 @@ private fun ChatHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = name,
-                    style = SynaType.Title.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                    style = SynaType.Title.copy(fontSize = 18.sp, lineHeight = 22.sp),
                     color = SynaTextHi,
                     maxLines = 1,
                 )
@@ -358,7 +358,7 @@ private fun ChatHeader(
                         Text(
                             text = "${Format.distance(distanceMeters).replace(" ", "")} away",
                             style = SynaType.MonoMeta,
-                            color = SynaGlowBright,
+                            color = SynaTextLo,
                             maxLines = 1,
                         )
                     }
@@ -374,8 +374,8 @@ private fun ChatHeader(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                     modifier = Modifier.width(192.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    containerColor = SynaSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = SynaSurfaceHigh,
                     tonalElevation = 0.dp,
                     shadowElevation = 8.dp,
                 ) {
@@ -414,7 +414,6 @@ private fun ChatHeader(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
     }
 }
 
@@ -513,7 +512,7 @@ private fun ScrollToBottomButton(
 private fun CopiedChip(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(SynaSurfaceHigh)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -553,16 +552,15 @@ private fun ChatComposer(
             .fillMaxWidth()
             .background(SynaBg.copy(alpha = 0.95f)),
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(SynaSurface)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(SynaSurfaceHigh)
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
