@@ -1,7 +1,6 @@
 package com.lgtm.syna.ui.screen.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -17,8 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +63,8 @@ import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.components.FloatingNavItem
+import com.lgtm.syna.ui.components.FloatingNavPill
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
 import com.lgtm.syna.ui.components.SynaGlyph
@@ -141,46 +139,51 @@ fun HomeScreen(
         tabIndex = HomeTab.CHATS.ordinal
     }
 
-    Scaffold(
-        containerColor = SynaBg,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { SynaBottomNav(selectedTab = tab, onSelect = { tabIndex = it.ordinal }) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Box(Modifier.fillMaxSize().weight(1f)) {
-                when (tab) {
-                    HomeTab.CHATS -> ChatsTab(
-                        vm = vm,
-                        onOpenChat = onOpenChat,
-                        onOpenPair = onOpenPair,
-                        onOpenSearch = onOpenSearch,
-                    )
-                    HomeTab.MAP -> MapTab(
-                        container = container,
-                        onOpenChat = onOpenChat,
-                        onOpenPair = { onOpenPair("show") },
-                        trackRequest = trackRequest,
-                        onTrackRequestConsumed = onTrackRequestConsumed,
-                    )
-                    HomeTab.PROFILE -> ProfileTab(
-                        container = container,
-                        displayName = displayName,
-                        onNameChange = onNameChange,
-                        onOpenSettings = onOpenSettings,
-                        onOpenPair = { onOpenPair("show") },
-                        onCreateIdentity = onCreateIdentity,
-                    )
-                }
-            }
-
-            if (bannerIssue != null && dismissedIssue != bannerIssue) {
-                HomeStatusBanner(
-                    message = bannerIssue,
-                    onReview = onOpenPermissions,
-                    onDismiss = { dismissedIssue = bannerIssue },
-                )
-            }
+    Box(Modifier.fillMaxSize()) {
+        when (tab) {
+            HomeTab.CHATS -> ChatsTab(
+                vm = vm,
+                onOpenChat = onOpenChat,
+                onOpenPair = onOpenPair,
+                onOpenSearch = onOpenSearch,
+            )
+            HomeTab.MAP -> MapTab(
+                container = container,
+                onOpenChat = onOpenChat,
+                onOpenPair = { onOpenPair("show") },
+                trackRequest = trackRequest,
+                onTrackRequestConsumed = onTrackRequestConsumed,
+            )
+            HomeTab.PROFILE -> ProfileTab(
+                container = container,
+                displayName = displayName,
+                onNameChange = onNameChange,
+                onOpenSettings = onOpenSettings,
+                onOpenPair = { onOpenPair("show") },
+                onCreateIdentity = onCreateIdentity,
+            )
         }
+
+        if (bannerIssue != null && dismissedIssue != bannerIssue) {
+            HomeStatusBanner(
+                message = bannerIssue,
+                onReview = onOpenPermissions,
+                onDismiss = { dismissedIssue = bannerIssue },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 88.dp),
+            )
+        }
+
+        FloatingNavPill(
+            items = HomeTab.entries.map { FloatingNavItem(it.label, it.glyph) },
+            selectedIndex = tabIndex,
+            onSelect = { tabIndex = it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+        )
     }
 }
 
@@ -200,10 +203,11 @@ private fun HomeStatusBanner(
     message: String,
     onReview: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(shape)
@@ -366,7 +370,7 @@ private fun ChatsTab(
                 val myFix = myLocation
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 210.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(visible, key = { it.friend.friendId.toString() }) { contact ->
@@ -396,7 +400,9 @@ private fun ChatsTab(
                 checkInMessage = checkInMessage,
                 onCheckIn = { vm.checkIn() },
                 onSos = { sosOpen = true },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 84.dp),
             )
             PairingFab(
                 expanded = fabOpen,
@@ -413,7 +419,7 @@ private fun ChatsTab(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 80.dp),
+                    .padding(end = 16.dp, bottom = 148.dp),
             )
         }
     }
@@ -947,81 +953,4 @@ private fun FabAction(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Shared bottom navigation (PLAN.md §2.0)
-// ---------------------------------------------------------------------------
 
-@Composable
-private fun SynaBottomNav(selectedTab: HomeTab, onSelect: (HomeTab) -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(SynaBg)
-            .navigationBarsPadding(),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        ) {
-            HomeTab.entries.forEach { item ->
-                NavItem(
-                    item = item,
-                    active = selectedTab == item,
-                    onSelect = { onSelect(item) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun NavItem(
-    item: HomeTab,
-    active: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val highlight by animateColorAsState(
-        targetValue = if (pressed) SynaSurfaceHigh else Color.Transparent,
-        animationSpec = tween(durationMillis = 120),
-        label = "navHighlight",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = tween(durationMillis = 120),
-        label = "navScale",
-    )
-    val tint = if (active) SynaTealMuted else SynaTextLo
-
-    Column(
-        modifier
-            .fillMaxHeight()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(12.dp))
-            .background(highlight)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onSelect,
-            )
-            .semantics { contentDescription = item.label },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        SynaGlyph(item.glyph, size = 24.dp, tint = tint)
-        Text(
-            text = item.label,
-            modifier = Modifier.padding(top = 2.dp),
-            style = SynaType.Label,
-            color = tint,
-        )
-    }
-}

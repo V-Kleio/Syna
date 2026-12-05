@@ -142,7 +142,7 @@ fun ProfileTab(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 40.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             if (!hasIdentity) {

@@ -234,7 +234,7 @@ fun MapTab(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = if (selected != null) 116.dp else 20.dp),
+                    .padding(end = 16.dp, bottom = if (selected != null) 200.dp else 92.dp),
             )
 
             if (pins.isEmpty()) {
@@ -269,7 +269,7 @@ fun MapTab(
                     onChat = { onOpenChat(pin.contact.friend.friendId) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
                 )
             }
         }
