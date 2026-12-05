@@ -40,6 +40,23 @@ internal interface ChatDao {
     fun observeDeliveries(friendId: String): Flow<List<MessageDeliveryEntity>>
 
     @Query("""
+        SELECT m.*, c.direct_friend_id AS direct_friend_id
+        FROM messages AS m JOIN conversations AS c ON c.conversation_id = m.conversation_id
+        WHERE m.body_text LIKE :pattern ESCAPE '^'
+        ORDER BY m.created_at_ms DESC, m.message_id DESC
+        LIMIT :limit OFFSET :offset
+    """)
+    fun observeSearch(pattern: String, limit: Int, offset: Int): Flow<List<SearchMessageRow>>
+
+    @Query("""
+        SELECT COUNT(DISTINCT c.direct_friend_id) AS total_chats,
+               COUNT(*) AS total_messages
+        FROM messages AS m JOIN conversations AS c ON c.conversation_id = m.conversation_id
+        WHERE m.body_text LIKE :pattern ESCAPE '^'
+    """)
+    fun observeSearchCounts(pattern: String): Flow<SearchCounts>
+
+    @Query("""
         SELECT m.*, d.message_id AS delivery_message_id, d.recipient_friend_id AS delivery_recipient_friend_id,
             d.status AS delivery_status, d.attempt_count AS delivery_attempt_count,
             d.last_attempt_at_ms AS delivery_last_attempt_at_ms, d.delivered_at_ms AS delivery_delivered_at_ms

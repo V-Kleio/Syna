@@ -1,6 +1,8 @@
 package com.lgtm.core.data.repository
 
 import com.lgtm.core.data.model.Message
+import com.lgtm.core.data.model.MessageSearchHit
+import com.lgtm.core.data.model.MessageSearchPage
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -11,6 +13,19 @@ interface ChatRepository {
 
     /** Observes the latest message per friend using the same ordering as the timeline. */
     fun observeLatestDirectMessages(): Flow<Map<UUID, Message>>
+
+    /**
+     * Searches persisted direct-message bodies for [query], newest first.
+     *
+     * [totalChats] and [totalMessages] describe the full match set while [pageSize]
+     * and [offset] bound only the returned page. A blank query returns
+     * [MessageSearchPage.Empty] without touching the database.
+     */
+    fun searchMessages(
+        query: String,
+        offset: Int = 0,
+        pageSize: Int = 30,
+    ): Flow<MessageSearchPage>
 
     /**
      * Resolves or creates the friend's direct conversation and inserts the outgoing message
