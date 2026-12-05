@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -217,7 +218,7 @@ private fun CameraPreview(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(230.dp)
+            .aspectRatio(1f)
             .clip(RoundedCornerShape(20.dp))
             .background(SynaBg),
     ) {
