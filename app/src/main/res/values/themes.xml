@@ -10,5 +10,9 @@
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowSplashScreenBackground">@color/syna_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_syna_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/syna_bg</item>
+        <item name="android:windowSplashScreenAnimationDuration">200</item>
     </style>
 </resources>

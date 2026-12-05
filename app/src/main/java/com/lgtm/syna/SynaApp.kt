@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +15,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -22,6 +26,7 @@ import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.network.NearbyPermissions
 import com.lgtm.syna.notify.MessageNotifier
 import com.lgtm.syna.ui.navigation.SynaNav
+import com.lgtm.syna.ui.screen.launch.LaunchScreen
 
 @Composable
 fun SynaApp() {
@@ -31,6 +36,9 @@ fun SynaApp() {
     val session by container.session.collectAsState(initial = AccountSession.Loading)
     val notifier = remember { MessageNotifier(context.applicationContext) }
 
+    // One short brand moment per cold start; tapping skips it.
+    var showLaunch by rememberSaveable { mutableStateOf(true) }
+
     // The radio needs Bluetooth (plus location) permissions, not just GPS.
     var permissionsGranted by remember { mutableStateOf(NearbyPermissions.missing(context).isEmpty()) }
     val requestPermissions = rememberLauncherForActivityResult(
@@ -39,10 +47,13 @@ fun SynaApp() {
         permissionsGranted = NearbyPermissions.missing(context).isEmpty()
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(showLaunch) {
         permissionsGranted = NearbyPermissions.missing(context).isEmpty()
-        val missing = missingRuntimePermissions(context)
-        if (missing.isNotEmpty()) requestPermissions.launch(missing.toTypedArray())
+        // Let the welcome finish before a system permission dialog covers it.
+        if (!showLaunch) {
+            val missing = missingRuntimePermissions(context)
+            if (missing.isNotEmpty()) requestPermissions.launch(missing.toTypedArray())
+        }
     }
 
     // Remember a grant made from system settings while the app was in the background.
@@ -69,7 +80,12 @@ fun SynaApp() {
         }
     }
 
-    SynaNav(container, session)
+    Box(Modifier.fillMaxSize()) {
+        SynaNav(container, session)
+        if (showLaunch) {
+            LaunchScreen(onDone = { showLaunch = false })
+        }
+    }
 }
 
 /**
