@@ -93,7 +93,6 @@ fun MapTrackMode(
     val state by finder.collectAsStateWithLifecycle(initialValue = FriendFinderState())
     val direction = state.direction
     val lastFixAt = state.lastLocation?.receivedAtMs
-    val accuracyM = state.lastLocation?.fix?.accuracyM
     val name = contact?.friend?.displayName ?: "Tracking"
     val haptics = Haptics.remember()
     val hasFix = direction?.arrowRotationDeg != null
@@ -131,7 +130,7 @@ fun MapTrackMode(
                     textAlign = TextAlign.Center,
                 )
 
-                TrackReadouts(direction = direction, accuracyM = accuracyM)
+                TrackReadouts(direction = direction)
 
                 if (isLost && lastFixAt != null && lastFixAt > 0L) {
                     Text(
@@ -290,7 +289,7 @@ private fun fixFreshness(fixTime: Long?): Float {
 }
 
 @Composable
-private fun TrackReadouts(direction: FriendDirection?, accuracyM: Float?) {
+private fun TrackReadouts(direction: FriendDirection?) {
     val animatedDistance by animateFloatAsState(
         targetValue = (direction?.distanceM ?: 0.0).toFloat(),
         animationSpec = tween(durationMillis = 600),
@@ -308,32 +307,21 @@ private fun TrackReadouts(direction: FriendDirection?, accuracyM: Float?) {
     }
     val bearing = if (direction?.bearingDeg != null) animatedBearing else null
 
-    Column(
+    Row(
         Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Readout(
-                label = "Distance",
-                value = distance?.first ?: "—",
-                unit = distance?.second,
-                modifier = Modifier.weight(1f),
-            )
-            Readout(
-                label = "Bearing",
-                value = bearing?.let { Format.bearing(it).replace("°", "") } ?: "—",
-                unit = bearing?.let { RadarMath.cardinal(it) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Text(
-            text = accuracyM?.let { "±${it.toInt()} m accuracy" } ?: "No accuracy reported",
-            style = SynaType.Caption,
-            color = SynaTextLo,
+        Readout(
+            label = "Distance",
+            value = distance?.first ?: "—",
+            unit = distance?.second,
+            modifier = Modifier.weight(1f),
+        )
+        Readout(
+            label = "Bearing",
+            value = bearing?.let { Format.bearing(it).replace("°", "") } ?: "—",
+            unit = bearing?.let { RadarMath.cardinal(it) },
+            modifier = Modifier.weight(1f),
         )
     }
 }

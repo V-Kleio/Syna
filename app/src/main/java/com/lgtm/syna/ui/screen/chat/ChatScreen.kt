@@ -1,7 +1,5 @@
 package com.lgtm.syna.ui.screen.chat
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -142,11 +140,6 @@ fun ChatScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var copiedAt by remember { mutableLongStateOf(0L) }
-    val animatedDistance by animateFloatAsState(
-        targetValue = (distance ?: 0.0).toFloat(),
-        animationSpec = tween(durationMillis = 600),
-        label = "chatDistance",
-    )
 
     LaunchedEffect(copiedAt) {
         if (copiedAt != 0L) {
@@ -165,7 +158,6 @@ fun ChatScreen(
         ChatHeader(
             name = name,
             state = state,
-            distanceMeters = if (distance != null) animatedDistance.toDouble() else null,
             onBack = onBack,
             onTrack = { onTrack(friendId) },
             onOpenPeerDetails = { peer?.let(onOpenPeerDetails) },
@@ -178,10 +170,6 @@ fun ChatScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "encryption-pill") {
-                    EncryptionPill()
-                }
-
                 if (messages.isEmpty()) {
                     item(key = "empty-timeline") {
                         SynaState(
@@ -283,7 +271,7 @@ fun ChatScreen(
     }
 
     LaunchedEffect(messages.size, waypointVisible) {
-        val headerItems = 1 + if (waypointVisible) 1 else 0
+        val headerItems = if (waypointVisible) 1 else 0
         val total = headerItems + messages.size
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem((total - 1).coerceAtLeast(0))
@@ -299,7 +287,6 @@ fun ChatScreen(
 private fun ChatHeader(
     name: String,
     state: PeerState,
-    distanceMeters: Double?,
     onBack: () -> Unit,
     onTrack: () -> Unit,
     onOpenPeerDetails: () -> Unit,
@@ -349,20 +336,6 @@ private fun ChatHeader(
                     color = SynaTextHi,
                     maxLines = 1,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(6.dp).background(peerStateColor(state), CircleShape))
-                    if (distanceMeters != null) {
-                        Text(
-                            text = "${Format.distance(distanceMeters).replace(" ", "")} away",
-                            style = SynaType.MonoMeta,
-                            color = SynaTextLo,
-                            maxLines = 1,
-                        )
-                    }
-                }
             }
             Box {
                 CircleIconButton(
@@ -467,23 +440,6 @@ private fun CircleIconButton(
 // ---------------------------------------------------------------------------
 // Stream pieces
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun EncryptionPill() {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaGlowBright)
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = "End-to-end encrypted · Peer-to-peer",
-            style = SynaType.Caption,
-            color = SynaTextLo,
-        )
-    }
-}
 
 @Composable
 private fun ScrollToBottomButton(
@@ -616,16 +572,6 @@ private fun ChatComposer(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submit() }),
                     )
-                }
-
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "Attachments unavailable" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SynaGlyph(SynaGlyphKind.Attach, size = 20.dp, tint = SynaTextLo.copy(alpha = 0.5f))
                 }
 
                 SendButton(canSend = canSend, onClick = { submit() })

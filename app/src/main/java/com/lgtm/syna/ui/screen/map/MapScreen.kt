@@ -145,7 +145,6 @@ fun MapTab(
             fix = fix,
             distanceMeters = distance,
             bearingDeg = bearing,
-            accuracyM = fix?.accuracyM,
         )
     }
 
@@ -320,7 +319,6 @@ private data class MapPinData(
     val fix: GeoFix?,
     val distanceMeters: Double?,
     val bearingDeg: Float?,
-    val accuracyM: Float?,
 )
 
 @Composable
@@ -450,11 +448,6 @@ private fun SelectedPeerDrawer(
                 DrawerStat(
                     label = "Direction",
                     value = RadarMath.cardinal(pin.bearingDeg),
-                    modifier = Modifier.weight(1f),
-                )
-                DrawerStat(
-                    label = "Accuracy",
-                    value = pin.accuracyM?.let { "±${it.toInt()} m" } ?: "—",
                     modifier = Modifier.weight(1f),
                 )
             }

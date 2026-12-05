@@ -137,7 +137,6 @@ fun PeerDetailsScreen(
                 LocationLine(
                     distanceMeters = distance,
                     bearingDeg = bearing,
-                    accuracyM = fix?.accuracyM,
                     fixTime = fix?.fixTime,
                 )
 
@@ -248,22 +247,10 @@ private fun IdentityBlock(
 private fun LocationLine(
     distanceMeters: Double?,
     bearingDeg: Float?,
-    accuracyM: Float?,
     fixTime: Long?,
 ) {
     val meta = if (distanceMeters != null && bearingDeg != null) {
-        buildString {
-            append(Format.distance(distanceMeters))
-            append(" · ")
-            append(RadarMath.cardinalLong(bearingDeg))
-            append(" · ")
-            append(Format.bearing(bearingDeg))
-            if (accuracyM != null) {
-                append(" · ±")
-                append(accuracyM.toInt())
-                append(" m")
-            }
-        }
+        "${Format.distance(distanceMeters)} · ${RadarMath.cardinalLong(bearingDeg)}"
     } else {
         "Awaiting location fix"
     }

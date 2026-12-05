@@ -357,7 +357,6 @@ private fun ChatsTab(
         }
         FilterBar(
             selected = filter,
-            shownCount = visible.size,
             onSelect = { filterIndex = it.ordinal },
         )
         Box(Modifier.fillMaxSize().weight(1f)) {
@@ -523,11 +522,6 @@ private fun ChatSearchField(
                     style = SynaType.Label,
                     color = SynaGlowBright,
                 )
-                Text(
-                    text = "Message history",
-                    style = SynaType.Caption,
-                    color = SynaTextLo,
-                )
                 SynaGlyph(SynaGlyphKind.ArrowForward, size = 14.dp, tint = SynaTextLo)
             }
         }
@@ -537,7 +531,6 @@ private fun ChatSearchField(
 @Composable
 private fun FilterBar(
     selected: ChatFilter,
-    shownCount: Int,
     onSelect: (ChatFilter) -> Unit,
 ) {
     Row(
@@ -562,13 +555,6 @@ private fun FilterBar(
                 )
             }
         }
-        Text(
-            text = "$shownCount shown",
-            modifier = Modifier.padding(start = 8.dp),
-            style = SynaType.MonoMeta,
-            color = SynaTextLo,
-            maxLines = 1,
-        )
     }
 }
 
