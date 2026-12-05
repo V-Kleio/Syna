@@ -153,7 +153,10 @@ private fun ChatBubble(line: FakeChatLine, friendName: String) {
                 if (!line.fromMe) Text(friendName, style = MaterialTheme.typography.labelSmall)
                 Text(line.text, style = MaterialTheme.typography.bodyMedium)
                 if (line.fromMe) {
-                    Text(if (line.delivered) "✓✓ delivered" else "✓ sent", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        if (line.delivered) "Delivered" else "Sent",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
             }
         }

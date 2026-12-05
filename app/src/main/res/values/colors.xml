@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Must match SynaBg in ui/theme/Color.kt so the window never flashes light. -->
+    <color name="syna_bg">#FF0B0E14</color>
 </resources>

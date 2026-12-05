@@ -1,0 +1,81 @@
+package com.lgtm.syna.ui.screen.map
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.FriendFinderState
+import com.lgtm.core.data.model.FriendLastLocation
+import com.lgtm.core.data.repository.ContactRepository
+import com.lgtm.core.data.repository.LastKnownLocationRepository
+import com.lgtm.core.model.GeoFix
+import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.Outgoing
+import com.lgtm.core.network.api.PeerState
+import com.lgtm.core.network.api.SendResult
+import com.lgtm.core.network.api.SynaNetwork
+import com.lgtm.core.sensors.HeadingSource
+import com.lgtm.core.sensors.LocationSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class MapViewModel(
+    private val network: SynaNetwork,
+    location: LocationSource,
+    heading: HeadingSource,
+    contacts: ContactRepository,
+    lastKnownLocations: LastKnownLocationRepository,
+    private val observeFinder: (UUID) -> Flow<FriendFinderState>,
+) : ViewModel() {
+    val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
+    val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Latest saved fix per contact, joined to contacts by friend id in the UI. */
+    val locations: StateFlow<Map<UUID, FriendLastLocation>> = lastKnownLocations.observeLastKnownLocations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val headingDeg: StateFlow<Float> = heading.heading()
+        .map { it.azimuthDeg }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+    val myLocation: StateFlow<GeoFix?> = location.updates()
+        .map<GeoFix, GeoFix?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Finder data (saved fix, distance and screen-relative arrow) for one contact. */
+    fun finder(friendId: UUID): Flow<FriendFinderState> = observeFinder(friendId)
+
+    private val _pingStatus = MutableStateFlow<String?>(null)
+
+    /** Transient confirmation line for the track-mode Ping action; null when idle. */
+    val pingStatus: StateFlow<String?> = _pingStatus.asStateFlow()
+
+    /**
+     * Broadcast the current fix through the real location API. Only 1:1
+     * sends produce delivery reports, so the status reports nodes reached and
+     * never claims an ACK.
+     */
+    fun ping() {
+        val fix = myLocation.value
+        if (fix == null) {
+            _pingStatus.value = "Waiting for a location fix"
+            return
+        }
+        viewModelScope.launch {
+            val results = network.broadcastLocation(
+                Outgoing.Location(fix.lat, fix.lon, fix.accuracyM, fix.fixTime),
+            )
+            val sent = results.values.count { it is SendResult.Sent }
+            _pingStatus.value = "Ping broadcast to $sent node${if (sent == 1) "" else "s"}"
+            delay(3_000)
+            _pingStatus.value = null
+        }
+    }
+}
