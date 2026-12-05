@@ -321,6 +321,24 @@ private fun ChatsTab(
                 snippet.contains(query, ignoreCase = true))
     }
 
+    // Before the first contact the filter chips, search, check-in and pairing FAB
+    // are all noise; the only useful action is pairing.
+    if (friends.isEmpty()) {
+        Column(Modifier.fillMaxSize()) {
+            ChatsHeader(
+                searchOpen = false,
+                searchEnabled = false,
+                onSearchToggle = {},
+            )
+            NoContactsState(
+                onScanQr = { onOpenPair("scan") },
+                onShowQr = { onOpenPair("show") },
+                modifier = Modifier.fillMaxSize().weight(1f),
+            )
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         ChatsHeader(
             searchOpen = searchOpen,
@@ -342,7 +360,7 @@ private fun ChatsTab(
             onSelect = { filterIndex = it.ordinal },
         )
         Box(Modifier.fillMaxSize().weight(1f)) {
-            if (visible.isEmpty()) {
+            if (chatsEmpty(friends.size, visible.size) == ChatsEmpty.Filtered) {
                 EmptyFilterState(onReset = { filterIndex = 0; query = "" })
             } else {
                 val myFix = myLocation
@@ -421,7 +439,11 @@ private fun ChatsTab(
 }
 
 @Composable
-private fun ChatsHeader(searchOpen: Boolean, onSearchToggle: () -> Unit) {
+private fun ChatsHeader(
+    searchOpen: Boolean,
+    searchEnabled: Boolean = true,
+    onSearchToggle: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -438,21 +460,23 @@ private fun ChatsHeader(searchOpen: Boolean, onSearchToggle: () -> Unit) {
                 style = SynaType.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
                 color = SynaTextHi,
             )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onSearchToggle)
-                    .semantics {
-                        contentDescription = if (searchOpen) "Close search" else "Search chats"
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(
-                    kind = if (searchOpen) SynaGlyphKind.Close else SynaGlyphKind.Search,
-                    size = 20.dp,
-                    tint = SynaTextLo,
-                )
+            if (searchEnabled) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSearchToggle)
+                        .semantics {
+                            contentDescription = if (searchOpen) "Close search" else "Search chats"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(
+                        kind = if (searchOpen) SynaGlyphKind.Close else SynaGlyphKind.Search,
+                        size = 20.dp,
+                        tint = SynaTextLo,
+                    )
+                }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
@@ -699,6 +723,35 @@ private fun ChatRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** What the Chats tab should show when the visible list is empty. */
+internal enum class ChatsEmpty { None, FirstRun, Filtered }
+
+internal fun chatsEmpty(friendCount: Int, visibleCount: Int): ChatsEmpty = when {
+    friendCount == 0 -> ChatsEmpty.FirstRun
+    visibleCount == 0 -> ChatsEmpty.Filtered
+    else -> ChatsEmpty.None
+}
+
+@Composable
+private fun NoContactsState(
+    onScanQr: () -> Unit,
+    onShowQr: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+        SynaState(
+            kind = SynaStateKind.Empty,
+            title = "No contacts yet",
+            body = "Pair with someone nearby using a QR code. Messages and location stay peer-to-peer.",
+            actionLabel = "Scan their QR",
+            onAction = onScanQr,
+            secondaryActionLabel = "Show my QR",
+            onSecondaryAction = onShowQr,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
