@@ -147,8 +147,14 @@ fun ChatScreen(
     LaunchedEffect(messages, initialMessageId, targetFix) {
         if (didInitialScroll || initialMessageId == null) return@LaunchedEffect
         val index = messages.indexOfFirst { it.messageId.toString() == initialMessageId }
-        if (index < 0) return@LaunchedEffect
         val waypointOffset = if (targetFix != null && distance != null && bearing != null) 1 else 0
+        if (index < 0) {
+            // The matched message is gone; open the thread at the latest message.
+            val last = messages.lastIndex + waypointOffset
+            if (last >= 0) listState.scrollToItem(last)
+            didInitialScroll = true
+            return@LaunchedEffect
+        }
         listState.animateScrollToItem(index + waypointOffset)
         didInitialScroll = true
         delay(1_800)
