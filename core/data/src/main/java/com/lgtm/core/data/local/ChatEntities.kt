@@ -63,6 +63,16 @@ internal data class LatestDirectMessage(
     @Embedded val message: MessageEntity,
 )
 
+internal data class SearchMessageRow(
+    @ColumnInfo(name = "direct_friend_id") val friendId: String,
+    @Embedded val message: MessageEntity,
+)
+
+internal data class SearchCounts(
+    @ColumnInfo(name = "total_chats") val totalChats: Int,
+    @ColumnInfo(name = "total_messages") val totalMessages: Int,
+)
+
 internal data class QueuedMessage(
     @Embedded val message: MessageEntity,
     @Embedded(prefix = "delivery_") val delivery: MessageDeliveryEntity,

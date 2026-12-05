@@ -93,6 +93,7 @@ import java.util.UUID
 fun ChatScreen(
     container: AppContainer,
     friendId: UUID,
+    initialMessageId: String? = null,
     onBack: () -> Unit,
     onTrack: (UUID) -> Unit,
     onOpenPeerDetails: (PeerId) -> Unit = {},
@@ -140,6 +141,25 @@ fun ChatScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var copiedAt by remember { mutableLongStateOf(0L) }
+    var highlightId by remember(initialMessageId) { mutableStateOf(initialMessageId) }
+    var didInitialScroll by remember(initialMessageId) { mutableStateOf(false) }
+
+    LaunchedEffect(messages, initialMessageId, targetFix) {
+        if (didInitialScroll || initialMessageId == null) return@LaunchedEffect
+        val index = messages.indexOfFirst { it.messageId.toString() == initialMessageId }
+        val waypointOffset = if (targetFix != null && distance != null && bearing != null) 1 else 0
+        if (index < 0) {
+            // The matched message is gone; open the thread at the latest message.
+            val last = messages.lastIndex + waypointOffset
+            if (last >= 0) listState.scrollToItem(last)
+            didInitialScroll = true
+            return@LaunchedEffect
+        }
+        listState.animateScrollToItem(index + waypointOffset)
+        didInitialScroll = true
+        delay(1_800)
+        highlightId = null
+    }
 
     LaunchedEffect(copiedAt) {
         if (copiedAt != 0L) {
@@ -210,6 +230,7 @@ fun ChatScreen(
                             copiedAt = System.currentTimeMillis()
                             haptics.tap()
                         },
+                        highlighted = message.messageId.toString() == highlightId,
                     )
                 }
             }

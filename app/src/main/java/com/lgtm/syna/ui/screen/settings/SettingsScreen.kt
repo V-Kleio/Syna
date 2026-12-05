@@ -90,6 +90,7 @@ fun SettingsScreen(
     val context = LocalContext.current
 
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
+    var mapCacheOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -130,12 +131,36 @@ fun SettingsScreen(
             Spacer(Modifier.height(20.dp))
 
             SectionLabel("Data")
+            LinkRow(
+                title = "Map cache",
+                onClick = { mapCacheOpen = true },
+            )
+            MenuDivider()
             DangerRow(
                 title = "Clear local identity",
                 subtitle = "Removes the key on this device",
                 onClick = { wipeOpen = true },
             )
         }
+    }
+
+    if (mapCacheOpen) {
+        AlertDialog(
+            onDismissRequest = { mapCacheOpen = false },
+            title = { Text("Map cache") },
+            text = {
+                Text(
+                    "Only map areas you have already viewed are cached on this device. " +
+                        "New areas need a connection. Syna does not download map packs.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { mapCacheOpen = false }) { Text("OK") }
+            },
+            containerColor = SynaSurface,
+            titleContentColor = SynaTextHi,
+            textContentColor = SynaTextLo,
+        )
     }
 
     if (wipeOpen) {

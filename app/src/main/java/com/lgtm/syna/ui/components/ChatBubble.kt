@@ -55,6 +55,7 @@ fun ChatBubble(
     timeLabel: String? = null,
     maxWidth: Dp? = null,
     onLongPress: (() -> Unit)? = null,
+    highlighted: Boolean = false,
 ) {
     val bubbleShape = if (fromMe) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
@@ -92,6 +93,7 @@ fun ChatBubble(
                 modifier = longPressModifier,
                 shape = bubbleShape,
                 color = if (fromMe) SynaBubbleMine else SynaSurface,
+                border = if (highlighted) BorderStroke(1.dp, SynaGlowBright) else null,
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
                     if (!fromMe && senderName != null) {

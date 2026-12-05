@@ -10,12 +10,15 @@ import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.Message
 import com.lgtm.core.data.model.MessageDelivery
 import com.lgtm.core.data.model.MessageDirection
+import com.lgtm.core.data.model.MessageSearchHit
+import com.lgtm.core.data.model.MessageSearchPage
 import com.lgtm.core.data.model.OutboxEntry
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Incoming
 import com.lgtm.core.network.api.Outgoing
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -34,6 +37,30 @@ internal class RoomChatRepository(
 
     override fun observeLatestDirectMessages(): Flow<Map<UUID, Message>> =
         observeUnlocked(emptyMap()) { dao.observeLatest().map { rows -> rows.associate { UUID.fromString(it.friendId) to it.message.toMessage() } } }
+
+    override fun searchMessages(query: String, offset: Int, pageSize: Int): Flow<MessageSearchPage> {
+        val text = query.trim()
+        if (text.isEmpty()) return flowOf(MessageSearchPage.Empty)
+        val pattern = likePattern(text)
+        val limit = pageSize.coerceIn(1, 100)
+        val start = offset.coerceAtLeast(0)
+        return observeUnlocked(MessageSearchPage.Empty) {
+            combine(
+                dao.observeSearch(pattern, limit, start),
+                dao.observeSearchCounts(pattern),
+            ) { rows, counts ->
+                val hits = rows.map {
+                    MessageSearchHit(UUID.fromString(it.friendId), it.message.toMessage())
+                }
+                MessageSearchPage(
+                    hits = hits,
+                    totalChats = counts.totalChats,
+                    totalMessages = counts.totalMessages,
+                    hasMore = start + hits.size < counts.totalMessages,
+                )
+            }
+        }
+    }
 
     override fun observeDirectDeliveries(friendId: UUID): Flow<Map<UUID, MessageDelivery>> =
         observeUnlocked(emptyMap()) {
@@ -127,4 +154,13 @@ internal fun canonicalChatId(value: String): UUID? {
     } catch (_: IllegalArgumentException) {
         null
     }
+}
+
+/** Escapes SQL LIKE wildcards and wraps the query for substring matching. */
+internal fun likePattern(query: String): String {
+    val escaped = query
+        .replace("^", "^^")
+        .replace("%", "^%")
+        .replace("_", "^_")
+    return "%$escaped%"
 }

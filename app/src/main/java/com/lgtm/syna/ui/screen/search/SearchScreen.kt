@@ -19,20 +19,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +67,7 @@ import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 private val ScreenTitleStyle = SynaType.HeadlineSm
@@ -77,29 +85,46 @@ private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
 private val CaptionStyle = SynaType.BodyMd.copy(fontSize = 11.sp, lineHeight = 16.sp)
 
 /**
- * Chat search route `search?q={q}` (PLAN-ADDITIONS §7).
- *
- * It searches the latest stored message per contact across every friend and
- * opens the matching chat. No remote index, no identity requirement beyond the
- * honest empty state.
+ * Chat search route `search?q={q}`. Searches every persisted message plus contact
+ * names, groups the complete result set by contact, and lets the up/down arrows walk
+ * the chat groups without closing the keyboard.
  */
 @Composable
 fun SearchScreen(
     container: AppContainer,
     initialQuery: String,
     onBack: () -> Unit,
-    onOpenChat: (UUID) -> Unit,
+    onOpenChat: (UUID, String?) -> Unit,
 ) {
     val vm: SearchViewModel = viewModel {
         SearchViewModel(container.identity, container.accountId, container.contacts, container.chat)
     }
-    val latest by vm.latest.collectAsStateWithLifecycle()
-    val friends by vm.friends.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-
+    var selected by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val hasIdentity = vm.hasIdentity()
-    val groups = remember(query, latest, friends) { vm.search(query, latest) }
-    val hitCount = groups.sumOf { it.hits.size }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+    LaunchedEffect(query) {
+        vm.setQuery(query)
+    }
+    LaunchedEffect(state.groups.size) {
+        if (selected > state.groups.lastIndex) {
+            selected = state.groups.lastIndex.coerceAtLeast(0)
+        }
+    }
+
+    fun move(delta: Int) {
+        val last = state.groups.lastIndex
+        if (last < 0) return
+        selected = (selected + delta).coerceIn(0, last)
+        scope.launch { listState.animateScrollToItem(selected) }
+    }
 
     Column(
         Modifier
@@ -108,7 +133,18 @@ fun SearchScreen(
             .navigationBarsPadding(),
     ) {
         SearchHeader(onBack = onBack)
-        SearchField(query = query, onQueryChange = { query = it.take(80) })
+        SearchField(
+            query = query,
+            onQueryChange = {
+                query = it
+                selected = 0
+            },
+            current = if (state.totalChats == 0) 0 else selected + 1,
+            total = state.totalChats,
+            onPrevious = { move(-1) },
+            onNext = { move(1) },
+            focusRequester = focusRequester,
+        )
 
         when {
             !hasIdentity -> StatePanel(
@@ -120,10 +156,22 @@ fun SearchScreen(
             query.isBlank() -> StatePanel(
                 kind = SynaStateKind.Empty,
                 title = "Search messages",
-                body = "Search the latest message and every contact stored on this device.",
+                body = "Search every message and contact stored on this device.",
             )
 
-            groups.isEmpty() -> StatePanel(
+            state.loading -> StatePanel(
+                kind = SynaStateKind.Empty,
+                title = "Searching",
+                body = "Reading local messages.",
+            )
+
+            state.error != null -> StatePanel(
+                kind = SynaStateKind.Offline,
+                title = "Search failed",
+                body = state.error.orEmpty(),
+            )
+
+            state.groups.isEmpty() -> StatePanel(
                 kind = SynaStateKind.Empty,
                 title = "No results",
                 body = "No message or contact matches “$query”.",
@@ -131,31 +179,26 @@ fun SearchScreen(
 
             else -> {
                 Text(
-                    text = "$hitCount result${if (hitCount == 1) "" else "s"} · grouped by contact",
+                    text = "${state.totalChats} chat${if (state.totalChats == 1) "" else "s"} matched",
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     style = CaptionStyle,
                     color = SynaLost,
                 )
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    groups.forEach { group ->
-                        item(key = "group-${group.friend.friend.friendId}") {
-                            GroupHeader(
-                                name = group.friend.friend.displayName,
-                                count = group.hits.size,
-                            )
-                        }
-                        itemsIndexed(
-                            items = group.hits,
-                            key = { index, hit ->
-                                "${hit.friendId}-$index-${hit.timeLabel}-${hit.snippet.hashCode()}"
-                            },
-                        ) { _, hit ->
-                            ResultRow(hit = hit, onClick = { onOpenChat(hit.friendId) })
-                        }
+                    itemsIndexed(
+                        items = state.groups,
+                        key = { _, group -> "group-${group.friend.friend.friendId}" },
+                    ) { index, group ->
+                        SearchGroupCard(
+                            group = group,
+                            selected = index == selected,
+                            onOpenChat = onOpenChat,
+                        )
                     }
                 }
                 Text(
@@ -200,7 +243,15 @@ private fun SearchHeader(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    current: Int,
+    total: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    focusRequester: FocusRequester,
+) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
@@ -225,11 +276,31 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 singleLine = true,
                 textStyle = BodyStyle.copy(color = SynaTextHi),
                 cursorBrush = SolidColor(SynaGlowBright),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            )
+        }
+        if (total > 0) {
+            Text(
+                text = "$current / $total",
+                style = MonoMetaStyle,
+                color = SynaTextLo,
+                maxLines = 1,
+            )
+            SearchArrow(
+                up = true,
+                enabled = current > 1,
+                description = "Previous matched chat",
+                onClick = onPrevious,
+            )
+            SearchArrow(
+                up = false,
+                enabled = current < total,
+                description = "Next matched chat",
+                onClick = onNext,
             )
         }
         if (query.isNotEmpty()) {
@@ -246,16 +317,68 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
     }
 }
 
+@Composable
+private fun SearchArrow(
+    up: Boolean,
+    enabled: Boolean,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        SynaGlyph(
+            kind = SynaGlyphKind.ArrowForward,
+            size = 16.dp,
+            tint = if (enabled) SynaTextHi else SynaTextLo.copy(alpha = 0.35f),
+            modifier = Modifier.rotate(if (up) -90f else 90f),
+        )
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Results
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun GroupHeader(name: String, count: Int) {
+private fun SearchGroupCard(
+    group: SearchGroup,
+    selected: Boolean,
+    onOpenChat: (UUID, String?) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) SynaSurfaceHighest else SynaSurfaceContainer)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        GroupHeader(
+            name = group.friend.friend.displayName,
+            count = group.hits.size,
+            nameOnly = group.nameOnly,
+        )
+        group.hits.forEachIndexed { index, hit ->
+            ResultRow(hit = hit, onClick = { onOpenChat(hit.friendId, hit.messageId) })
+            if (index != group.hits.lastIndex) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupHeader(name: String, count: Int, nameOnly: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 4.dp),
+            .padding(top = 2.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -274,7 +397,7 @@ private fun GroupHeader(name: String, count: Int) {
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "$count match${if (count == 1) "" else "es"}",
+            text = if (nameOnly) "contact" else "$count match${if (count == 1) "" else "es"}",
             style = CaptionStyle,
             color = SynaLost,
         )
@@ -286,9 +409,9 @@ private fun ResultRow(hit: SearchHit, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -310,7 +433,6 @@ private fun ResultRow(hit: SearchHit, onClick: () -> Unit) {
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
     }
 }
 

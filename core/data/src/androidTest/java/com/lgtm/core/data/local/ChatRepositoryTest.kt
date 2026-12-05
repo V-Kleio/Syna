@@ -261,6 +261,38 @@ class ChatRepositoryTest {
         Unit
     }
 
+    @Test
+    fun searchesOlderMessagesAndEscapesLikeWildcards() = withChat { fixture ->
+        val (profile, _, chat, friend, _, _) = fixture
+        chat.enqueueDirectMessage(friend.friendId, "north one")
+        chat.enqueueDirectMessage(friend.friendId, "south")
+        chat.enqueueDirectMessage(friend.friendId, "north two")
+        chat.enqueueDirectMessage(friend.friendId, "100% done")
+
+        val first = chat.searchMessages("north", offset = 0, pageSize = 1).first()
+        assertEquals(1, first.totalChats)
+        assertEquals(2, first.totalMessages)
+        assertEquals(1, first.hits.size)
+        assertTrue(first.hasMore)
+
+        val second = chat.searchMessages("north", offset = 1, pageSize = 1).first()
+        assertEquals(1, second.hits.size)
+        assertTrue(second.hits.none { it.message.messageId in first.hits.map { hit -> hit.message.messageId } })
+        assertEquals(
+            listOf("north one", "north two"),
+            (first.hits + second.hits).map { it.message.bodyText }.sorted(),
+        )
+
+        val literalPercent = chat.searchMessages("%", offset = 0, pageSize = 10).first()
+        assertEquals(listOf("100% done"), literalPercent.hits.map { it.message.bodyText })
+        assertEquals(1, literalPercent.totalMessages)
+
+        assertTrue(chat.searchMessages("", offset = 0, pageSize = 10).first().hits.isEmpty())
+
+        profile.logout()
+        assertTrue(chat.searchMessages("north", offset = 0, pageSize = 10).first().hits.isEmpty())
+    }
+
     private fun withChat(block: suspend (ChatFixture) -> Unit) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "syna-chat-test-${UUID.randomUUID()}.db"

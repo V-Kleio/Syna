@@ -59,7 +59,7 @@ object Routes {
     const val ONBOARDING_PAIR_ROUTE = "onboarding-pair/{name}"
     const val LOGIN = "login"
     const val HOME = "home"
-    const val CHAT = "chat/{friendId}"
+    const val CHAT = "chat/{friendId}?messageId={messageId}"
     const val PEER = "peer"
     const val PEER_ROUTE = "peer/{peerId}"
     const val PAIR = "pair"
@@ -70,7 +70,8 @@ object Routes {
     const val SEARCH = "search"
     const val SEARCH_ROUTE = "search?q={q}"
 
-    fun chat(friendId: UUID): String = "chat/$friendId"
+    fun chat(friendId: UUID, messageId: String? = null): String =
+        "chat/$friendId" + if (messageId.isNullOrBlank()) "" else "?messageId=$messageId"
 }
 
 @Composable
@@ -247,17 +248,26 @@ fun SynaNav(
             }
             composable(
                 Routes.CHAT,
-                arguments = listOf(navArgument("friendId") { type = NavType.StringType }),
+                arguments = listOf(
+                    navArgument("friendId") { type = NavType.StringType },
+                    navArgument("messageId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
             ) { entry ->
                 val friendId = entry.arguments
                     ?.getString("friendId")
                     ?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
+                val initialMessageId = entry.arguments?.getString("messageId")
                 if (friendId == null) {
                     LaunchedEffect(Unit) { navController.popBackStack() }
                 } else {
                     ChatScreen(
                         container = container,
                         friendId = friendId,
+                        initialMessageId = initialMessageId,
                         onBack = { navController.popBackStack() },
                         onTrack = { trackingFriendId -> openTrack(trackingFriendId) },
                         onOpenPeerDetails = { peer ->
@@ -342,8 +352,8 @@ fun SynaNav(
                     container = container,
                     initialQuery = entry.arguments?.getString("q").orEmpty(),
                     onBack = { navController.popBackStack() },
-                    onOpenChat = { friendId ->
-                        navController.navigate(Routes.chat(friendId))
+                    onOpenChat = { friendId, messageId ->
+                        navController.navigate(Routes.chat(friendId, messageId))
                     },
                 )
             }

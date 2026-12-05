@@ -36,13 +36,8 @@ import java.util.UUID
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    /**
-     * Mirrors `:core:data`'s internal LOCAL_ACCOUNT_ID. It cannot be imported across the
-     * module boundary, but it must match the account id the profile repository registered.
-     */
-    private val localAccountId = "device_profile_1"
-
-    val accountId: String = localAccountId
+    /** One source of truth for the singleton local account id. */
+    val accountId: String = ModuleWiring.accountId()
 
     /** Real local account: registration, password unlock and the profile session. */
     val profile: ProfileRepository = ModuleWiring.repository(appContext)

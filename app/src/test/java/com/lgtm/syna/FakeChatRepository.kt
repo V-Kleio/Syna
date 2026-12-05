@@ -5,6 +5,8 @@ import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.Message
 import com.lgtm.core.data.model.MessageDelivery
 import com.lgtm.core.data.model.MessageDirection
+import com.lgtm.core.data.model.MessageSearchHit
+import com.lgtm.core.data.model.MessageSearchPage
 import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.MessageDeliveryRepository
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +41,23 @@ class FakeChatRepository : ChatRepository, MessageDeliveryRepository {
 
     override fun observeDirectDeliveries(friendId: UUID): Flow<Map<UUID, MessageDelivery>> =
         deliveries.map { it[friendId].orEmpty() }
+
+    override fun searchMessages(query: String, offset: Int, pageSize: Int): Flow<MessageSearchPage> =
+        timelines.map { byFriend ->
+            val text = query.trim()
+            if (text.isEmpty()) return@map MessageSearchPage.Empty
+            val all = byFriend.flatMap { (friendId, messages) ->
+                messages.filter { it.bodyText.contains(text, ignoreCase = true) }
+                    .map { MessageSearchHit(friendId, it) }
+            }.sortedByDescending { it.message.createdAtMs }
+            val page = all.drop(offset).take(pageSize.coerceIn(1, 100))
+            MessageSearchPage(
+                hits = page,
+                totalChats = all.map { it.friendId }.distinct().size,
+                totalMessages = all.size,
+                hasMore = offset + page.size < all.size,
+            )
+        }
 
     override suspend fun enqueueDirectMessage(friendId: UUID, text: String): Message {
         enqueueFailure?.let { throw it }

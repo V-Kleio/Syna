@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ import com.lgtm.syna.ui.util.Format
 import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.fixIn
+import com.lgtm.syna.ui.util.rememberIsOnline
 import kotlin.math.roundToInt
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -103,11 +106,13 @@ fun MapTab(
     val locations by vm.locations.collectAsStateWithLifecycle()
     val heading by vm.headingDeg.collectAsStateWithLifecycle()
     val pingStatus by vm.pingStatus.collectAsStateWithLifecycle()
+    val online by rememberIsOnline()
     val haptics = Haptics.remember()
 
     var trackedFriendId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
     var emptyHintDismissed by rememberSaveable { mutableStateOf(false) }
+    var showOfflineInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
@@ -274,6 +279,65 @@ fun MapTab(
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(start = 16.dp, top = 12.dp),
+        )
+
+        if (online == false) {
+            OfflineMapChip(
+                onClick = { showOfflineInfo = true },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 16.dp, top = 12.dp),
+            )
+        }
+    }
+
+    if (showOfflineInfo) {
+        AlertDialog(
+            onDismissRequest = { showOfflineInfo = false },
+            containerColor = SynaSurfaceHigh,
+            title = { Text("Offline map", style = SynaType.Title, color = SynaTextHi) },
+            text = {
+                Text(
+                    "Only areas you have already viewed are cached on this device. " +
+                        "Syna does not pre-download map packs, so panning to a new area " +
+                        "needs an internet connection.",
+                    style = SynaType.Body,
+                    color = SynaTextLo,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showOfflineInfo = false }) {
+                    Text("Got it", color = SynaGlowBright)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun OfflineMapChip(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(SynaSurfaceHigh.copy(alpha = 0.92f))
+            .border(1.dp, SynaHairlineSoft, shape)
+            .heightIn(min = 36.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(6.dp).background(SynaAmber, CircleShape))
+        Text(
+            text = "Offline · cached areas",
+            style = SynaType.Caption,
+            color = SynaTextLo,
+            maxLines = 1,
         )
     }
 }
