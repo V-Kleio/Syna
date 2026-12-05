@@ -2,25 +2,16 @@ package com.lgtm.syna.ui.screen.onboarding
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,30 +23,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.components.AuthPrimaryButton
+import com.lgtm.syna.ui.components.AuthScaffold
 import com.lgtm.syna.ui.components.PairMode
 import com.lgtm.syna.ui.components.PairingPanel
+import com.lgtm.syna.ui.components.QrCard
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.screen.pair.PairViewModel
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaGlow
-import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaOnGlow
+import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 
 /**
- * Onboarding step 1b (PLAN.md §2.2, PLAN-ADDITIONS §4.5).
+ * Onboarding step 2: pair the first friend and leave for Home.
  *
- * Pairing is QR-only and has exactly two actions: show my payload, or validate a
- * friend's pasted payload. There is no camera, decoder, or beacon pairing here.
+ * The real invite still comes from [PairViewModel.myPayload]; the dialog is the
+ * existing [PairingPanel] in SHOW or SCAN mode. A successful add is surfaced on
+ * the step instead of silently unlocking the app, and "Skip for now" becomes
+ * "Open Syna" once a friend has been paired.
  */
 @Composable
 fun PairDevicesScreen(
@@ -66,117 +61,112 @@ fun PairDevicesScreen(
 ) {
     val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts) }
     var payload by remember { mutableStateOf<String?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var dialogMode by rememberSaveable { mutableStateOf<String?>(null) }
+    var pairedName by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         runCatching { vm.myPayload() }
             .onSuccess { payload = it }
             .onFailure { onBack() }
-        loaded = true
+        loading = false
     }
 
-    Scaffold(
-        containerColor = SynaBg,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+    AuthScaffold(
+        stepLabel = "STEP 2 OF 2",
+        title = "Pair your first friend",
+        subtitle = "One QR code connects you. You can add more later.",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Minimal top utility bar: a back arrow and nothing else.
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onBack)
+                    .semantics { contentDescription = "Back" },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SynaGlyph(SynaGlyphKind.ArrowBack, size = 20.dp, tint = SynaTextHi)
-                }
+                SynaGlyph(SynaGlyphKind.ArrowBack, size = 20.dp, tint = SynaTextHi)
             }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Your pairing code",
+                style = SynaType.Label,
+                color = SynaTextLo,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
 
-            Column(
+        val currentPayload = payload
+        if (currentPayload != null) {
+            QrCard(payload = currentPayload, modifier = Modifier.fillMaxWidth())
+        } else {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.Center,
+                    .height(120.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(SynaBg),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Welcome, $name",
-                        style = SynaType.LargeTitle,
-                        color = SynaTextHi,
-                    )
-                    Text(
-                        text = "One QR code is the whole pairing flow. Show yours, or " +
-                            "enter a friend's code.",
-                        style = SynaType.Body,
-                        color = SynaTextLo,
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PairActionRow(
-                        title = "Show my QR",
-                        subtitle = "Your code, ready to copy",
-                        glyph = SynaGlyphKind.Qr,
-                        onClick = { dialogMode = "show" },
-                    )
-                    PairActionRow(
-                        title = "Scan a friend's QR",
-                        subtitle = "Camera unavailable · paste a code",
-                        glyph = SynaGlyphKind.Scan,
-                        onClick = { dialogMode = "scan" },
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Button(
-                        onClick = onDone,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SynaGlow,
-                            contentColor = SynaOnGlow,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) {
-                        Text(
-                            text = "Enter Mesh",
-                            style = SynaType.Label,
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        SynaGlyph(SynaGlyphKind.ArrowForward, size = 18.dp, tint = SynaOnGlow)
-                    }
-                }
+                Text(
+                    text = if (loading) "Preparing your code…" else "Code unavailable",
+                    style = SynaType.Caption,
+                    color = SynaTextLo,
+                )
             }
         }
+
+        val paired = pairedName
+        if (paired != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Paired with $paired",
+                style = SynaType.Caption,
+                color = SynaTealMuted,
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+        AuthPrimaryButton(
+            label = "Scan their QR",
+            enabled = true,
+            loading = false,
+            onClick = { dialogMode = "scan" },
+        )
+        Spacer(Modifier.height(8.dp))
+        PanelTextAction(
+            label = "Show my QR",
+            enabled = payload != null,
+            color = SynaTextHi,
+            onClick = { dialogMode = "show" },
+        )
+        Spacer(Modifier.height(4.dp))
+        PanelTextAction(
+            label = if (paired != null) "Open Syna" else "Skip for now",
+            color = SynaTextLo,
+            onClick = onDone,
+        )
     }
 
     val mode = dialogMode
-    if (mode != null && loaded && payload != null) {
+    if (mode != null) {
         Dialog(onDismissRequest = { dialogMode = null }) {
             PairingPanel(
                 mode = if (mode == "scan") PairMode.SCAN else PairMode.SHOW,
                 displayName = name,
                 payload = payload,
-                onAdd = vm::addFriend,
+                onAdd = { raw ->
+                    vm.addFriend(raw).also { result ->
+                        result.getOrNull()?.let { friend ->
+                            pairedName = friend.displayName
+                            dialogMode = null
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -184,35 +174,24 @@ fun PairDevicesScreen(
 }
 
 @Composable
-private fun PairActionRow(
-    title: String,
-    subtitle: String,
-    glyph: SynaGlyphKind,
+private fun PanelTextAction(
+    label: String,
     onClick: () -> Unit,
+    color: Color,
+    enabled: Boolean = true,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        SynaGlyph(glyph, size = 22.dp, tint = SynaTextLo)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = SynaType.Caption,
-                color = SynaTextLo,
-            )
-        }
+        Text(
+            text = label,
+            style = SynaType.Label,
+            color = color.copy(alpha = if (enabled) 1f else 0.35f),
+        )
     }
 }
