@@ -199,7 +199,7 @@ private fun statusIssue(status: NetworkStatus): String? = when (status) {
 }
 
 @Composable
-private fun HomeStatusBanner(
+internal fun HomeStatusBanner(
     message: String,
     onReview: () -> Unit,
     onDismiss: () -> Unit,
@@ -597,7 +597,7 @@ private fun rememberPressScale(interaction: MutableInteractionSource): Float {
 }
 
 @Composable
-private fun ChatRow(
+internal fun ChatRow(
     contact: FriendContact,
     state: PeerState,
     distanceMeters: Double?,
@@ -697,7 +697,7 @@ internal fun chatsEmpty(friendCount: Int, visibleCount: Int): ChatsEmpty = when 
 }
 
 @Composable
-private fun NoContactsState(
+internal fun NoContactsState(
     onScanQr: () -> Unit,
     onShowQr: () -> Unit,
     modifier: Modifier = Modifier,
@@ -717,7 +717,7 @@ private fun NoContactsState(
 }
 
 @Composable
-private fun EmptyFilterState(onReset: () -> Unit) {
+internal fun EmptyFilterState(onReset: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
         SynaState(
             kind = SynaStateKind.Empty,

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +60,7 @@ import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import com.lgtm.syna.ui.util.isDebuggable
 import kotlinx.coroutines.delay
 
 private val InnerShape = RoundedCornerShape(12.dp)
@@ -74,6 +76,7 @@ fun SettingsScreen(
     displayName: String,
     onBack: () -> Unit,
     onOpenPermissions: () -> Unit = {},
+    onOpenDebug: () -> Unit = {},
     onWipeComplete: () -> Unit,
 ) {
     val vm: SettingsViewModel = viewModel {
@@ -88,6 +91,7 @@ fun SettingsScreen(
     val peerIdHex = remember { vm.peerIdHex() }
 
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
     var keyCopied by rememberSaveable { mutableStateOf(false) }
@@ -141,6 +145,16 @@ fun SettingsScreen(
                 title = "Radio & permissions",
                 onClick = onOpenPermissions,
             )
+
+            if (context.isDebuggable()) {
+                Spacer(Modifier.height(20.dp))
+                SectionLabel("Developer")
+                LinkRow(
+                    glyph = SynaGlyphKind.Tune,
+                    title = "Debug states",
+                    onClick = onOpenDebug,
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
 

@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -33,6 +34,7 @@ import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.model.PeerId
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.SynaBeaconMark
+import com.lgtm.syna.ui.debug.DebugGalleryScreen
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaType
@@ -47,6 +49,7 @@ import com.lgtm.syna.ui.screen.profile.LocalOpenLogin
 import com.lgtm.syna.ui.screen.search.SearchScreen
 import com.lgtm.syna.ui.screen.settings.PermissionsScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
+import com.lgtm.syna.ui.util.isDebuggable
 import java.util.UUID
 
 object Routes {
@@ -62,6 +65,7 @@ object Routes {
     const val PAIR = "pair"
     const val PAIR_ROUTE = "pair?mode={mode}"
     const val SETTINGS = "settings"
+    const val DEBUG = "debug/states"
     const val PERMISSIONS = "settings/permissions"
     const val SEARCH = "search"
     const val SEARCH_ROUTE = "search?q={q}"
@@ -278,6 +282,7 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                     displayName = displayName.ifBlank { "Your Node" },
                     onBack = { navController.popBackStack() },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
+                    onOpenDebug = { navController.navigate(Routes.DEBUG) },
                     onWipeComplete = {
                         // The identity key is gone: clear the in-memory name and return to
                         // a genuinely empty onboarding state rather than a dead Settings page.
@@ -288,6 +293,12 @@ fun SynaNav(container: AppContainer, session: AccountSession) {
                         }
                     },
                 )
+            }
+            composable(Routes.DEBUG) {
+                val context = LocalContext.current
+                if (context.isDebuggable()) {
+                    DebugGalleryScreen(onBack = { navController.popBackStack() })
+                }
             }
             composable(Routes.PERMISSIONS) {
                 PermissionsScreen(onBack = { navController.popBackStack() })
