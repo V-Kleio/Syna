@@ -97,7 +97,7 @@ class ChatRepositoryTest {
         val (profile, contacts, chat, friend, peer) = fixture
         val queued = chat.enqueueDirectMessage(friend.friendId, "Queued offline")
         val network = TestChatNetwork()
-        val connection = ChatConnection(network, profile, contacts, chat, fixture.locations, TestLocation(), retryDelayMs = 500)
+        val connection = ChatConnection(network, profile, contacts, chat, chat, fixture.locations, TestLocation(), retryDelayMs = 500)
         kotlinx.coroutines.coroutineScope {
             val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
             withTimeout(5_000) { network.status.first { it == NetworkStatus.Running } }
@@ -136,7 +136,7 @@ class ChatRepositoryTest {
         val network = TestChatNetwork()
         val notifications = Channel<String>(Channel.UNLIMITED)
         val connection = ChatConnection(
-            network, profile, contacts, chat, locations, TestLocation(),
+            network, profile, contacts, chat, chat, locations, TestLocation(),
             onNewMessage = { id, name, text, _ -> notifications.send("$id|$name|$text") },
         )
         kotlinx.coroutines.coroutineScope {
@@ -158,7 +158,7 @@ class ChatRepositoryTest {
         val (profile, contacts, chat, friend, peer, savedLocations) = fixture
         val network = TestChatNetwork()
         val local = TestLocation()
-        val connection = ChatConnection(network, profile, contacts, chat, savedLocations, local)
+        val connection = ChatConnection(network, profile, contacts, chat, chat, savedLocations, local)
         val target = Incoming.Location(peer, 0.0, 0.0004, 5f, 200L)
         kotlinx.coroutines.coroutineScope {
             val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
@@ -348,6 +348,40 @@ class ChatRepositoryTest {
         assertArrayEquals(bytes, chat.attachmentBytes(attachmentId))
     }
 
+    @Test
+    fun connectionSendsAttachmentChunksAndMarksTheFileSent() = withChat { fixture ->
+        val (profile, contacts, chat, friend, peer, locations) = fixture
+        val bytes = jpegBytes(70_000)
+        val message = chat.enqueueAttachment(friend.friendId, "photo.jpg", "image/jpeg", bytes)
+        val attachment = checkNotNull(message.attachment)
+        val network = TestChatNetwork()
+        val connection = ChatConnection(
+            network, profile, contacts, chat, chat, locations, TestLocation(), retryDelayMs = 500,
+        )
+        kotlinx.coroutines.coroutineScope {
+            val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
+            withTimeout(5_000) { network.status.first { it == NetworkStatus.Running } }
+            network.peers.value = mapOf(peer to PeerState.SECURED)
+            val seen = mutableSetOf<Int>()
+            withTimeout(8_000) {
+                while (seen.size < attachment.chunkCount) {
+                    val chunk = network.sentAttachments.receive()
+                    seen += chunk.index
+                    network.deliveryReports.emit(DeliveryReport(peer, chunk.chunkId, delivered = true))
+                }
+            }
+            assertEquals(setOf(0, 1, 2), seen)
+            val stored = withTimeout(5_000) {
+                chat.observeAttachments(friend.friendId).first {
+                    it[message.messageId]?.status == AttachmentStatus.SENT
+                }
+            }.getValue(message.messageId)
+            assertEquals(bytes.size.toLong(), stored.transferredBytes)
+            network.stop()
+            withTimeout(5_000) { job.join() }
+        }
+    }
+
     private fun withChat(block: suspend (ChatFixture) -> Unit) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "syna-chat-test-${UUID.randomUUID()}.db"
@@ -402,6 +436,7 @@ class ChatRepositoryTest {
         override val deliveryReports = MutableSharedFlow<DeliveryReport>()
         override val locationSharing = MutableStateFlow(false)
         val sent = Channel<Outgoing.Chat>(Channel.UNLIMITED)
+        val sentAttachments = Channel<Outgoing.Attachment>(Channel.UNLIMITED)
         val sentLocations = Channel<Outgoing.Location>(Channel.UNLIMITED)
 
         override fun start(session: NetworkSession) { status.value = NetworkStatus.Running }
@@ -409,7 +444,11 @@ class ChatRepositoryTest {
 
         override suspend fun send(to: PeerId, message: Outgoing): SendResult {
             if (peers.value[to] != PeerState.SECURED) return SendResult.NotConnected
-            sent.send(message as Outgoing.Chat)
+            when (message) {
+                is Outgoing.Chat -> sent.send(message)
+                is Outgoing.Attachment -> sentAttachments.send(message)
+                is Outgoing.Location -> return SendResult.Error(IllegalStateException("Use broadcastLocation"))
+            }
             return SendResult.Sent
         }
 
