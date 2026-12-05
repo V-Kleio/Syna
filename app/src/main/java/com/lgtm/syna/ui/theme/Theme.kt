@@ -55,13 +55,13 @@ private val DarkColorScheme = darkColorScheme(
     onErrorContainer = SynaOnDanger,       // #FFDAD6
 )
 
-/** Stitch radii: 4 / 6 / 8 / 12 / 16 dp (PLAN.md §1.3). */
+/** Radii: 12 controls, 16 rows/buttons, 22 cards, 28 sheets. */
 private val SynaShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(12.dp),
-    extraLarge = RoundedCornerShape(16.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable

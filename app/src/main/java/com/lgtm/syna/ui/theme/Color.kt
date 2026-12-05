@@ -14,17 +14,17 @@ import androidx.compose.ui.graphics.Color
  */
 
 // Canvas, surfaces & lines
-val SynaBg = Color(0xFF151922)                // app canvas (was 0xFF0B0F17)
-val SynaBgDeep = Color(0xFF0F131C)            // deep chrome / radar canvas
-val SynaSurfaceLow = Color(0xFF181C24)        // low surface, empty state
-val SynaSurfaceContainer = Color(0xFF1C2028)  // cards, chips, header tiles
-val SynaSurface = Color(0xFF1E2432)           // card / row / bubble surface (was 0xFF141A26)
-val SynaSurfaceHigh = Color(0xFF262D3E)       // raised chips, modals, ribbons
-val SynaSurfaceHighest = Color(0xFF31353E)    // highest surface, initials avatars
-val SynaSurfaceBright = Color(0xFF353942)     // bright surface, switch-off track
-val SynaSurfaceInset = Color(0xFF0A0E16)      // inset / on-teal text surface
-val SynaMeshLine = Color(0xFF262A33)          // mesh lines, radar rings, crosshair
-val SynaLine = Color(0xFF3B4A45)              // strong hairline, input borders
+val SynaBg = Color(0xFF0B0E14)                // app canvas: deep neutral, iOS-like
+val SynaBgDeep = Color(0xFF07090D)            // deep chrome / radar canvas
+val SynaSurfaceLow = Color(0xFF10141C)        // low surface, empty state
+val SynaSurfaceContainer = Color(0xFF151A24)  // cards, chips, header tiles
+val SynaSurface = Color(0xFF171C27)           // card / row / bubble surface
+val SynaSurfaceHigh = Color(0xFF1F2533)       // raised chips, modals, ribbons
+val SynaSurfaceHighest = Color(0xFF2A3140)    // highest surface, initials avatars
+val SynaSurfaceBright = Color(0xFF333A49)     // bright surface, switch-off track
+val SynaSurfaceInset = Color(0xFF05070B)      // inset / on-teal text surface
+val SynaMeshLine = Color(0xFF232936)          // mesh lines, radar rings, crosshair
+val SynaLine = Color(0xFF39424F)              // strong hairline, input borders
 
 // Accents
 // One accent (PLAN-ADDITIONS §6.4): teal is interactive, active and brand.
@@ -47,10 +47,10 @@ val SynaDanger = Color(0xFFFFB4AB)            // error text (was 0xFFFF5C7A)
 val SynaDangerContainer = Color(0xFF93000A)   // danger fill, SOS button
 
 // Text on surfaces / on fills
-val SynaTextHi = Color(0xFFDFE2EE)            // primary text (was 0xFFEAF0FA)
+val SynaTextHi = Color(0xFFF2F5F9)            // primary text: near-white, neutral
 val SynaTextMine = Color(0xFFEAF0FA)          // outgoing bubble text only
-val SynaTextLo = Color(0xFFBACAC4)            // secondary text (was 0xFF96A2B8)
-val SynaLost = Color(0xFF85948F)              // lost / outline text (was 0xFF55617A)
+val SynaTextLo = Color(0xFF9AA4B2)            // secondary text: neutral, iOS-like
+val SynaLost = Color(0xFF7C8595)              // lost / outline text
 val SynaOnGlow = Color(0xFF0A0E16)            // text on filled teal
 val SynaOnBrightTeal = Color(0xFF00382E)      // text on bright teal fills
 val SynaOnTealPill = Color(0xFF00201A)        // text on selected teal pill
