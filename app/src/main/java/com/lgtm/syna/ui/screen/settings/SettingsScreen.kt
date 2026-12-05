@@ -1,7 +1,5 @@
 package com.lgtm.syna.ui.screen.settings
 
-import android.content.Context
-import android.os.BatteryManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,30 +35,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
-import com.lgtm.syna.ui.theme.SynaBlue
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
-import com.lgtm.syna.ui.theme.SynaLine
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
@@ -68,18 +59,14 @@ import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
-import com.lgtm.syna.ui.util.Format
 import kotlinx.coroutines.delay
 
-private val MonoMeta = SynaType.MonoMeta
-private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
 private val InnerShape = RoundedCornerShape(12.dp)
 
 /**
- * Profile & Node Identity (PLAN.md §2.8), kept honest to the core and styled like
- * the Profile tab: everything sits flat on the background, separated by hairlines,
- * with no cards. Values come from the real identity / network / location flows (or
- * the battery API); the only control is the real location-sharing switch.
+ * Minimal Settings: who this device is, location sharing, radio permissions and
+ * the single destructive action. Everything sits flat on the background with no
+ * cards and no telemetry.
  */
 @Composable
 fun SettingsScreen(
@@ -94,27 +81,13 @@ fun SettingsScreen(
             container.identity,
             container.accountId,
             container.profile,
-            container.network,
-            container.contacts,
-            container.chat,
-            container.locations,
-            container.location,
         )
     }
-    val status by vm.status.collectAsStateWithLifecycle()
-    val peers by vm.peers.collectAsStateWithLifecycle()
-    val securedCount by vm.securedCount.collectAsStateWithLifecycle()
-    val messageCount by vm.messageCount.collectAsStateWithLifecycle()
-    val maxRangeMeters by vm.maxRangeMeters.collectAsStateWithLifecycle()
     val locationSharing by vm.locationSharing.collectAsStateWithLifecycle()
 
-    val online = status is NetworkStatus.Running
     val peerIdHex = remember { vm.peerIdHex() }
-    val handle = remember { vm.handle() }
 
     val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
-    val batteryPercent = remember(context) { readBatteryPercent(context) }
 
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
     var keyCopied by rememberSaveable { mutableStateOf(false) }
@@ -137,7 +110,7 @@ fun SettingsScreen(
             .background(SynaBg)
             .navigationBarsPadding(),
     ) {
-        SettingsHeader(online = online, onBack = onBack)
+        SettingsHeader(onBack = onBack)
 
         Column(
             Modifier
@@ -145,28 +118,20 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 40.dp),
         ) {
-            IdentityBlock(
+            IdentityRow(
                 callsign = displayName,
-                handle = handle,
-                online = online,
-                securedCount = securedCount,
+                peerIdHex = peerIdHex,
+                copied = keyCopied,
+                onCopy = copyKey,
             )
 
             Spacer(Modifier.height(20.dp))
 
-            PeerIdRow(peerIdHex = peerIdHex, copied = keyCopied, onCopy = copyKey)
-
-            MeshRow(
-                knownPeers = peers.size,
-                maxRangeMeters = maxRangeMeters,
-                batteryPercent = batteryPercent,
-            )
-
-            MenuDivider()
+            SectionLabel("Network")
             ToggleRow(
                 glyph = SynaGlyphKind.NearMe,
                 title = "Share my location",
-                subtitle = "Broadcast your position to secured friends",
+                subtitle = "Broadcasts to secured friends",
                 checked = locationSharing,
                 onCheckedChange = vm::setLocationSharing,
             )
@@ -174,30 +139,16 @@ fun SettingsScreen(
             LinkRow(
                 glyph = SynaGlyphKind.Shield,
                 title = "Radio & permissions",
-                subtitle = "Nearby devices, location and Wi-Fi",
                 onClick = onOpenPermissions,
             )
-            MenuDivider()
-            InfoRow(
-                glyph = SynaGlyphKind.Folder,
-                title = "Local transcript",
-                subtitle = "Saved on this device",
-                value = "$messageCount threads",
-            )
-            MenuDivider()
+
+            Spacer(Modifier.height(20.dp))
+
+            SectionLabel("Data")
             DangerRow(
                 title = "Clear local identity",
                 subtitle = "Removes the key on this device",
                 onClick = { wipeOpen = true },
-            )
-
-            Spacer(Modifier.height(32.dp))
-            Text(
-                text = "Syna P2P engine · offline mesh",
-                modifier = Modifier.fillMaxWidth(),
-                style = SynaType.Caption,
-                color = SynaLine,
-                textAlign = TextAlign.Center,
             )
         }
     }
@@ -208,9 +159,8 @@ fun SettingsScreen(
             title = { Text("Clear local identity?") },
             text = {
                 Text(
-                    "This removes the local identity key from this device. Messages are not " +
-                        "persisted in this build, so you will return to onboarding to create a new " +
-                        "node identity.",
+                    "This removes the local identity key and the data saved on this device. " +
+                        "You will return to onboarding to create a new node identity.",
                 )
             },
             confirmButton = {
@@ -239,7 +189,7 @@ fun SettingsScreen(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SettingsHeader(online: Boolean, onBack: () -> Unit) {
+private fun SettingsHeader(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -265,44 +215,37 @@ private fun SettingsHeader(online: Boolean, onBack: () -> Unit) {
             }
             Spacer(Modifier.width(4.dp))
             Text(
-                text = "Node identity",
+                text = "Settings",
                 modifier = Modifier.weight(1f),
                 style = SynaType.Title,
                 color = SynaTextHi,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            StatusDot(online = online)
         }
     }
 }
 
-@Composable
-private fun StatusDot(online: Boolean, size: Dp = 8.dp) {
-    val color = if (online) SynaGlowBright else SynaLost
-    Box(
-        Modifier
-            .size(size)
-            .background(color, CircleShape),
-    )
-}
-
 // ---------------------------------------------------------------------------
-// Identity (flat, same rhythm as the Profile tab)
+// Identity
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun IdentityBlock(
+private fun IdentityRow(
     callsign: String,
-    handle: String,
-    online: Boolean,
-    securedCount: Int,
+    peerIdHex: String,
+    copied: Boolean,
+    onCopy: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         InitialsAvatar(
             name = callsign,
-            size = 72.dp,
-            shape = RoundedCornerShape(20.dp),
+            size = 56.dp,
+            shape = RoundedCornerShape(16.dp),
             background = SynaSurfaceHigh,
             contentColor = SynaTextHi,
             ring = SynaHairlineSoft,
@@ -310,19 +253,12 @@ private fun IdentityBlock(
         )
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = callsign,
-                style = HeroTitleStyle,
+                style = SynaType.HeadlineSm,
                 color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = handle,
-                style = SynaType.Caption,
-                color = SynaBlue,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -330,89 +266,30 @@ private fun IdentityBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Text(text = "peer", style = SynaType.Caption, color = SynaTextLo)
+                Text(
+                    text = peerIdHex,
+                    modifier = Modifier.weight(1f),
+                    style = SynaType.MonoMeta,
+                    color = SynaTextHi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Box(
                     Modifier
-                        .size(6.dp)
-                        .background(if (online) SynaGlowBright else SynaLost, CircleShape),
-                )
-                Text(
-                    text = if (online) "Online · $securedCount secured" else "Offline",
-                    style = SynaType.Caption,
-                    color = SynaTextLo,
-                )
+                        .size(44.dp)
+                        .clip(InnerShape)
+                        .clickable(onClick = onCopy)
+                        .semantics { contentDescription = "Copy peer ID" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(
+                        kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
+                        size = 18.dp,
+                        tint = if (copied) SynaGlowBright else SynaTextLo,
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun PeerIdRow(peerIdHex: String, copied: Boolean, onCopy: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MenuDivider()
-        Row(
-            Modifier.fillMaxWidth().height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SynaGlyph(SynaGlyphKind.Fingerprint, size = 16.dp, tint = SynaLost)
-            Text(text = "Peer ID", style = SynaType.Label, color = SynaTextLo)
-            Text(
-                text = peerIdHex,
-                modifier = Modifier.weight(1f),
-                style = MonoMeta.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(InnerShape)
-                    .clickable(onClick = onCopy)
-                    .semantics { contentDescription = "Copy peer ID" },
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(
-                    kind = if (copied) SynaGlyphKind.CheckCircle else SynaGlyphKind.Copy,
-                    size = 18.dp,
-                    tint = if (copied) SynaGlowBright else SynaTextLo,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MeshRow(
-    knownPeers: Int,
-    maxRangeMeters: Double?,
-    batteryPercent: Int?,
-) {
-    val rangeParts = maxRangeMeters?.let { Format.distanceParts(it) }
-    val range = rangeParts?.let { "${it.first} ${it.second}" } ?: "—"
-    val battery = batteryPercent?.let { "$it%" } ?: "—"
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SynaGlyph(SynaGlyphKind.Hub, size = 20.dp, tint = SynaTextLo)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "Mesh status",
-                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-            )
-            Text(
-                text = "$knownPeers peers · $range · $battery battery",
-                style = SynaType.Caption,
-                color = SynaLost,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -420,6 +297,16 @@ private fun MeshRow(
 // ---------------------------------------------------------------------------
 // Flat menu rows
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+        style = SynaType.Caption,
+        color = SynaTextLo,
+    )
+}
 
 @Composable
 private fun MenuDivider() {
@@ -467,7 +354,6 @@ private fun ToggleRow(
 private fun LinkRow(
     glyph: SynaGlyphKind,
     title: String,
-    subtitle: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -480,51 +366,13 @@ private fun LinkRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-            )
-            Text(
-                text = subtitle,
-                style = SynaType.Caption,
-                color = SynaLost,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
-    }
-}
-
-@Composable
-private fun InfoRow(
-    glyph: SynaGlyphKind,
-    title: String,
-    subtitle: String,
-    value: String,
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SynaGlyph(glyph, size = 20.dp, tint = SynaTextLo)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-                color = SynaTextHi,
-            )
-            Text(text = subtitle, style = SynaType.Caption, color = SynaLost, maxLines = 1)
-        }
         Text(
-            text = value,
-            style = MonoMeta,
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
             color = SynaTextHi,
-            maxLines = 1,
         )
+        SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
     }
 }
 
@@ -574,9 +422,3 @@ private fun SynaSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         )
     }
 }
-
-/** Battery capacity in percent, or null when the platform cannot report it. */
-private fun readBatteryPercent(context: Context): Int? = runCatching {
-    val manager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-    manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
-}.getOrNull()
