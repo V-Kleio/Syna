@@ -297,13 +297,11 @@ private fun ChatsTab(
     val friends by vm.friends.collectAsStateWithLifecycle()
     val locations by vm.locations.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
-    val checkInMessage by vm.checkInMessage.collectAsStateWithLifecycle()
 
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
-    var sosOpen by rememberSaveable { mutableStateOf(false) }
     val haptics = Haptics.remember()
 
     // Relative times stay fresh without re-reading the clock on every recomposition.
@@ -324,7 +322,7 @@ private fun ChatsTab(
                 snippet.contains(query, ignoreCase = true))
     }
 
-    // Before the first contact the filter chips, search, check-in and pairing FAB
+    // Before the first contact the filter chips, search and pairing FAB
     // are all noise; the only useful action is pairing.
     if (friends.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
@@ -369,7 +367,7 @@ private fun ChatsTab(
                 val myFix = myLocation
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 210.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 150.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(visible, key = { it.friend.friendId.toString() }) { contact ->
@@ -395,14 +393,6 @@ private fun ChatsTab(
                 }
             }
 
-            QuickActionRibbon(
-                checkInMessage = checkInMessage,
-                onCheckIn = { vm.checkIn() },
-                onSos = { sosOpen = true },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 84.dp),
-            )
             PairingFab(
                 expanded = fabOpen,
                 onToggle = { fabOpen = !fabOpen },
@@ -418,28 +408,9 @@ private fun ChatsTab(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 148.dp),
+                    .padding(end = 16.dp, bottom = 88.dp),
             )
         }
-    }
-
-    if (sosOpen) {
-        AlertDialog(
-            onDismissRequest = { sosOpen = false },
-            title = { Text("Emergency SOS") },
-            text = {
-                Text(
-                    "No emergency transport is wired in this build. Syna can share your " +
-                        "location with nearby nodes, but it cannot contact emergency services.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { sosOpen = false }) { Text("Understood") }
-            },
-            containerColor = SynaSurface,
-            titleContentColor = SynaTextHi,
-            textContentColor = SynaTextLo,
-        )
     }
 }
 
@@ -774,81 +745,8 @@ private fun EmptyFilterState(onReset: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// Bottom overlay: check-in ribbon, SOS, pairing FAB
+// Pairing FAB
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun QuickActionRibbon(
-    checkInMessage: String?,
-    onCheckIn: () -> Unit,
-    onSos: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (checkInMessage != null) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(SynaSurfaceHigh.copy(alpha = 0.95f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = checkInMessage,
-                    style = SynaType.Caption,
-                    color = SynaGlowBright,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(SynaSurfaceHigh.copy(alpha = 0.95f))
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SynaSurface)
-                    .clickable(onClick = onCheckIn)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SynaGlyph(SynaGlyphKind.CellTower, size = 18.dp, tint = SynaGlowBright)
-                Text(
-                    text = "Check in with all nearby…",
-                    style = SynaType.Body,
-                    color = SynaTextLo,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SynaDangerContainer.copy(alpha = 0.8f))
-                    .clickable(onClick = onSos)
-                    .semantics { contentDescription = "Emergency SOS" },
-                contentAlignment = Alignment.Center,
-            ) {
-                SynaGlyph(SynaGlyphKind.Sos, size = 20.dp, tint = SynaOnDanger)
-            }
-        }
-    }
-}
 
 @Composable
 private fun PairingFab(
