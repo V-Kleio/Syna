@@ -20,6 +20,9 @@ internal interface AttachmentDao {
     @Query("SELECT * FROM attachments WHERE attachment_id = :id")
     suspend fun findAttachment(id: String): AttachmentEntity?
 
+    @Query("SELECT COUNT(*) FROM attachments WHERE message_id = :messageId")
+    suspend fun countForMessage(messageId: String): Int
+
     @Query("""
         SELECT a.*,
             COALESCE(SUM(CASE WHEN ch.acked = 1 THEN 1 ELSE 0 END), 0) AS done_chunks,

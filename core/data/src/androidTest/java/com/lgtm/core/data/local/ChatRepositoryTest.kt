@@ -8,6 +8,7 @@ import com.lgtm.core.data.integration.FriendFinder
 import com.lgtm.core.data.model.AttachmentPolicy
 import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.data.model.AttachmentChunk
+import com.lgtm.core.data.model.AttachmentUpload
 import com.lgtm.core.data.model.DeliveryKey
 import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.Friend
@@ -312,13 +313,35 @@ class ChatRepositoryTest {
         assertArrayEquals(bytes, chat.attachmentBytes(attachment.id))
 
         pending.forEach { chat.acknowledgeAttachmentChunk(attachment.id, it.index, 1_000L) }
-        val stored = chat.observeAttachments(friend.friendId).first().getValue(message.messageId)
-        assertEquals(AttachmentStatus.SENT, stored?.status)
-        assertEquals(bytes.size.toLong(), stored?.transferredBytes)
+        val stored = chat.observeAttachments(friend.friendId).first().getValue(message.messageId).single()
+        assertEquals(AttachmentStatus.SENT, stored.status)
+        assertEquals(bytes.size.toLong(), stored.transferredBytes)
 
         chat.acknowledgeAttachmentReceipt(attachment.id, ok = true, reason = null, receivedAtMs = 1_100L)
-        val delivered = chat.observeAttachments(friend.friendId).first().getValue(message.messageId)
-        assertEquals(AttachmentStatus.DELIVERED, delivered?.status)
+        val delivered = chat.observeAttachments(friend.friendId).first().getValue(message.messageId).single()
+        assertEquals(AttachmentStatus.DELIVERED, delivered.status)
+    }
+
+    @Test
+    fun storesMultipleAttachmentsOnOneMessage() = withChat { fixture ->
+        val (_, _, chat, friend, _, _) = fixture
+        val first = jpegBytes(1_000)
+        val second = jpegBytes(2_000)
+        val message = chat.enqueueAttachments(
+            friend.friendId,
+            listOf(
+                AttachmentUpload("first.jpg", "image/jpeg", first),
+                AttachmentUpload("second.jpg", "image/jpeg", second),
+            ),
+        )
+        assertEquals(2, message.attachments.size)
+        assertEquals(listOf("first.jpg", "second.jpg"), message.attachments.map { it.fileName })
+
+        val stored = chat.observeDirectMessages(friend.friendId).first().last()
+        assertEquals(2, stored.attachments.size)
+        assertEquals(2, chat.pendingAttachmentChunks(friend.friendId).map { it.attachmentId }.distinct().size)
+        assertArrayEquals(first, chat.attachmentBytes(stored.attachments[0].id))
+        assertArrayEquals(second, chat.attachmentBytes(stored.attachments[1].id))
     }
 
     @Test
@@ -376,10 +399,10 @@ class ChatRepositoryTest {
             }
             assertEquals(setOf(0, 1, 2), seen)
             val stored = withTimeout(5_000) {
-                chat.observeAttachments(friend.friendId).first {
-                    it[message.messageId]?.status == AttachmentStatus.SENT
+                chat.observeAttachments(friend.friendId).first { attachments ->
+                    attachments[message.messageId]?.any { it.status == AttachmentStatus.SENT } == true
                 }
-            }.getValue(message.messageId)
+            }.getValue(message.messageId).single()
             assertEquals(bytes.size.toLong(), stored.transferredBytes)
 
             network.incoming.emit(
@@ -391,10 +414,10 @@ class ChatRepositoryTest {
                 ),
             )
             val delivered = withTimeout(5_000) {
-                chat.observeAttachments(friend.friendId).first {
-                    it[message.messageId]?.status == AttachmentStatus.DELIVERED
+                chat.observeAttachments(friend.friendId).first { attachments ->
+                    attachments[message.messageId]?.any { it.status == AttachmentStatus.DELIVERED } == true
                 }
-            }.getValue(message.messageId)
+            }.getValue(message.messageId).single()
             assertEquals(AttachmentStatus.DELIVERED, delivered.status)
 
             network.stop()

@@ -22,6 +22,7 @@ import com.lgtm.core.data.model.AttachmentChunk
 import com.lgtm.core.data.model.AttachmentKind
 import com.lgtm.core.data.model.AttachmentPolicy
 import com.lgtm.core.data.model.AttachmentStatus
+import com.lgtm.core.data.model.AttachmentUpload
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Incoming
 import com.lgtm.core.network.api.Outgoing
@@ -49,8 +50,11 @@ internal class RoomChatRepository(
                 dao.observeTimeline(friendId.toString()),
                 attachments.observeForFriend(friendId.toString()),
             ) { rows, attachmentRows ->
-                val byMessage = attachmentRows.associate { it.attachment.messageId to it.toAttachment() }
-                rows.map { row -> row.toMessage().copy(attachment = byMessage[row.messageId]) }
+                val byMessage = attachmentRows.groupBy { it.attachment.messageId }
+                    .mapValues { (_, group) ->
+                        group.sortedBy { it.attachment.createdAtMs }.map { it.toAttachment() }
+                    }
+                rows.map { row -> row.toMessage().copy(attachments = byMessage[row.messageId].orEmpty()) }
             }
         }
 
@@ -104,52 +108,63 @@ internal class RoomChatRepository(
 
     // ------------------------------------------------------------------ attachments
 
-    override fun observeAttachments(friendId: UUID): Flow<Map<UUID, Attachment>> =
+    override fun observeAttachments(friendId: UUID): Flow<Map<UUID, List<Attachment>>> =
         observeUnlocked(emptyMap()) {
             attachments.observeForFriend(friendId.toString()).map { rows ->
-                rows.associate { UUID.fromString(it.attachment.messageId) to it.toAttachment() }
+                rows.groupBy { UUID.fromString(it.attachment.messageId) }
+                    .mapValues { (_, group) ->
+                        group.sortedBy { it.attachment.createdAtMs }.map { it.toAttachment() }
+                    }
             }
         }
 
-    override suspend fun enqueueAttachment(
+    override suspend fun enqueueAttachments(
         friendId: UUID,
-        fileName: String,
-        mimeType: String,
-        bytes: ByteArray,
+        uploads: List<AttachmentUpload>,
     ): Message = profile.whileUnlocked {
-        AttachmentPolicy.requireValid(fileName, mimeType, bytes)
+        require(uploads.isNotEmpty() && uploads.size <= AttachmentPolicy.MAX_FILES_PER_MESSAGE) {
+            "Attach between 1 and ${AttachmentPolicy.MAX_FILES_PER_MESSAGE} files"
+        }
+        require(uploads.sumOf { it.bytes.size.toLong() } <= AttachmentPolicy.MAX_TOTAL_BYTES_PER_MESSAGE) {
+            "The selected files are too large together"
+        }
+        uploads.forEach { AttachmentPolicy.requireValid(it.fileName, it.mimeType, it.bytes) }
         database.withTransaction {
             val recipient = friendId.toString()
             check(friends.exists(recipient)) { "Contact does not exist" }
             val now = System.currentTimeMillis()
             val conversation = conversationFor(recipient, now)
             val messageId = UUID.randomUUID()
-            val attachmentId = UUID.randomUUID()
-            val mime = AttachmentPolicy.normalizeMime(mimeType)
-            val kind = checkNotNull(AttachmentPolicy.kindFor(mime)) { "Unsupported file type" }
-            val chunkCount = AttachmentPolicy.chunkCount(bytes.size.toLong())
-            val sha256 = AttachmentPolicy.sha256(bytes)
+            val body = uploads.joinToString(", ") { it.fileName }
 
             dao.insertMessage(
                 MessageEntity(
                     messageId.toString(), conversation.conversationId, null, "OUT",
-                    fileName, now, null, now,
+                    body, now, null, now,
                 ),
             )
-            val attachment = AttachmentEntity(
-                attachmentId.toString(), messageId.toString(), fileName, mime, bytes.size.toLong(),
-                sha256, kind.name, AttachmentStatus.PENDING.name, chunkCount,
-                AttachmentPolicy.CHUNK_BYTES, now,
-            )
-            attachments.insertAttachment(attachment)
-            attachments.insertChunks(
-                (0 until chunkCount).map { index ->
-                    val start = index * AttachmentPolicy.CHUNK_BYTES
-                    val end = minOf(start + AttachmentPolicy.CHUNK_BYTES, bytes.size)
-                    AttachmentChunkEntity(attachmentId.toString(), index, bytes.copyOfRange(start, end))
-                },
-            )
-            dao.findMessage(messageId.toString())?.toMessage()?.copy(attachment = attachment.toAttachment(0, 0))
+            val queued = uploads.mapIndexed { index, upload ->
+                val attachmentId = UUID.randomUUID()
+                val mime = AttachmentPolicy.normalizeMime(upload.mimeType)
+                val kind = checkNotNull(AttachmentPolicy.kindFor(mime)) { "Unsupported file type" }
+                val chunkCount = AttachmentPolicy.chunkCount(upload.bytes.size.toLong())
+                val sha256 = AttachmentPolicy.sha256(upload.bytes)
+                val attachment = AttachmentEntity(
+                    attachmentId.toString(), messageId.toString(), upload.fileName, mime,
+                    upload.bytes.size.toLong(), sha256, kind.name, AttachmentStatus.PENDING.name,
+                    chunkCount, AttachmentPolicy.CHUNK_BYTES, now + index,
+                )
+                attachments.insertAttachment(attachment)
+                attachments.insertChunks(
+                    (0 until chunkCount).map { index ->
+                        val start = index * AttachmentPolicy.CHUNK_BYTES
+                        val end = minOf(start + AttachmentPolicy.CHUNK_BYTES, upload.bytes.size)
+                        AttachmentChunkEntity(attachmentId.toString(), index, upload.bytes.copyOfRange(start, end))
+                    },
+                )
+                attachment.toAttachment(0, 0)
+            }
+            dao.findMessage(messageId.toString())?.toMessage()?.copy(attachments = queued)
                 ?: error("Queued attachment message disappeared")
         }
     }
@@ -222,6 +237,9 @@ internal class RoomChatRepository(
                 return@withTransaction null
             }
             if (existing == null) {
+                if (attachments.countForMessage(chunk.messageId.toString()) >= AttachmentPolicy.MAX_FILES_PER_MESSAGE) {
+                    return@withTransaction null
+                }
                 if (!dao.messageExists(chunk.messageId.toString())) {
                     val conversation = conversationFor(friend.friendId, receivedAtMs)
                     dao.insertMessage(
