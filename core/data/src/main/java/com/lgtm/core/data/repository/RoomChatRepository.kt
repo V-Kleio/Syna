@@ -177,7 +177,9 @@ internal class RoomChatRepository(
             database.withTransaction {
                 attachments.markChunkAcked(attachmentId.toString(), chunkIndex)
                 val entity = attachments.findAttachment(attachmentId.toString()) ?: return@withTransaction
-                if (attachments.doneChunks(attachmentId.toString()) >= entity.chunkCount) {
+                if (attachments.doneChunks(attachmentId.toString()) >= entity.chunkCount &&
+                    entity.status == AttachmentStatus.PENDING.name
+                ) {
                     attachments.setStatus(attachmentId.toString(), AttachmentStatus.SENT.name)
                 }
             }
@@ -193,7 +195,11 @@ internal class RoomChatRepository(
         profile.ifUnlocked {
             database.withTransaction {
                 val entity = attachments.findAttachment(attachmentId.toString()) ?: return@withTransaction
-                if (entity.status != AttachmentStatus.SENT.name) return@withTransaction
+                if (entity.status != AttachmentStatus.PENDING.name &&
+                    entity.status != AttachmentStatus.SENT.name
+                ) {
+                    return@withTransaction
+                }
                 if (ok) {
                     attachments.setStatus(attachmentId.toString(), AttachmentStatus.DELIVERED.name)
                 } else {
