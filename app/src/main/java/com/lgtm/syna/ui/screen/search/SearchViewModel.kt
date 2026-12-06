@@ -9,18 +9,17 @@ import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.network.api.IdentityManager
 import com.lgtm.syna.ui.util.Format
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** One rendered message match inside a contact group. */
@@ -44,20 +43,22 @@ data class SearchGroup(
 data class SearchState(
     val query: String = "",
     val loading: Boolean = false,
+    val loadingMore: Boolean = false,
     val groups: List<SearchGroup> = emptyList(),
+    val totalChats: Int = 0,
+    val totalMessages: Int = 0,
+    val hasMore: Boolean = false,
     val error: String? = null,
-) {
-    val totalChats: Int get() = groups.size
-}
+)
 
 /**
- * Local, offline search over the full persisted message history plus contact names.
+ * Local search over persisted messages plus contact names.
  *
- * The repository returns one page at a time; this ViewModel drains the pages for the
- * current query so the UI can show a complete grouped list. Contact-name-only matches
- * stay in the result set even when they have no message body match.
+ * The first query fetches one page. Scrolling calls [loadMore] to append the next page;
+ * the complete result set is never loaded in one shot. The counter uses the repository's
+ * full chat count, even while later pages are still pending.
  */
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(FlowPreview::class)
 class SearchViewModel(
     private val identity: IdentityManager,
     private val accountId: String,
@@ -66,59 +67,110 @@ class SearchViewModel(
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
+    private val _state = MutableStateFlow(SearchState())
+    val state: StateFlow<SearchState> = _state.asStateFlow()
+
+    private var hits: MutableList<MessageSearchHit> = mutableListOf()
+    private var offset = 0
+    private var generation = 0
+    private var currentQuery = ""
 
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val state: StateFlow<SearchState> = combine(
-        query.debounce(250),
-        friends,
-    ) { text, contacts -> text to contacts }
-        .flatMapLatest { (text, contacts) ->
-            if (text.trim().isEmpty()) {
-                flowOf(SearchState(query = text))
-            } else {
-                flow {
-                    emit(SearchState(query = text, loading = true))
-                    runCatching { loadAll(text.trim()) }.fold(
-                        onSuccess = { hits -> emit(buildState(text, hits, contacts)) },
-                        onFailure = {
-                            emit(
-                                SearchState(
-                                    query = text,
-                                    error = it.message?.takeIf(String::isNotBlank)
-                                        ?: "Could not search local messages.",
-                                ),
+    init {
+        viewModelScope.launch {
+            query.debounce(250).distinctUntilChanged().collectLatest { text ->
+                val trimmed = text.trim()
+                currentQuery = trimmed
+                generation += 1
+                val thisGeneration = generation
+                hits = mutableListOf()
+                offset = 0
+                if (trimmed.isEmpty()) {
+                    _state.value = SearchState(query = text)
+                    return@collectLatest
+                }
+
+                _state.value = SearchState(query = text, loading = true)
+                runCatching { chat.searchMessages(trimmed, 0, PAGE_SIZE).first() }
+                    .fold(
+                        onSuccess = { page ->
+                            if (thisGeneration != generation) return@fold
+                            hits += page.hits
+                            offset = page.hits.size
+                            _state.value = buildState(
+                                text, hits, friends.value, page.totalChats, page.totalMessages,
+                                hasMore = page.hasMore && page.hits.isNotEmpty(),
                             )
                         },
+                        onFailure = { failure ->
+                            if (thisGeneration != generation) return@fold
+                            _state.value = SearchState(
+                                query = text,
+                                error = failure.message?.takeIf(String::isNotBlank)
+                                    ?: "Could not search local messages.",
+                            )
+                        },
+                    )
+            }
+        }
+
+        viewModelScope.launch {
+            friends.collect { contacts ->
+                val current = _state.value
+                if (current.query.isNotBlank() && !current.loading && current.groups.isNotEmpty()) {
+                    _state.value = buildState(
+                        current.query, hits, contacts, current.totalChats,
+                        current.totalMessages, current.hasMore,
                     )
                 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchState())
+    }
 
     fun setQuery(value: String) {
         query.value = value.take(80)
     }
 
-    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
-
-    private suspend fun loadAll(query: String): List<MessageSearchHit> {
-        val hits = mutableListOf<MessageSearchHit>()
-        var offset = 0
-        while (true) {
-            val page = chat.searchMessages(query, offset, PAGE_SIZE).first()
-            hits += page.hits
-            offset += page.hits.size
-            if (!page.hasMore || page.hits.isEmpty()) break
+    fun loadMore() {
+        val current = _state.value
+        if (current.loading || current.loadingMore || !current.hasMore || currentQuery.isEmpty()) return
+        val thisGeneration = generation
+        _state.value = current.copy(loadingMore = true)
+        viewModelScope.launch {
+            runCatching { chat.searchMessages(currentQuery, offset, PAGE_SIZE).first() }
+                .fold(
+                    onSuccess = { page ->
+                        if (thisGeneration != generation) return@fold
+                        hits += page.hits
+                        offset += page.hits.size
+                        _state.value = buildState(
+                            current.query, hits, friends.value, page.totalChats, page.totalMessages,
+                            hasMore = page.hasMore && page.hits.isNotEmpty(),
+                        )
+                    },
+                    onFailure = { failure ->
+                        if (thisGeneration != generation) return@fold
+                        _state.value = _state.value.copy(
+                            loadingMore = false,
+                            error = failure.message?.takeIf(String::isNotBlank)
+                                ?: "Could not load more results.",
+                        )
+                    },
+                )
         }
-        return hits
     }
+
+    fun hasIdentity(): Boolean = identity.hasIdentity(accountId)
 
     private fun buildState(
         query: String,
         hits: List<MessageSearchHit>,
         contacts: List<FriendContact>,
+        pageTotalChats: Int,
+        pageTotalMessages: Int,
+        hasMore: Boolean,
     ): SearchState {
         val byFriend = hits.groupBy { it.friendId }
         val groups = contacts.mapNotNull { contact ->
@@ -130,7 +182,7 @@ class SearchViewModel(
                     hits = messageHits.map { it.toUi(contact) },
                 )
 
-                contact.friend.displayName.contains(query, ignoreCase = true) -> SearchGroup(
+                contact.friend.displayName.contains(query.trim(), ignoreCase = true) -> SearchGroup(
                     friend = contact,
                     hits = listOf(
                         SearchHit(
@@ -153,7 +205,13 @@ class SearchViewModel(
                 .thenBy { it.friend.friend.displayName },
         )
 
-        return SearchState(query = query, groups = groups)
+        return SearchState(
+            query = query,
+            groups = groups,
+            totalChats = maxOf(pageTotalChats, groups.size),
+            totalMessages = pageTotalMessages,
+            hasMore = hasMore,
+        )
     }
 
     private fun MessageSearchHit.toUi(contact: FriendContact): SearchHit {

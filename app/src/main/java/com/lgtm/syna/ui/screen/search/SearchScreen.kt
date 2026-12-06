@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +68,7 @@ import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -118,10 +120,23 @@ fun SearchScreen(
             selected = state.groups.lastIndex.coerceAtLeast(0)
         }
     }
+    LaunchedEffect(listState, state.hasMore, state.loadingMore, state.groups.size) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged()
+            .collect { lastVisible ->
+                if (state.hasMore && !state.loadingMore && lastVisible >= state.groups.size - 3) {
+                    vm.loadMore()
+                }
+            }
+    }
 
     fun move(delta: Int) {
         val last = state.groups.lastIndex
         if (last < 0) return
+        if (delta > 0 && selected >= last && state.hasMore) {
+            vm.loadMore()
+            return
+        }
         selected = (selected + delta).coerceIn(0, last)
         scope.launch { listState.animateScrollToItem(selected) }
     }
@@ -202,7 +217,11 @@ fun SearchScreen(
                     }
                 }
                 Text(
-                    text = "Local messages only · nothing is sent to search",
+                    text = if (state.hasMore) {
+                        if (state.loadingMore) "Loading more results…" else "Scroll for more results"
+                    } else {
+                        "Local messages only · nothing is sent to search"
+                    },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     style = CaptionStyle,
                     color = SynaLost,
