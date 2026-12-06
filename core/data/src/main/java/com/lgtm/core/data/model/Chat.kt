@@ -22,8 +22,11 @@ data class Message(
     val createdAtMs: Long,
     val senderFriendId: UUID? = null,
     val receivedAtMs: Long? = null,
-    val attachment: Attachment? = null,
+    val attachments: List<Attachment> = emptyList(),
 ) {
+    /** Compatibility accessor for the common one-file case. */
+    val attachment: Attachment? get() = attachments.firstOrNull()
+
     init {
         require(bodyText.length <= Outgoing.Chat.MAX_CHAT_CHARS) {
             "Chat text must be at most ${Outgoing.Chat.MAX_CHAT_CHARS} characters"

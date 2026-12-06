@@ -51,6 +51,13 @@ data class Attachment(
         get() = if (byteSize <= 0L) 0f else (transferredBytes.toFloat() / byteSize).coerceIn(0f, 1f)
 }
 
+/** One picked file before it is split into chunks. */
+data class AttachmentUpload(
+    val fileName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+)
+
 /** One transport chunk. The data is already validated by the repository. */
 data class AttachmentChunk(
     val attachmentId: UUID,
@@ -77,6 +84,8 @@ data class AttachmentChunk(
  */
 object AttachmentPolicy {
     const val CHUNK_BYTES = 32 * 1024
+    const val MAX_FILES_PER_MESSAGE = 5
+    const val MAX_TOTAL_BYTES_PER_MESSAGE = 25L * 1024 * 1024
 
     const val PHOTO_LIMIT = 10L * 1024 * 1024
     const val AUDIO_LIMIT = 20L * 1024 * 1024

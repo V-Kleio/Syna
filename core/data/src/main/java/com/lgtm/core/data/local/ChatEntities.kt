@@ -84,7 +84,7 @@ internal data class QueuedMessage(
         ForeignKey(entity = MessageEntity::class, parentColumns = ["message_id"], childColumns = ["message_id"], onDelete = ForeignKey.CASCADE),
     ],
     indices = [
-        Index(value = ["message_id"], unique = true),
+        Index(value = ["message_id"]),
         Index(value = ["status"], name = "idx_attachments_status"),
     ],
 )

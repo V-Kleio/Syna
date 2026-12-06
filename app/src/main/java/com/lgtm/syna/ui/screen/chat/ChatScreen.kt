@@ -69,6 +69,7 @@ import androidx.core.content.FileProvider
 import com.lgtm.core.data.model.Attachment
 import com.lgtm.core.data.model.AttachmentPolicy
 import com.lgtm.core.data.model.AttachmentStatus
+import com.lgtm.core.data.model.AttachmentUpload
 import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
@@ -164,18 +165,30 @@ fun ChatScreen(
     var didInitialScroll by remember(initialMessageId) { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
             scope.launch {
                 attachmentError = null
-                withContext(Dispatchers.IO) { readPickedFile(context, uri) }
-                    .fold(
-                        onSuccess = { picked -> vm.attach(picked.name, picked.mimeType, picked.bytes) },
-                        onFailure = { failure ->
-                            attachmentError = failure.message?.takeIf { it.isNotBlank() }
-                                ?: "Could not read that file"
-                        },
-                    )
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        require(uris.size <= AttachmentPolicy.MAX_FILES_PER_MESSAGE) {
+                            "Attach at most ${AttachmentPolicy.MAX_FILES_PER_MESSAGE} files per message"
+                        }
+                        val picked = uris.map { uri -> readPickedFile(context, uri).getOrThrow() }
+                        require(picked.sumOf { it.bytes.size.toLong() } <= AttachmentPolicy.MAX_TOTAL_BYTES_PER_MESSAGE) {
+                            "The selected files are too large together"
+                        }
+                        picked
+                    }
+                }.fold(
+                    onSuccess = { picked ->
+                        vm.attachMany(picked.map { AttachmentUpload(it.name, it.mimeType, it.bytes) })
+                    },
+                    onFailure = { failure ->
+                        attachmentError = failure.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not read those files"
+                    },
+                )
             }
         }
     }
@@ -285,20 +298,18 @@ fun ChatScreen(
                     val fromMe = message.direction == MessageDirection.OUT
                     val timeMs = message.sentAtMs.takeIf { it > 0L } ?: message.createdAtMs
                     ChatBubble(
-                        text = if (message.attachment == null) message.bodyText else "",
+                        text = if (message.attachments.isEmpty()) message.bodyText else "",
                         fromMe = fromMe,
                         senderName = if (fromMe) null else vm.nameOf(),
                         deliveryStatus = deliveryStatusFor(message, deliveries),
                         timeLabel = Format.clockTime(timeMs),
-                        attachment = message.attachment,
-                        onAttachmentClick = message.attachment?.let { attachment ->
+                        attachments = message.attachments,
+                        onAttachmentClick = { attachment ->
                             if (attachment.status == AttachmentStatus.SENT ||
                                 attachment.status == AttachmentStatus.DELIVERED ||
                                 attachment.status == AttachmentStatus.RECEIVED
                             ) {
-                                { openAttachment(attachment) }
-                            } else {
-                                null
+                                openAttachment(attachment)
                             }
                         },
                         onLongPress = {
