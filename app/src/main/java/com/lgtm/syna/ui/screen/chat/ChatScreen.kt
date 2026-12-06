@@ -1,5 +1,13 @@
 package com.lgtm.syna.ui.screen.chat
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +56,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -56,6 +65,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.content.FileProvider
+import com.lgtm.core.data.model.Attachment
+import com.lgtm.core.data.model.AttachmentPolicy
+import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
@@ -86,7 +99,11 @@ import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.peerStateColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 
 @Composable
@@ -102,6 +119,7 @@ fun ChatScreen(
         ChatViewModel(
             container.contacts,
             container.chat,
+            container.attachments,
             container.deliveries,
             container.network,
             container.location,
@@ -139,10 +157,57 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val haptics = Haptics.remember()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var copiedAt by remember { mutableLongStateOf(0L) }
     var highlightId by remember(initialMessageId) { mutableStateOf(initialMessageId) }
     var didInitialScroll by remember(initialMessageId) { mutableStateOf(false) }
+    var attachmentError by remember { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                attachmentError = null
+                withContext(Dispatchers.IO) { readPickedFile(context, uri) }
+                    .fold(
+                        onSuccess = { picked -> vm.attach(picked.name, picked.mimeType, picked.bytes) },
+                        onFailure = { failure ->
+                            attachmentError = failure.message?.takeIf { it.isNotBlank() }
+                                ?: "Could not read that file"
+                        },
+                    )
+            }
+        }
+    }
+
+    fun openAttachment(attachment: Attachment) {
+        scope.launch {
+            attachmentError = null
+            val bytes = withContext(Dispatchers.IO) { vm.attachmentBytes(attachment.id) }
+            if (bytes == null) {
+                attachmentError = "File is not complete yet"
+                return@launch
+            }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "attachments").apply { mkdirs() }
+                    val safeName = attachment.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val file = File(dir, "${attachment.id}_$safeName").apply { writeBytes(bytes) }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, attachment.mimeType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(intent, "Open file"))
+                }
+            }.onFailure { failure ->
+                attachmentError = if (failure is ActivityNotFoundException) {
+                    "No app can open this file"
+                } else {
+                    failure.message?.takeIf { it.isNotBlank() } ?: "Could not open file"
+                }
+            }
+        }
+    }
 
     LaunchedEffect(messages, initialMessageId, targetFix) {
         if (didInitialScroll || initialMessageId == null) return@LaunchedEffect
@@ -220,11 +285,19 @@ fun ChatScreen(
                     val fromMe = message.direction == MessageDirection.OUT
                     val timeMs = message.sentAtMs.takeIf { it > 0L } ?: message.createdAtMs
                     ChatBubble(
-                        text = message.bodyText,
+                        text = if (message.attachment == null) message.bodyText else "",
                         fromMe = fromMe,
                         senderName = if (fromMe) null else vm.nameOf(),
                         deliveryStatus = deliveryStatusFor(message, deliveries),
                         timeLabel = Format.clockTime(timeMs),
+                        attachment = message.attachment,
+                        onAttachmentClick = message.attachment?.let { attachment ->
+                            if (attachment.status == AttachmentStatus.SENT || attachment.status == AttachmentStatus.RECEIVED) {
+                                { openAttachment(attachment) }
+                            } else {
+                                null
+                            }
+                        },
                         onLongPress = {
                             clipboard.setText(AnnotatedString(message.bodyText))
                             copiedAt = System.currentTimeMillis()
@@ -266,9 +339,10 @@ fun ChatScreen(
             }
         }
 
-        if (sendError != null) {
+        val visibleError = attachmentError ?: sendError
+        if (visibleError != null) {
             Text(
-                text = sendError ?: "",
+                text = visibleError,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                 style = SynaType.Caption,
                 color = SynaDanger,
@@ -288,6 +362,7 @@ fun ChatScreen(
                 vm.send(text)
             },
             onBroadcastLocation = { vm.broadcastLocation() },
+            onPickAttachment = { picker.launch(AttachmentPolicy.acceptedMimeTypes.toTypedArray()) },
         )
     }
 
@@ -459,6 +534,58 @@ private fun CircleIconButton(
 }
 
 // ---------------------------------------------------------------------------
+// File picking
+// ---------------------------------------------------------------------------
+
+private data class PickedFile(val name: String, val mimeType: String, val bytes: ByteArray)
+
+private fun readPickedFile(context: Context, uri: Uri): Result<PickedFile> = runCatching {
+    val resolver = context.contentResolver
+    var name: String? = null
+    var declaredSize: Long? = null
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+        ?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIndex >= 0) name = cursor.getString(nameIndex)
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) declaredSize = cursor.getLong(sizeIndex)
+            }
+        }
+    val displayName = name?.takeIf { it.isNotBlank() } ?: "attachment"
+    val mime = resolver.getType(uri)?.substringBefore(';')?.lowercase()
+        ?: MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(displayName.substringAfterLast('.', "").lowercase())
+        ?: throw IllegalArgumentException("Unsupported file type")
+    val limit = AttachmentPolicy.limitFor(mime)
+        ?: throw IllegalArgumentException("Unsupported file type")
+    if (declaredSize != null && declaredSize > limit) {
+        throw IllegalArgumentException(
+            "File is too large. The limit for this type is ${limit / (1024 * 1024)} MB.",
+        )
+    }
+    val bytes = resolver.openInputStream(uri)?.use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > limit) {
+                throw IllegalArgumentException(
+                    "File is too large. The limit for this type is ${limit / (1024 * 1024)} MB.",
+                )
+            }
+            output.write(buffer, 0, read)
+        }
+        output.toByteArray()
+    } ?: throw IllegalArgumentException("Could not read that file")
+    AttachmentPolicy.requireValid(displayName, mime, bytes)
+    PickedFile(displayName, mime, bytes)
+}
+
+// ---------------------------------------------------------------------------
 // Stream pieces
 // ---------------------------------------------------------------------------
 
@@ -512,6 +639,7 @@ private fun CopiedChip(modifier: Modifier = Modifier) {
 private fun ChatComposer(
     onSend: (String) -> Unit,
     onBroadcastLocation: () -> Unit,
+    onPickAttachment: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -561,6 +689,15 @@ private fun ChatComposer(
                         tonalElevation = 0.dp,
                         shadowElevation = 8.dp,
                     ) {
+                        MenuRow(
+                            label = "Send a file",
+                            kind = SynaGlyphKind.Attach,
+                            tint = SynaGlowBright,
+                            onClick = {
+                                menuOpen = false
+                                onPickAttachment()
+                            },
+                        )
                         MenuRow(
                             label = "Broadcast Location",
                             kind = SynaGlyphKind.Location,
