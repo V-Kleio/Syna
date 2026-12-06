@@ -88,6 +88,20 @@ sealed interface Outgoing {
             const val MAX_CHUNKS = 800
         }
     }
+
+    /** Receiver's whole-file result after it reassembled and verified the hash. */
+    data class AttachmentReceipt(
+        val attachmentId: String,
+        val messageId: String,
+        val ok: Boolean,
+        val reason: String? = null,
+    ) : Outgoing {
+        init {
+            require(attachmentId.isNotBlank() && attachmentId.length <= 64) { "Invalid receipt attachment id" }
+            require(messageId.isNotBlank() && messageId.length <= 64) { "Invalid receipt message id" }
+            require(reason == null || reason.length <= 200) { "Receipt reason is too long" }
+        }
+    }
 }
 
 /** Everything here is already decrypted and authenticated (from W2 on). */
@@ -124,6 +138,14 @@ sealed interface Incoming {
     ) : Incoming {
         val chunkId: String get() = "att:$attachmentId:$index"
     }
+
+    data class AttachmentReceipt(
+        override val from: PeerId,
+        val attachmentId: String,
+        val messageId: String,
+        val ok: Boolean,
+        val reason: String? = null,
+    ) : Incoming
 }
 
 sealed interface SendResult {

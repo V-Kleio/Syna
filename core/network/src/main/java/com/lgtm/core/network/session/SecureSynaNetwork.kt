@@ -405,7 +405,7 @@ internal class SecureSynaNetwork(
                 when (message) {
                     is Outgoing.Chat -> expectAck(to, message.messageId)
                     is Outgoing.Attachment -> expectAck(to, message.chunkId)
-                    is Outgoing.Location -> Unit
+                    is Outgoing.Location, is Outgoing.AttachmentReceipt -> Unit
                 }
             }
             return result
@@ -488,6 +488,9 @@ internal class SecureSynaNetwork(
                     }
                     message.toIncoming(from)?.let { _incoming.emit(it) }
                     sendSecure(link, WireMessage.Ack(message.chunkId))
+                }
+                is WireMessage.AttachmentReceipt -> {
+                    message.toIncoming(from)?.let { _incoming.emit(it) }
                 }
                 is WireMessage.Ack -> awaitingAck.remove(from to message.id)?.let {
                     it.cancel()

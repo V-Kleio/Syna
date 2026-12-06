@@ -152,6 +152,28 @@ class WireCodecTest {
     }
 
     @Test
+    fun `attachment receipts round-trip`() {
+        for (receipt in listOf(
+            WireMessage.AttachmentReceipt(id, id, ok = true),
+            WireMessage.AttachmentReceipt(id, id, ok = false, reason = "File integrity check failed"),
+        )) {
+            assertEquals(Decoded.Ok(receipt), roundTrip(receipt))
+        }
+        assertEquals(
+            setOf("k", "aid", "mid", "ok", "err"),
+            Json.parseToJsonElement(
+                WireCodec.encode(WireMessage.AttachmentReceipt(id, id, false, "bad")).decodeToString(),
+            ).jsonObject.keys,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            WireCodec.encode(WireMessage.AttachmentReceipt(" ", id, true))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            WireCodec.encode(WireMessage.AttachmentReceipt(id, id, true, "x".repeat(201)))
+        }
+    }
+
+    @Test
     fun `the longest chat stays far below Nearby's payload limit`() {
         // Worst case for size: control characters, each escaped as \u0001 (6 bytes) in JSON.
         val chat = WireMessage.Chat(id, Long.MAX_VALUE, "\u0001".repeat(Outgoing.Chat.MAX_CHAT_CHARS))

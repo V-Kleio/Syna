@@ -177,8 +177,37 @@ internal class RoomChatRepository(
             database.withTransaction {
                 attachments.markChunkAcked(attachmentId.toString(), chunkIndex)
                 val entity = attachments.findAttachment(attachmentId.toString()) ?: return@withTransaction
-                if (attachments.doneChunks(attachmentId.toString()) >= entity.chunkCount) {
+                if (attachments.doneChunks(attachmentId.toString()) >= entity.chunkCount &&
+                    entity.status == AttachmentStatus.PENDING.name
+                ) {
                     attachments.setStatus(attachmentId.toString(), AttachmentStatus.SENT.name)
+                }
+            }
+        }
+    }
+
+    override suspend fun acknowledgeAttachmentReceipt(
+        attachmentId: UUID,
+        ok: Boolean,
+        reason: String?,
+        receivedAtMs: Long,
+    ) {
+        profile.ifUnlocked {
+            database.withTransaction {
+                val entity = attachments.findAttachment(attachmentId.toString()) ?: return@withTransaction
+                if (entity.status != AttachmentStatus.PENDING.name &&
+                    entity.status != AttachmentStatus.SENT.name
+                ) {
+                    return@withTransaction
+                }
+                if (ok) {
+                    attachments.setStatus(attachmentId.toString(), AttachmentStatus.DELIVERED.name)
+                } else {
+                    attachments.setStatus(
+                        attachmentId.toString(),
+                        AttachmentStatus.FAILED.name,
+                        reason?.take(200) ?: "Receiver could not verify the file",
+                    )
                 }
             }
         }
@@ -223,23 +252,30 @@ internal class RoomChatRepository(
             )
             val done = attachments.doneChunks(attachmentId)
             val complete = done >= chunk.count
+            var ok = false
+            var error: String? = null
             if (complete) {
                 val received = attachments.chunks(attachmentId)
                 val output = ByteArrayOutputStream(chunk.byteSize.toInt())
                 received.forEach { output.write(it.data) }
                 val actual = output.toByteArray()
-                if (AttachmentPolicy.sha256(actual) == chunk.sha256) {
+                ok = AttachmentPolicy.sha256(actual) == chunk.sha256
+                if (ok) {
                     attachments.setStatus(attachmentId, AttachmentStatus.RECEIVED.name)
                 } else {
-                    attachments.setStatus(attachmentId, AttachmentStatus.FAILED.name, "File integrity check failed")
+                    error = "File integrity check failed"
+                    attachments.setStatus(attachmentId, AttachmentStatus.FAILED.name, error)
                 }
             }
             IncomingAttachmentSaved(
                 friendId = UUID.fromString(friend.friendId),
                 displayName = friend.displayName,
+                attachmentId = chunk.attachmentId,
                 messageId = chunk.messageId,
                 fileName = chunk.fileName,
                 complete = complete,
+                ok = ok,
+                error = error,
             )
         }
     }

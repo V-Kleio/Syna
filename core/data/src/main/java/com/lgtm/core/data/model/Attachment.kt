@@ -14,6 +14,9 @@ enum class AttachmentStatus {
     /** Outgoing: every chunk was acknowledged by the peer. */
     SENT,
 
+    /** Outgoing: the receiver verified the whole file and returned a receipt. */
+    DELIVERED,
+
     /** Incoming: some chunks are stored, the file is not complete yet. */
     RECEIVING,
 

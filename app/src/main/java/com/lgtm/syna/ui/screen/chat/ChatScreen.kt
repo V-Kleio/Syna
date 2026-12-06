@@ -292,7 +292,10 @@ fun ChatScreen(
                         timeLabel = Format.clockTime(timeMs),
                         attachment = message.attachment,
                         onAttachmentClick = message.attachment?.let { attachment ->
-                            if (attachment.status == AttachmentStatus.SENT || attachment.status == AttachmentStatus.RECEIVED) {
+                            if (attachment.status == AttachmentStatus.SENT ||
+                                attachment.status == AttachmentStatus.DELIVERED ||
+                                attachment.status == AttachmentStatus.RECEIVED
+                            ) {
                                 { openAttachment(attachment) }
                             } else {
                                 null

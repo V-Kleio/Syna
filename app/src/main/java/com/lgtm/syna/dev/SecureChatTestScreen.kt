@@ -139,6 +139,9 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
                 is Incoming.Attachment -> addLog(
                     "← ${nameOf(message.from)}: ${message.fileName} chunk ${message.index + 1}/${message.count}",
                 )
+                is Incoming.AttachmentReceipt -> addLog(
+                    "← ${nameOf(message.from)}: file ${if (message.ok) "verified" else "rejected"}",
+                )
             }
         }
     }
