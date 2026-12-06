@@ -50,6 +50,22 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun lockedProfileCanBeResetForAnotherAccount() = withDatabase { database, identity ->
+        val dao = database.deviceProfileDao()
+        val repository = RoomProfileRepository(database, identity)
+        repository.register("Ada", "test secret".toCharArray())
+        repository.logout()
+        assertEquals(AccountSession.Locked, repository.session.first())
+
+        repository.deleteAccount()
+        assertEquals(AccountSession.Unregistered, repository.session.first())
+        assertEquals(null, dao.find())
+
+        repository.register("Bela", "new password".toCharArray())
+        assertEquals("Bela", dao.find()?.displayName)
+    }
+
+    @Test
     fun orphanKeyIsReplacedAndMissingKeyRequiresReset() = withDatabase { database, identity ->
         val dao = database.deviceProfileDao()
         val orphan = identity.createIdentity(LOCAL_ACCOUNT_ID)
