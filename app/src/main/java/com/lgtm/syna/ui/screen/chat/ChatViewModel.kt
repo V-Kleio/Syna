@@ -2,6 +2,7 @@ package com.lgtm.syna.ui.screen.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lgtm.core.data.model.AttachmentUpload
 import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.data.model.Message
@@ -93,16 +94,21 @@ class ChatViewModel(
             }
     }
 
-    /** Stores one picked file and lets the attachment worker own transport. */
-    fun attach(fileName: String, mimeType: String, bytes: ByteArray) {
+    /** Stores picked files as one message and lets the attachment worker own transport. */
+    fun attachMany(files: List<AttachmentUpload>) {
+        if (files.isEmpty()) return
         viewModelScope.launch {
             _sendError.value = null
-            runCatching { attachments.enqueueAttachment(friendId, fileName, mimeType, bytes) }
+            runCatching { attachments.enqueueAttachments(friendId, files) }
                 .onFailure { failure ->
                     _sendError.value = failure.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not attach file"
+                        ?: "Could not attach files"
                 }
         }
+    }
+
+    fun attach(fileName: String, mimeType: String, bytes: ByteArray) {
+        attachMany(listOf(AttachmentUpload(fileName, mimeType, bytes)))
     }
 
     suspend fun attachmentBytes(attachmentId: UUID): ByteArray? =

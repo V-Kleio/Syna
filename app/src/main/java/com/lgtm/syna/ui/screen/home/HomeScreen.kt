@@ -45,11 +45,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -125,6 +128,14 @@ fun HomeScreen(
     var tabIndex by rememberSaveable { mutableIntStateOf(HomeTab.CHATS.ordinal) }
     val tab = HomeTab.entries[tabIndex]
 
+    // MapLibre is expensive to create and its GL surface starts blank. Once the Map
+    // tab is opened, keep the native map mounted while other tabs are shown, so a
+    // return to the map is a visibility change instead of a new map initialization.
+    var mapMounted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tab) {
+        if (tab == HomeTab.MAP) mapMounted = true
+    }
+
     val status by vm.status.collectAsStateWithLifecycle()
     val bannerIssue = statusIssue(status)
     var dismissedIssue by rememberSaveable { mutableStateOf<String?>(null) }
@@ -140,28 +151,63 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
+        if (mapMounted || tab == HomeTab.MAP) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .alpha(if (tab == HomeTab.MAP) 1f else 0f)
+                    .then(
+                        if (tab == HomeTab.MAP) Modifier
+                        else Modifier.clearAndSetSemantics {},
+                    ),
+            ) {
+                MapTab(
+                    container = container,
+                    onOpenChat = onOpenChat,
+                    onOpenPair = { onOpenPair("show") },
+                    trackRequest = trackRequest,
+                    onTrackRequestConsumed = onTrackRequestConsumed,
+                    visible = tab == HomeTab.MAP,
+                )
+            }
+        }
+
+        // The map stays mounted for smooth tab returns. While another tab is on top,
+        // this scrim keeps a stale map from consuming taps or scrolls underneath it.
+        if (mapMounted && tab != HomeTab.MAP) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+            )
+        }
+
         when (tab) {
-            HomeTab.CHATS -> ChatsTab(
-                vm = vm,
-                onOpenChat = onOpenChat,
-                onOpenPair = onOpenPair,
-                onOpenSearch = onOpenSearch,
-            )
-            HomeTab.MAP -> MapTab(
-                container = container,
-                onOpenChat = onOpenChat,
-                onOpenPair = { onOpenPair("show") },
-                trackRequest = trackRequest,
-                onTrackRequestConsumed = onTrackRequestConsumed,
-            )
-            HomeTab.PROFILE -> ProfileTab(
-                container = container,
-                displayName = displayName,
-                onNameChange = onNameChange,
-                onOpenSettings = onOpenSettings,
-                onOpenPair = { onOpenPair("show") },
-                onCreateIdentity = onCreateIdentity,
-            )
+            HomeTab.CHATS -> Box(Modifier.fillMaxSize().background(SynaBg)) {
+                ChatsTab(
+                    vm = vm,
+                    onOpenChat = onOpenChat,
+                    onOpenPair = onOpenPair,
+                    onOpenSearch = onOpenSearch,
+                )
+            }
+            HomeTab.MAP -> Unit
+            HomeTab.PROFILE -> Box(Modifier.fillMaxSize().background(SynaBg)) {
+                ProfileTab(
+                    container = container,
+                    displayName = displayName,
+                    onNameChange = onNameChange,
+                    onOpenSettings = onOpenSettings,
+                    onOpenPair = { onOpenPair("show") },
+                    onCreateIdentity = onCreateIdentity,
+                )
+            }
         }
 
         if (bannerIssue != null && dismissedIssue != bannerIssue) {

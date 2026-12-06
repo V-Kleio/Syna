@@ -69,8 +69,8 @@ fun ChatBubble(
     maxWidth: Dp? = null,
     onLongPress: (() -> Unit)? = null,
     highlighted: Boolean = false,
-    attachment: Attachment? = null,
-    onAttachmentClick: (() -> Unit)? = null,
+    attachments: List<Attachment> = emptyList(),
+    onAttachmentClick: ((Attachment) -> Unit)? = null,
 ) {
     val bubbleShape = if (fromMe) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
@@ -120,8 +120,12 @@ fun ChatBubble(
                             color = SynaTextLo,
                         )
                     }
-                    attachment?.let {
-                        AttachmentRow(attachment = it, onOpen = onAttachmentClick)
+                    attachments.forEachIndexed { index, attachment ->
+                        AttachmentRow(
+                            attachment = attachment,
+                            onOpen = onAttachmentClick?.let { click -> { click(attachment) } },
+                        )
+                        if (index != attachments.lastIndex) Spacer(Modifier.height(4.dp))
                     }
                     if (text.isNotEmpty()) {
                         Text(

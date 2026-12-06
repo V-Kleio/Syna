@@ -1,7 +1,6 @@
 package com.lgtm.syna.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,8 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -38,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import com.lgtm.core.data.model.Friend
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaHairline
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
@@ -201,16 +199,6 @@ private fun ScanPanel(
         container,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = if (cameraOpen) {
-                "Point the camera at their Syna QR."
-            } else {
-                "Paste the pairing code they copied for you."
-            },
-            style = SynaType.BodyMd,
-            color = SynaTextLo,
-        )
-
         if (cameraOpen) {
             QrScanner(
                 onCode = { raw ->
@@ -230,50 +218,39 @@ private fun ScanPanel(
                 )
             }
         } else {
-            Text(text = "Friend's pairing code", style = LabelStyle, color = SynaTextLo)
             CodeField(
                 value = code,
                 onValueChange = {
                     code = it
                     state = PairState.Idle
                 },
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SecondaryAction(
-                    label = "Paste",
-                    onClick = {
-                        clipboard.getText()?.text?.let { pasted ->
-                            if (pasted.isNotBlank()) {
-                                code = pasted
-                                state = PairState.Idle
-                            }
+                onPaste = {
+                    clipboard.getText()?.text?.let { pasted ->
+                        if (pasted.isNotBlank()) {
+                            code = pasted
+                            state = PairState.Idle
                         }
-                    },
-                    modifier = Modifier.weight(1f),
+                    }
+                },
+            )
+            Button(
+                onClick = { submit() },
+                enabled = code.isNotBlank() && !adding,
+                shape = FieldShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SynaGlowBright,
+                    contentColor = SynaOnBrightTeal,
+                    disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
+                    disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.7f),
+                ),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Text(
+                    text = if (adding) "Adding…" else "Add friend",
+                    style = LabelStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Button(
-                    onClick = { submit() },
-                    enabled = code.isNotBlank() && !adding,
-                    shape = FieldShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SynaGlowBright,
-                        contentColor = SynaOnBrightTeal,
-                        disabledContainerColor = SynaGlowBright.copy(alpha = 0.35f),
-                        disabledContentColor = SynaOnBrightTeal.copy(alpha = 0.7f),
-                    ),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Text(
-                        text = if (adding) "Adding…" else "Add friend",
-                        style = LabelStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
             TextButton(
                 onClick = { cameraOpen = true },
@@ -321,50 +298,51 @@ private fun pairErrorMessage(error: Throwable): String =
     error.message?.takeIf { it.isNotBlank() } ?: "That is not a valid Syna pairing code."
 
 @Composable
-private fun CodeField(value: String, onValueChange: (String) -> Unit) {
-    Box(
+private fun CodeField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onPaste: () -> Unit,
+) {
+    Row(
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(52.dp)
             .clip(FieldShape)
             .background(SynaSurfaceHighest.copy(alpha = 0.6f))
-            .border(1.dp, SynaHairline, FieldShape)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart,
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (value.isEmpty()) {
-            Text(
-                text = "syna://…",
-                style = MonoMetaStyle,
-                color = SynaTextLo.copy(alpha = 0.5f),
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(
+                    text = "Pairing code",
+                    style = MonoMetaStyle,
+                    color = SynaTextLo.copy(alpha = 0.5f),
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = MonoMetaStyle.copy(color = SynaTextHi),
+                cursorBrush = SolidColor(SynaGlowBright),
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            textStyle = MonoMetaStyle.copy(color = SynaTextHi),
-            cursorBrush = SolidColor(SynaGlowBright),
-        )
-    }
-}
-
-@Composable
-private fun SecondaryAction(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier
-            .height(48.dp)
-            .clip(FieldShape)
-            .border(1.dp, SynaHairline, FieldShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = label, style = LabelStyle, color = SynaTextHi)
+        Box(
+            Modifier
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onPaste)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Paste",
+                style = LabelStyle,
+                color = SynaGlowBright,
+            )
+        }
     }
 }
 

@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageDeliveryEntity::class, FriendLocationEntity::class, AttachmentEntity::class,
         AttachmentChunkEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 internal abstract class SynaDatabase : RoomDatabase() {
@@ -31,7 +31,7 @@ internal abstract class SynaDatabase : RoomDatabase() {
                 .addCallback(DeviceProfileConstraints)
                 .addCallback(ChatConstraints)
                 .addCallback(FriendLocationConstraints)
-                .addMigrations(AddFriends, AddChat, AddFriendLocations, AddAttachments)
+                .addMigrations(AddFriends, AddChat, AddFriendLocations, AddAttachments, AllowMultipleAttachments)
                 .build()
     }
 }
@@ -92,6 +92,13 @@ private object AddAttachments : Migration(4, 5) {
             "CREATE INDEX IF NOT EXISTS idx_attachment_chunks_pending " +
                 "ON attachment_chunks(attachment_id, acked)"
         )
+    }
+}
+
+private object AllowMultipleAttachments : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS index_attachments_message_id")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_attachments_message_id ON attachments(message_id)")
     }
 }
 

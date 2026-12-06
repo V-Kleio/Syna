@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  * Technical node data lives in the Settings tab.
  */
 class ProfileViewModel(
-    profile: ProfileRepository,
+    private val profile: ProfileRepository,
     private val identity: IdentityManager,
     private val accountId: String,
 ) : ViewModel() {
@@ -36,4 +36,14 @@ class ProfileViewModel(
     fun peerIdShort(): String? = IdentityFormat.peerIdShort(identity, accountId)
 
     fun fullPeerId(): String? = IdentityFormat.fullPeerId(identity, accountId)
+
+    /** Locks the local account; the session flow routes to the unlock screen. */
+    fun lock() {
+        viewModelScope.launch { profile.logout() }
+    }
+
+    /** Deletes the local profile and its data; the session flow routes to onboarding. */
+    suspend fun resetProfile() {
+        profile.deleteAccount()
+    }
 }

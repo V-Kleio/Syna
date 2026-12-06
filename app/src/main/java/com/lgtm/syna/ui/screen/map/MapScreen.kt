@@ -89,6 +89,7 @@ fun MapTab(
     onOpenPair: () -> Unit,
     trackRequest: UUID? = null,
     onTrackRequestConsumed: () -> Unit = {},
+    visible: Boolean = true,
 ) {
     val vm: MapViewModel = viewModel {
         MapViewModel(
@@ -121,7 +122,7 @@ fun MapTab(
         }
     }
 
-    BackHandler(enabled = trackedFriendId != null) {
+    BackHandler(enabled = visible && trackedFriendId != null) {
         trackedFriendId = null
     }
 

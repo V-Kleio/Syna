@@ -85,9 +85,11 @@ internal class RoomProfileRepository(
     }
 
     override suspend fun deleteAccount() = mutex.withLock {
-        check(state.value is AccountSession.Unlocked || state.value == AccountSession.MissingIdentity) {
-            "Unlock your profile before deleting it"
-        }
+        check(
+            state.value is AccountSession.Unlocked ||
+                state.value == AccountSession.Locked ||
+                state.value == AccountSession.MissingIdentity,
+        ) { "Unlock your profile before deleting it" }
         withContext(NonCancellable) {
             state.value = AccountSession.Locked
             database.withTransaction {

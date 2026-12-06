@@ -1,0 +1,168 @@
+# Syna
+
+![Android CI](https://github.com/V-Kleio/Syna/actions/workflows/ci.yml/badge.svg)
+
+Syna is a local-first Android mesh messenger for people who are physically near each other. Two phones pair by scanning a QR code, then exchange messages, files and location over Google Nearby Connections without an application server or cloud relay.
+
+The project is an Android client built with Kotlin and Jetpack Compose. It is a student project, not a production messenger, so the limitations below are part of the design.
+
+## Features
+
+- **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name.
+- **QR pairing.** A friend is added only by scanning their QR code. The scanner uses CameraX and ML Kit; QR images are generated on device.
+- **Nearby map.** Friends' last known locations appear on a MapLibre map with distance and bearing. Track mode follows one friend and shows a heading-aware arrow.
+- **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file.
+- **Full-history search.** Search runs over all locally stored messages, groups hits by chat, and opens the chat at the matched message. Results load 30 at a time while scrolling.
+- **File attachments.** Photos, audio and documents can be attached to a message. Files are sent in 32 KiB chunks, checked with SHA-256, and confirmed with a receiver receipt. Up to five files can share one message.
+- **Offline awareness.** When the validated internet connection drops, the map shows a non-blocking `Offline · cached areas` chip. There is no fake cache size and no bulk map download.
+- **Dark, minimal UI.** Compose Material 3, Inter for interface text, IBM Plex Mono for technical values, and a flat dark surface system.
+
+## How it works
+
+```text
+Compose UI
+   |
+   v
+Repositories (Room, profile, contacts, chat, delivery, attachments)
+   |
+   v
+ChatConnection / FriendFinder / LocationSharing
+   |
+   v
+SynaNetwork
+   |
+   v
+Secure channel (Keystore identity, handshake, sealed frames)
+   |
+   v
+NearbyTransport -> Google Nearby Connections
+```
+
+There is no Syna backend. Nearby Connections handles discovery and the radio link. Syna adds its own friend trust check, session handshake, sealed frames, message ACKs, file chunk ACKs and receiver receipts.
+
+The map uses online OpenStreetMap raster tiles through MapLibre. MapLibre's disk cache keeps areas that have already been viewed, so those areas still render without a connection. Syna does not pre-download map regions because the OSM tile policy does not allow bulk scraping.
+
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `:app` | Compose UI, navigation, ViewModels, permissions, notifications, app wiring |
+| `:core:data` | Room database, repositories, chat connection, friend finder, attachment storage and receipts |
+| `:core:network` | Nearby transport, QR identity, handshake, secure channel, wire protocol, delivery reports |
+| `:core:sensors` | Fused location and rotation-vector heading sources |
+| `:core:model` | Shared value types such as peer IDs, location fixes and headings |
+
+Room schema versions and migrations live in `core/data/schemas/`. The current schema includes friends, conversations, messages, delivery rows, friend locations, attachments and attachment chunks.
+
+## Requirements
+
+- Android Studio with Android SDK Platform 37
+- JDK 17 or newer
+- Android 12 (API 31) or newer on the device
+- Google Play services for Nearby Connections
+- Two physical devices for a real pairing test
+
+An emulator is enough for UI, database and most unit work. It is not a reliable substitute for two phones when testing Nearby, Bluetooth, Wi-Fi, GPS and notifications.
+
+## Build
+
+Open the repository root in Android Studio and let it create `local.properties`. Then build the debug APK:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The APK is written to:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install it on a connected device or emulator:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+For a command-line build outside Android Studio, set `ANDROID_HOME` or create `local.properties` with:
+
+```properties
+sdk.dir=/path/to/Android/Sdk
+```
+
+## Tests
+
+Unit tests and lint:
+
+```bash
+./gradlew \
+  :app:assembleDebug \
+  :app:testDebugUnitTest \
+  :app:lintDebug \
+  :core:model:testDebugUnitTest \
+  :core:data:testDebugUnitTest \
+  :core:network:testDebugUnitTest \
+  :core:sensors:testDebugUnitTest
+```
+
+Compile the instrumentation tests without running them:
+
+```bash
+./gradlew :app:compileDebugAndroidTestKotlin :core:data:compileDebugAndroidTestKotlin
+```
+
+Run the Room and attachment instrumentation tests on a connected device:
+
+```bash
+./gradlew :core:data:connectedDebugAndroidTest
+```
+
+Run the Android Keystore instrumentation test:
+
+```bash
+./gradlew :core:network:connectedDebugAndroidTest
+```
+
+The attachment tests cover chunk storage, byte-for-byte reassembly, SHA-256 verification, receiver receipts, and several files on one message.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+
+- assemble the debug APK
+- compile the instrumentation test sources
+- run JVM unit tests for all modules
+- run Android lint for the app
+- upload test and lint reports
+
+The emulator job is manual because a hardware-accelerated emulator run is slower and more fragile than the JVM checks. To run it, open **Actions > Android CI > Run workflow**. That job runs the Room and Keystore instrumentation tests on an API 35 emulator.
+
+## Permissions
+
+Syna asks for permissions only when the related screen needs them.
+
+| Permission | Why |
+| --- | --- |
+| Nearby devices (`BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`, `NEARBY_WIFI_DEVICES`) | Discover and connect to friends through Nearby Connections |
+| Precise and approximate location | Show the user and friends on the map and compute distance and bearing |
+| Notifications | Show incoming messages and the location-sharing foreground service |
+| Camera | Scan a pairing QR code. Optional; the rest of the app works without it |
+
+## Limits and known gaps
+
+- **Attachments:** photos are JPEG, PNG or WebP up to 10 MB; audio is MP3, M4A or OGG up to 20 MB; documents are PDF, TXT or DOCX up to 25 MB. A message can hold at most five files and 25 MB in total. Video and executables are rejected.
+- **Delivery is not a guarantee.** `SENT` means the peer acknowledged every chunk. `DELIVERED` means the receiver verified the whole file and returned a receipt. If the link drops before the receipt, the sender stays at `SENT` instead of pretending the file arrived.
+- **Files are chunked in Room.** There is no blob column on the message row. A transfer in progress can be resumed from the stored chunks, but a reinstall deletes local attachments with the rest of the database.
+- **Offline maps are partial.** Only map areas previously viewed on that device are cached.
+- **Chat is direct only.** There are no group conversations or server-side history.
+- **Search uses SQLite `LIKE`.** It is sufficient for the current message volume; FTS would be the next step if history grows to tens of thousands of messages.
+- **Two-phone verification is still required.** The QR scanner, Nearby pairing, bearing, delivery ticks, notifications and offline behavior have been exercised locally and on an emulator, but the complete flow needs two physical phones.
+- **Release signing is not configured.** The repository builds debug APKs for development and review.
+
+## Design notes
+
+- Navigation uses Navigation Compose with string routes.
+- The app uses a single dark theme with no light variant.
+- Surfaces are flat and mostly borderless. Teal is reserved for state and action, not decoration.
+- Touch targets and the floating navigation pill are sized for one-handed use.
+- The debug build exposes a state gallery for UI review; release builds do not show the entry point.
