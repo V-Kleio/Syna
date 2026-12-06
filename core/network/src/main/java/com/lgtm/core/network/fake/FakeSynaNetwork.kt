@@ -130,7 +130,7 @@ class FakeSynaNetwork(
                 }
             }
 
-            is Outgoing.Location -> Unit
+            is Outgoing.Location, is Outgoing.AttachmentReceipt -> Unit
         }
         return SendResult.Sent
     }

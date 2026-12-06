@@ -315,6 +315,10 @@ class ChatRepositoryTest {
         val stored = chat.observeAttachments(friend.friendId).first().getValue(message.messageId)
         assertEquals(AttachmentStatus.SENT, stored?.status)
         assertEquals(bytes.size.toLong(), stored?.transferredBytes)
+
+        chat.acknowledgeAttachmentReceipt(attachment.id, ok = true, reason = null, receivedAtMs = 1_100L)
+        val delivered = chat.observeAttachments(friend.friendId).first().getValue(message.messageId)
+        assertEquals(AttachmentStatus.DELIVERED, delivered?.status)
     }
 
     @Test
@@ -377,6 +381,52 @@ class ChatRepositoryTest {
                 }
             }.getValue(message.messageId)
             assertEquals(bytes.size.toLong(), stored.transferredBytes)
+
+            network.incoming.emit(
+                Incoming.AttachmentReceipt(
+                    peer,
+                    attachment.id.toString(),
+                    message.messageId.toString(),
+                    ok = true,
+                ),
+            )
+            val delivered = withTimeout(5_000) {
+                chat.observeAttachments(friend.friendId).first {
+                    it[message.messageId]?.status == AttachmentStatus.DELIVERED
+                }
+            }.getValue(message.messageId)
+            assertEquals(AttachmentStatus.DELIVERED, delivered.status)
+
+            network.stop()
+            withTimeout(5_000) { job.join() }
+        }
+    }
+
+    @Test
+    fun receivingAnAttachmentSendsAVerificationReceipt() = withChat { fixture ->
+        val (profile, contacts, chat, friend, peer, locations) = fixture
+        val bytes = jpegBytes(100)
+        val attachmentId = UUID.randomUUID()
+        val messageId = UUID.randomUUID()
+        val hash = AttachmentPolicy.sha256(bytes)
+        val network = TestChatNetwork()
+        val connection = ChatConnection(
+            network, profile, contacts, chat, chat, locations, TestLocation(), retryDelayMs = 500,
+        )
+        kotlinx.coroutines.coroutineScope {
+            val job = launch { connection.run(NetworkSession(LOCAL_ACCOUNT_ID, contacts)) }
+            withTimeout(5_000) { network.status.first { it == NetworkStatus.Running } }
+            network.peers.value = mapOf(peer to PeerState.SECURED)
+            network.incoming.emit(
+                Incoming.Attachment(
+                    peer, attachmentId.toString(), messageId.toString(), "photo.jpg", "image/jpeg",
+                    bytes.size.toLong(), hash, 0, 1, bytes, 7_000L,
+                ),
+            )
+            val receipt = withTimeout(5_000) { network.sentReceipts.receive() }
+            assertEquals(attachmentId.toString(), receipt.attachmentId)
+            assertEquals(messageId.toString(), receipt.messageId)
+            assertTrue(receipt.ok)
             network.stop()
             withTimeout(5_000) { job.join() }
         }
@@ -437,6 +487,7 @@ class ChatRepositoryTest {
         override val locationSharing = MutableStateFlow(false)
         val sent = Channel<Outgoing.Chat>(Channel.UNLIMITED)
         val sentAttachments = Channel<Outgoing.Attachment>(Channel.UNLIMITED)
+        val sentReceipts = Channel<Outgoing.AttachmentReceipt>(Channel.UNLIMITED)
         val sentLocations = Channel<Outgoing.Location>(Channel.UNLIMITED)
 
         override fun start(session: NetworkSession) { status.value = NetworkStatus.Running }
@@ -447,6 +498,7 @@ class ChatRepositoryTest {
             when (message) {
                 is Outgoing.Chat -> sent.send(message)
                 is Outgoing.Attachment -> sentAttachments.send(message)
+                is Outgoing.AttachmentReceipt -> sentReceipts.send(message)
                 is Outgoing.Location -> return SendResult.Error(IllegalStateException("Use broadcastLocation"))
             }
             return SendResult.Sent

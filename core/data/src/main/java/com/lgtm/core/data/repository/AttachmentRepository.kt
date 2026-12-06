@@ -28,6 +28,17 @@ interface AttachmentRepository {
     suspend fun acknowledgeAttachmentChunk(attachmentId: UUID, chunkIndex: Int, receivedAtMs: Long)
 
     /**
+     * Applies the receiver's whole-file receipt after SHA-256 verification. A successful
+     * receipt moves SENT to DELIVERED; a failed one records the reason.
+     */
+    suspend fun acknowledgeAttachmentReceipt(
+        attachmentId: UUID,
+        ok: Boolean,
+        reason: String?,
+        receivedAtMs: Long,
+    )
+
+    /**
      * Stores one incoming chunk after validating its metadata. The first chunk creates the
      * message and attachment; the last verifies SHA-256 and returns [complete] true.
      */
@@ -41,7 +52,10 @@ interface AttachmentRepository {
 data class IncomingAttachmentSaved(
     val friendId: UUID,
     val displayName: String,
+    val attachmentId: UUID,
     val messageId: UUID,
     val fileName: String,
     val complete: Boolean,
+    val ok: Boolean,
+    val error: String? = null,
 )

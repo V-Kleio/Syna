@@ -44,6 +44,12 @@ internal sealed interface WireMessage {
     ) : WireMessage {
         val chunkId: String get() = "att:$attachmentId:$index"
     }
+    data class AttachmentReceipt(
+        val attachmentId: String,
+        val messageId: String,
+        val ok: Boolean,
+        val reason: String? = null,
+    ) : WireMessage
     data class Ack(val id: String) : WireMessage
     data object Ping : WireMessage
 }
@@ -81,6 +87,13 @@ internal object WireCodec {
 
     @Serializable private class AckBody(val id: String)
 
+    @Serializable private class AttachmentReceiptBody(
+        @SerialName("aid") val attachmentId: String,
+        @SerialName("mid") val messageId: String,
+        val ok: Boolean,
+        val err: String? = null,
+    )
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** @throws IllegalArgumentException if the message breaks the rules [decode] enforces. */
@@ -101,6 +114,11 @@ internal object WireCodec {
                 ),
             )
             is WireMessage.Ack -> withKind("ack", AckBody.serializer(), AckBody(message.id))
+            is WireMessage.AttachmentReceipt -> withKind(
+                "atr",
+                AttachmentReceiptBody.serializer(),
+                AttachmentReceiptBody(message.attachmentId, message.messageId, message.ok, message.reason),
+            )
             WireMessage.Ping -> buildJsonObject { put("k", JsonPrimitive("ping")) }
         }
         return obj.toString().encodeToByteArray()
@@ -129,6 +147,9 @@ internal object WireCodec {
                         body.attachmentId, body.messageId, body.name, body.mime, body.size,
                         body.sha, body.index, body.count, data, body.sentAt,
                     )
+                }
+                "atr" -> json.decodeFromJsonElement(AttachmentReceiptBody.serializer(), obj).let {
+                    WireMessage.AttachmentReceipt(it.attachmentId, it.messageId, it.ok, it.err)
                 }
                 "ack" -> WireMessage.Ack(json.decodeFromJsonElement(AckBody.serializer(), obj).id)
                 "ping" -> WireMessage.Ping
@@ -162,6 +183,9 @@ internal object WireCodec {
                 message.data.isNotEmpty() && message.data.size <= Outgoing.Attachment.MAX_CHUNK_BYTES &&
                 message.sentAt > 0L && message.sha256.length == 64 &&
                 message.sha256.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
+        is WireMessage.AttachmentReceipt ->
+            validId(message.attachmentId) && validId(message.messageId) &&
+                (message.reason == null || message.reason.length <= 200)
         is WireMessage.Ack -> validId(message.id)
         WireMessage.Ping -> true
     }
@@ -177,6 +201,9 @@ internal fun Outgoing.toWire(): WireMessage = when (this) {
     is Outgoing.Attachment -> WireMessage.Attachment(
         attachmentId, messageId, fileName, mimeType, byteSize, sha256, index, count, data, sentAt,
     )
+    is Outgoing.AttachmentReceipt -> WireMessage.AttachmentReceipt(
+        attachmentId, messageId, ok, reason,
+    )
 }
 
 /** What M2 sees. null for protocol-only messages (ack, ping), which the network layer handles itself. */
@@ -185,6 +212,9 @@ internal fun WireMessage.toIncoming(from: PeerId): Incoming? = when (this) {
     is WireMessage.Location -> Incoming.Location(from, lat, lon, accuracyM, fixTime)
     is WireMessage.Attachment -> Incoming.Attachment(
         from, attachmentId, messageId, fileName, mimeType, byteSize, sha256, index, count, data, sentAt,
+    )
+    is WireMessage.AttachmentReceipt -> Incoming.AttachmentReceipt(
+        from, attachmentId, messageId, ok, reason,
     )
     is WireMessage.Ack, WireMessage.Ping -> null
 }

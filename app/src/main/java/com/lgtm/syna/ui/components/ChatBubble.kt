@@ -175,7 +175,8 @@ fun ChatBubble(
 @Composable
 private fun AttachmentRow(attachment: Attachment, onOpen: (() -> Unit)?) {
     val openable = onOpen != null &&
-        (attachment.status == AttachmentStatus.SENT || attachment.status == AttachmentStatus.RECEIVED)
+        (attachment.status == AttachmentStatus.SENT || attachment.status == AttachmentStatus.DELIVERED ||
+            attachment.status == AttachmentStatus.RECEIVED)
     Column(
         Modifier
             .fillMaxWidth()
@@ -247,6 +248,7 @@ private fun attachmentCaption(attachment: Attachment): String {
     val state = when (attachment.status) {
         AttachmentStatus.PENDING -> "queued"
         AttachmentStatus.SENT -> "sent"
+        AttachmentStatus.DELIVERED -> "delivered"
         AttachmentStatus.RECEIVING -> "receiving"
         AttachmentStatus.RECEIVED -> "received"
         AttachmentStatus.FAILED -> attachment.error ?: "failed"

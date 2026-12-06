@@ -66,11 +66,30 @@ internal class ChatConnection(
                             attachments.saveIncomingAttachmentChunk(event.from, event.toChunk(), receivedAt)
                                 ?.takeIf { it.complete }
                                 ?.let { saved ->
+                                    network.send(
+                                        event.from,
+                                        Outgoing.AttachmentReceipt(
+                                            saved.attachmentId.toString(),
+                                            saved.messageId.toString(),
+                                            saved.ok,
+                                            saved.error,
+                                        ),
+                                    )
                                     onNewMessage(
                                         saved.friendId, saved.displayName,
                                         "Sent you a file: ${saved.fileName}", event.sentAt,
                                     )
                                 }
+                        }
+                        is Incoming.AttachmentReceipt -> {
+                            canonicalChatId(event.attachmentId)?.let { attachmentId ->
+                                attachments.acknowledgeAttachmentReceipt(
+                                    attachmentId,
+                                    event.ok,
+                                    event.reason,
+                                    receivedAt,
+                                )
+                            }
                         }
                     }
                 }
