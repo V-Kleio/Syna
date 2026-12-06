@@ -59,7 +59,7 @@ object ModuleWiring {
             val repositories = repositories(context)
             ChatConnection(
                 SynaNetworks.network(context), repositories.profile, repositories.contacts, repositories.chat,
-                repositories.locations, repositories.localLocation, onNewMessage,
+                repositories.chat, repositories.locations, repositories.localLocation, onNewMessage,
             ).run(networkSession(context))
         } finally {
             connection.unlock()

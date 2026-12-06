@@ -87,6 +87,71 @@ class WireCodecTest {
     }
 
     @Test
+    fun `attachment chunks round-trip with their bytes`() {
+        val data = ByteArray(64) { (it * 7).toByte() }
+        val message = WireMessage.Attachment(
+            id, "7f1c2b4e-8f0a-4c1d-9b7e-3a2d1c0b9a88", "report.pdf", "application/pdf",
+            4_096, "a".repeat(64), 1, 2, data, 1_762_650_000_000,
+        )
+        val decoded = (roundTrip(message) as Decoded.Ok).message as WireMessage.Attachment
+        assertEquals(message.attachmentId, decoded.attachmentId)
+        assertEquals(message.messageId, decoded.messageId)
+        assertEquals(message.fileName, decoded.fileName)
+        assertEquals(message.mimeType, decoded.mimeType)
+        assertEquals(message.byteSize, decoded.byteSize)
+        assertEquals(message.sha256, decoded.sha256)
+        assertEquals(message.index, decoded.index)
+        assertEquals(message.count, decoded.count)
+        assertEquals(message.sentAt, decoded.sentAt)
+        org.junit.Assert.assertArrayEquals(data, decoded.data)
+    }
+
+    @Test
+    fun `attachment payload uses short keys and survives the public mapping`() {
+        val data = "hello".encodeToByteArray()
+        val outgoing = Outgoing.Attachment(
+            id, "7f1c2b4e-8f0a-4c1d-9b7e-3a2d1c0b9a88", "a.txt", "text/plain",
+            data.size.toLong(), "b".repeat(64), 0, 1, data, 5,
+        )
+        val wire = outgoing.toWire()
+        val json = Json.parseToJsonElement(WireCodec.encode(wire).decodeToString()).jsonObject
+        assertEquals(setOf("k", "aid", "mid", "name", "mime", "size", "sha", "index", "count", "data", "t"), json.keys)
+
+        val from = PeerId("ba7816bf8f01cfea414140de5dae2223")
+        val incoming = (roundTrip(wire) as Decoded.Ok).message.toIncoming(from) as Incoming.Attachment
+        assertEquals(outgoing.attachmentId, incoming.attachmentId)
+        assertEquals(outgoing.messageId, incoming.messageId)
+        org.junit.Assert.assertArrayEquals(data, incoming.data)
+    }
+
+    @Test
+    fun `invalid attachment fields are rejected`() {
+        val base = WireMessage.Attachment(
+            id, id, "a.txt", "text/plain", 10, "a".repeat(64), 0, 1,
+            "hello".encodeToByteArray(), 5,
+        )
+        assertThrows(IllegalArgumentException::class.java) { WireCodec.encode(base.copy(attachmentId = " ")) }
+        assertThrows(IllegalArgumentException::class.java) { WireCodec.encode(base.copy(fileName = " ")) }
+        assertThrows(IllegalArgumentException::class.java) { WireCodec.encode(base.copy(index = 1)) }
+        assertThrows(IllegalArgumentException::class.java) { WireCodec.encode(base.copy(count = 0)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            WireCodec.encode(base.copy(data = ByteArray(Outgoing.Attachment.MAX_CHUNK_BYTES + 1)))
+        }
+        assertThrows(IllegalArgumentException::class.java) { WireCodec.encode(base.copy(sha256 = "zz")) }
+    }
+
+    @Test
+    fun `the longest attachment chunk stays below Nearby's payload limit`() {
+        val data = ByteArray(Outgoing.Attachment.MAX_CHUNK_BYTES) { 1 }
+        val message = WireMessage.Attachment(
+            id, id, "a.pdf", "application/pdf", Outgoing.Attachment.MAX_ATTACHMENT_BYTES,
+            "a".repeat(64), 0, Outgoing.Attachment.MAX_CHUNKS, data, 5,
+        )
+        val frame = SecureChannel(ByteArray(32) { 1 }, ByteArray(32) { 2 }).seal(WireCodec.encode(message))
+        assertTrue("frame is ${frame.size} bytes", frame.size < 64 * 1024)
+    }
+
+    @Test
     fun `the longest chat stays far below Nearby's payload limit`() {
         // Worst case for size: control characters, each escaped as \u0001 (6 bytes) in JSON.
         val chat = WireMessage.Chat(id, Long.MAX_VALUE, "\u0001".repeat(Outgoing.Chat.MAX_CHAT_CHARS))

@@ -7,6 +7,7 @@ import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.data.model.Message
 import com.lgtm.core.data.model.MessageDelivery
 import com.lgtm.core.data.model.MessageDirection
+import com.lgtm.core.data.repository.AttachmentRepository
 import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LastKnownLocationRepository
@@ -31,6 +32,7 @@ import java.util.UUID
 class ChatViewModel(
     contacts: ContactRepository,
     private val chat: ChatRepository,
+    private val attachments: AttachmentRepository,
     deliveries: MessageDeliveryRepository,
     private val network: SynaNetwork,
     location: LocationSource,
@@ -90,6 +92,21 @@ class ChatViewModel(
                     ?: "Could not queue message"
             }
     }
+
+    /** Stores one picked file and lets the attachment worker own transport. */
+    fun attach(fileName: String, mimeType: String, bytes: ByteArray) {
+        viewModelScope.launch {
+            _sendError.value = null
+            runCatching { attachments.enqueueAttachment(friendId, fileName, mimeType, bytes) }
+                .onFailure { failure ->
+                    _sendError.value = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not attach file"
+                }
+        }
+    }
+
+    suspend fun attachmentBytes(attachmentId: UUID): ByteArray? =
+        attachments.attachmentBytes(attachmentId)
 
     /**
      * Broadcast the current fix through the existing location API. Only 1:1

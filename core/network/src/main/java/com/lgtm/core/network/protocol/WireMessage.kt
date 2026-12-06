@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import java.util.Base64
 
 /**
  * The plaintext inside a DATA frame (plan 6.4). JSON with short keys; "k" says which kind:
@@ -29,6 +30,20 @@ import kotlinx.serialization.json.jsonObject
 internal sealed interface WireMessage {
     data class Chat(val id: String, val sentAt: Long, val text: String) : WireMessage
     data class Location(val lat: Double, val lon: Double, val accuracyM: Float, val fixTime: Long) : WireMessage
+    data class Attachment(
+        val attachmentId: String,
+        val messageId: String,
+        val fileName: String,
+        val mimeType: String,
+        val byteSize: Long,
+        val sha256: String,
+        val index: Int,
+        val count: Int,
+        val data: ByteArray,
+        val sentAt: Long,
+    ) : WireMessage {
+        val chunkId: String get() = "att:$attachmentId:$index"
+    }
     data class Ack(val id: String) : WireMessage
     data object Ping : WireMessage
 }
@@ -51,6 +66,19 @@ internal object WireCodec {
 
     @Serializable private class LocBody(val lat: Double, val lon: Double, @SerialName("acc") val accuracyM: Float, @SerialName("t") val fixTime: Long)
 
+    @Serializable private class AttachmentBody(
+        @SerialName("aid") val attachmentId: String,
+        @SerialName("mid") val messageId: String,
+        val name: String,
+        val mime: String,
+        val size: Long,
+        val sha: String,
+        val index: Int,
+        val count: Int,
+        val data: String,
+        @SerialName("t") val sentAt: Long,
+    )
+
     @Serializable private class AckBody(val id: String)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -62,6 +90,15 @@ internal object WireCodec {
             is WireMessage.Chat -> withKind("chat", ChatBody.serializer(), ChatBody(message.id, message.sentAt, message.text))
             is WireMessage.Location -> withKind(
                 "loc", LocBody.serializer(), LocBody(message.lat, message.lon, message.accuracyM, message.fixTime),
+            )
+            is WireMessage.Attachment -> withKind(
+                "att",
+                AttachmentBody.serializer(),
+                AttachmentBody(
+                    message.attachmentId, message.messageId, message.fileName, message.mimeType,
+                    message.byteSize, message.sha256, message.index, message.count,
+                    Base64.getEncoder().encodeToString(message.data), message.sentAt,
+                ),
             )
             is WireMessage.Ack -> withKind("ack", AckBody.serializer(), AckBody(message.id))
             WireMessage.Ping -> buildJsonObject { put("k", JsonPrimitive("ping")) }
@@ -81,6 +118,18 @@ internal object WireCodec {
             when (kind) {
                 "chat" -> json.decodeFromJsonElement(ChatBody.serializer(), obj).let { WireMessage.Chat(it.id, it.sentAt, it.text) }
                 "loc" -> json.decodeFromJsonElement(LocBody.serializer(), obj).let { WireMessage.Location(it.lat, it.lon, it.accuracyM, it.fixTime) }
+                "att" -> {
+                    val body = json.decodeFromJsonElement(AttachmentBody.serializer(), obj)
+                    val data = try {
+                        Base64.getDecoder().decode(body.data)
+                    } catch (e: IllegalArgumentException) {
+                        return Decoded.Malformed
+                    }
+                    WireMessage.Attachment(
+                        body.attachmentId, body.messageId, body.name, body.mime, body.size,
+                        body.sha, body.index, body.count, data, body.sentAt,
+                    )
+                }
                 "ack" -> WireMessage.Ack(json.decodeFromJsonElement(AckBody.serializer(), obj).id)
                 "ping" -> WireMessage.Ping
                 else -> return Decoded.UnknownKind(kind)
@@ -103,6 +152,16 @@ internal object WireCodec {
         is WireMessage.Location ->
             message.lat in -90.0..90.0 && message.lon in -180.0..180.0 &&
                 message.accuracyM.isFinite() && message.accuracyM >= 0f
+        is WireMessage.Attachment ->
+            validId(message.attachmentId) && validId(message.messageId) &&
+                message.fileName.isNotBlank() && message.fileName.length <= 255 &&
+                message.mimeType.isNotBlank() && message.mimeType.length <= 100 &&
+                message.byteSize in 1..Outgoing.Attachment.MAX_ATTACHMENT_BYTES &&
+                message.count in 1..Outgoing.Attachment.MAX_CHUNKS &&
+                message.index in 0 until message.count &&
+                message.data.isNotEmpty() && message.data.size <= Outgoing.Attachment.MAX_CHUNK_BYTES &&
+                message.sentAt > 0L && message.sha256.length == 64 &&
+                message.sha256.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
         is WireMessage.Ack -> validId(message.id)
         WireMessage.Ping -> true
     }
@@ -115,11 +174,17 @@ internal object WireCodec {
 internal fun Outgoing.toWire(): WireMessage = when (this) {
     is Outgoing.Chat -> WireMessage.Chat(messageId, sentAt, text)
     is Outgoing.Location -> WireMessage.Location(lat, lon, accuracyM, fixTime)
+    is Outgoing.Attachment -> WireMessage.Attachment(
+        attachmentId, messageId, fileName, mimeType, byteSize, sha256, index, count, data, sentAt,
+    )
 }
 
 /** What M2 sees. null for protocol-only messages (ack, ping), which the network layer handles itself. */
 internal fun WireMessage.toIncoming(from: PeerId): Incoming? = when (this) {
     is WireMessage.Chat -> Incoming.Chat(from, id, text, sentAt)
     is WireMessage.Location -> Incoming.Location(from, lat, lon, accuracyM, fixTime)
+    is WireMessage.Attachment -> Incoming.Attachment(
+        from, attachmentId, messageId, fileName, mimeType, byteSize, sha256, index, count, data, sentAt,
+    )
     is WireMessage.Ack, WireMessage.Ping -> null
 }

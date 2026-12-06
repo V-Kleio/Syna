@@ -1,8 +1,10 @@
 package com.lgtm.core.data.integration
 
 import android.os.SystemClock
+import com.lgtm.core.data.model.AttachmentChunk
 import com.lgtm.core.data.model.OutboxEntry
 import com.lgtm.core.data.repository.AccountSession
+import com.lgtm.core.data.repository.AttachmentRepository
 import com.lgtm.core.data.repository.RoomChatRepository
 import com.lgtm.core.data.repository.RoomContactRepository
 import com.lgtm.core.data.repository.RoomLastKnownLocationRepository
@@ -24,6 +26,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
@@ -42,6 +45,7 @@ internal class ChatConnection(
     private val profile: RoomProfileRepository,
     private val contacts: RoomContactRepository,
     private val chat: RoomChatRepository,
+    private val attachments: AttachmentRepository,
     private val locations: RoomLastKnownLocationRepository,
     private val locationSource: LocationSource,
     private val onNewMessage: suspend (friendId: UUID, senderName: String, text: String, sentAtMs: Long) -> Unit = { _, _, _, _ -> },
@@ -58,13 +62,28 @@ internal class ChatConnection(
                             onNewMessage(saved.friendId, saved.displayName, event.text, event.sentAt)
                         }
                         is Incoming.Location -> locations.saveIncoming(event, receivedAt)
+                        is Incoming.Attachment -> {
+                            attachments.saveIncomingAttachmentChunk(event.from, event.toChunk(), receivedAt)
+                                ?.takeIf { it.complete }
+                                ?.let { saved ->
+                                    onNewMessage(
+                                        saved.friendId, saved.displayName,
+                                        "Sent you a file: ${saved.fileName}", event.sentAt,
+                                    )
+                                }
+                        }
                     }
                 }
             },
             launch(start = CoroutineStart.UNDISPATCHED) {
                 network.deliveryReports.collect { report ->
                     if (report.delivered) {
-                        canonicalChatId(report.messageId)?.let { chat.acknowledge(it, report.to, System.currentTimeMillis()) }
+                        val ack = parseAttachmentAck(report.messageId)
+                        if (ack != null) {
+                            attachments.acknowledgeAttachmentChunk(ack.first, ack.second, System.currentTimeMillis())
+                        } else {
+                            canonicalChatId(report.messageId)?.let { chat.acknowledge(it, report.to, System.currentTimeMillis()) }
+                        }
                     }
                 }
             },
@@ -99,6 +118,7 @@ internal class ChatConnection(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun drain(peerId: PeerId, friendId: UUID) = coroutineScope {
+        val attachmentWorker = launch { drainAttachments(peerId, friendId) }
         val changes = Channel<List<OutboxEntry>>(Channel.CONFLATED)
         val observer = launch { chat.observeUnacknowledged(friendId).collect { changes.send(it) } }
         val window = OutboxRetryWindow(retryDelayMs)
@@ -129,8 +149,50 @@ internal class ChatConnection(
                 if (result == SendResult.Sent) chat.markSent(ready.delivery.key, peerId, attempt)
             }
         } finally {
+            attachmentWorker.cancel()
             observer.cancel()
             changes.cancel()
         }
     }
+
+    /**
+     * Sends one pending chunk at a time. A missing ACK leaves the row pending, so the next
+     * pass retries it; duplicates are harmless because the receiver stores by chunk index.
+     */
+    private suspend fun drainAttachments(peerId: PeerId, friendId: UUID) {
+        while (true) {
+            try {
+                val chunk = attachments.pendingAttachmentChunks(friendId).firstOrNull()
+                if (chunk == null) {
+                    delay(800)
+                    continue
+                }
+                val result = network.send(peerId, chunk.toOutgoing())
+                delay(if (result is SendResult.Error) 2_000 else 80)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                delay(2_000)
+            }
+        }
+    }
+}
+
+private fun AttachmentChunk.toOutgoing() = Outgoing.Attachment(
+    attachmentId.toString(), messageId.toString(), fileName, mimeType, byteSize, sha256,
+    index, count, data, sentAtMs,
+)
+
+private fun Incoming.Attachment.toChunk() = AttachmentChunk(
+    UUID.fromString(attachmentId), UUID.fromString(messageId), fileName, mimeType, byteSize,
+    sha256, index, count, data, sentAt,
+)
+
+private fun parseAttachmentAck(id: String): Pair<UUID, Int>? {
+    if (!id.startsWith("att:")) return null
+    val parts = id.split(':')
+    if (parts.size != 3) return null
+    val attachmentId = runCatching { UUID.fromString(parts[1]) }.getOrNull() ?: return null
+    val index = parts[2].toIntOrNull() ?: return null
+    return attachmentId to index
 }
