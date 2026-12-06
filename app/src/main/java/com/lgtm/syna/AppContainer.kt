@@ -4,6 +4,7 @@ import android.content.Context
 import com.lgtm.core.data.ModuleWiring
 import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.repository.AccountSession
+import com.lgtm.core.data.repository.AttachmentRepository
 import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LastKnownLocationRepository
@@ -48,6 +49,7 @@ class AppContainer(context: Context) {
 
     /** Real offline chat timeline and outgoing delivery state for the unlocked account. */
     val chat: ChatRepository = ModuleWiring.chat(appContext)
+    val attachments: AttachmentRepository = ModuleWiring.attachments(appContext)
     val deliveries: MessageDeliveryRepository = ModuleWiring.deliveries(appContext)
 
     /** Real last-known fixes saved by the connection for the map, chat and profiles. */

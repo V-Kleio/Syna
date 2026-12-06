@@ -401,7 +401,13 @@ internal class SecureSynaNetwork(
         suspend fun send(to: PeerId, message: Outgoing): SendResult {
             val link = links.values.firstOrNull { it.securedPeer == to } ?: return SendResult.NotConnected
             val result = sendSecure(link, message.toWire())
-            if (result == SendResult.Sent && message is Outgoing.Chat) expectAck(to, message.messageId)
+            if (result == SendResult.Sent) {
+                when (message) {
+                    is Outgoing.Chat -> expectAck(to, message.messageId)
+                    is Outgoing.Attachment -> expectAck(to, message.chunkId)
+                    is Outgoing.Location -> Unit
+                }
+            }
             return result
         }
 
@@ -474,6 +480,14 @@ internal class SecureSynaNetwork(
                     if (message.fixTime <= link.newestFix) return
                     link.newestFix = message.fixTime
                     message.toIncoming(from)?.let { _incoming.emit(it) }
+                }
+                is WireMessage.Attachment -> {
+                    if (_incoming.subscriptionCount.value == 0) {
+                        log("nobody collects incoming; attachment from ${link.hint} not ACKed")
+                        return
+                    }
+                    message.toIncoming(from)?.let { _incoming.emit(it) }
+                    sendSecure(link, WireMessage.Ack(message.chunkId))
                 }
                 is WireMessage.Ack -> awaitingAck.remove(from to message.id)?.let {
                     it.cancel()

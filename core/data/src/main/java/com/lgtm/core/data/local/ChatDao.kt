@@ -16,6 +16,9 @@ internal interface ChatDao {
     @Insert
     suspend fun insertMessage(message: MessageEntity)
 
+    @Query("SELECT * FROM messages WHERE message_id = :id")
+    suspend fun findMessage(id: String): MessageEntity?
+
     @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE message_id = :id)")
     suspend fun messageExists(id: String): Boolean
 

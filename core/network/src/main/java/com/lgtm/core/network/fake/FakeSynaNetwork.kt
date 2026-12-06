@@ -111,15 +111,26 @@ class FakeSynaNetwork(
         if (_status.value != NetworkStatus.Running || _peers.value[to] != PeerState.SECURED) {
             return SendResult.NotConnected
         }
-        if (message is Outgoing.Chat) {
-            appendLine(FakeChatLine(to, fromMe = true, message.messageId, message.text, message.sentAt, delivered = false))
-            scope.launch {
-                pause(400)
-                markDelivered(message.messageId)
-                _deliveryReports.emit(DeliveryReport(to, message.messageId, delivered = true))
-                pause(1_200)
-                friendOf(to)?.let { receiveChat(it, nextReply()) }
+        when (message) {
+            is Outgoing.Chat -> {
+                appendLine(FakeChatLine(to, fromMe = true, message.messageId, message.text, message.sentAt, delivered = false))
+                scope.launch {
+                    pause(400)
+                    markDelivered(message.messageId)
+                    _deliveryReports.emit(DeliveryReport(to, message.messageId, delivered = true))
+                    pause(1_200)
+                    friendOf(to)?.let { receiveChat(it, nextReply()) }
+                }
             }
+
+            is Outgoing.Attachment -> {
+                scope.launch {
+                    pause(300)
+                    _deliveryReports.emit(DeliveryReport(to, message.chunkId, delivered = true))
+                }
+            }
+
+            is Outgoing.Location -> Unit
         }
         return SendResult.Sent
     }

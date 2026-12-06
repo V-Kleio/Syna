@@ -22,6 +22,7 @@ data class Message(
     val createdAtMs: Long,
     val senderFriendId: UUID? = null,
     val receivedAtMs: Long? = null,
+    val attachment: Attachment? = null,
 ) {
     init {
         require(bodyText.length <= Outgoing.Chat.MAX_CHAT_CHARS) {

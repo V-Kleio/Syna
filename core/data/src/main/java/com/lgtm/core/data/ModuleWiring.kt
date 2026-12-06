@@ -6,6 +6,7 @@ import com.lgtm.core.data.integration.FriendFinder
 import com.lgtm.core.data.local.SynaDatabase
 import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.repository.ChatRepository
+import com.lgtm.core.data.repository.AttachmentRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LOCAL_ACCOUNT_ID
 import com.lgtm.core.data.repository.LastKnownLocationRepository
@@ -38,6 +39,8 @@ object ModuleWiring {
 
     fun chat(context: Context): ChatRepository = repositories(context).chat
 
+    fun attachments(context: Context): AttachmentRepository = repositories(context).chat
+
     fun deliveries(context: Context): MessageDeliveryRepository = repositories(context).chat
 
     fun lastKnownLocations(context: Context): LastKnownLocationRepository = repositories(context).locations
@@ -56,7 +59,7 @@ object ModuleWiring {
             val repositories = repositories(context)
             ChatConnection(
                 SynaNetworks.network(context), repositories.profile, repositories.contacts, repositories.chat,
-                repositories.locations, repositories.localLocation, onNewMessage,
+                repositories.chat, repositories.locations, repositories.localLocation, onNewMessage,
             ).run(networkSession(context))
         } finally {
             connection.unlock()

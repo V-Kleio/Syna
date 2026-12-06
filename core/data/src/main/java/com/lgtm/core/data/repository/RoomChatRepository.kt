@@ -1,9 +1,13 @@
 package com.lgtm.core.data.repository
 
 import androidx.room.withTransaction
+import com.lgtm.core.data.local.AttachmentChunkEntity
+import com.lgtm.core.data.local.AttachmentEntity
+import com.lgtm.core.data.local.AttachmentProgressRow
 import com.lgtm.core.data.local.ConversationEntity
 import com.lgtm.core.data.local.MessageDeliveryEntity
 import com.lgtm.core.data.local.MessageEntity
+import com.lgtm.core.data.local.PendingAttachmentChunkRow
 import com.lgtm.core.data.local.SynaDatabase
 import com.lgtm.core.data.model.DeliveryKey
 import com.lgtm.core.data.model.DeliveryStatus
@@ -13,6 +17,11 @@ import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.data.model.MessageSearchHit
 import com.lgtm.core.data.model.MessageSearchPage
 import com.lgtm.core.data.model.OutboxEntry
+import com.lgtm.core.data.model.Attachment
+import com.lgtm.core.data.model.AttachmentChunk
+import com.lgtm.core.data.model.AttachmentKind
+import com.lgtm.core.data.model.AttachmentPolicy
+import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Incoming
 import com.lgtm.core.network.api.Outgoing
@@ -23,17 +32,27 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 internal class RoomChatRepository(
     private val database: SynaDatabase,
     private val profile: RoomProfileRepository,
-) : ChatRepository, MessageDeliveryRepository, OutboxRepository {
+) : ChatRepository, MessageDeliveryRepository, OutboxRepository, AttachmentRepository {
     private val dao = database.chatDao()
+    private val attachments = database.attachmentDao()
     private val friends = database.friendDao()
 
     override fun observeDirectMessages(friendId: UUID): Flow<List<Message>> =
-        observeUnlocked(emptyList()) { dao.observeTimeline(friendId.toString()).map { rows -> rows.map { it.toMessage() } } }
+        observeUnlocked(emptyList()) {
+            combine(
+                dao.observeTimeline(friendId.toString()),
+                attachments.observeForFriend(friendId.toString()),
+            ) { rows, attachmentRows ->
+                val byMessage = attachmentRows.associate { it.attachment.messageId to it.toAttachment() }
+                rows.map { row -> row.toMessage().copy(attachment = byMessage[row.messageId]) }
+            }
+        }
 
     override fun observeLatestDirectMessages(): Flow<Map<UUID, Message>> =
         observeUnlocked(emptyMap()) { dao.observeLatest().map { rows -> rows.associate { UUID.fromString(it.friendId) to it.message.toMessage() } } }
@@ -81,6 +100,157 @@ internal class RoomChatRepository(
             dao.insertDelivery(MessageDeliveryEntity(message.messageId, recipient))
             message.toMessage()
         }
+    }
+
+    // ------------------------------------------------------------------ attachments
+
+    override fun observeAttachments(friendId: UUID): Flow<Map<UUID, Attachment>> =
+        observeUnlocked(emptyMap()) {
+            attachments.observeForFriend(friendId.toString()).map { rows ->
+                rows.associate { UUID.fromString(it.attachment.messageId) to it.toAttachment() }
+            }
+        }
+
+    override suspend fun enqueueAttachment(
+        friendId: UUID,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): Message = profile.whileUnlocked {
+        AttachmentPolicy.requireValid(fileName, mimeType, bytes)
+        database.withTransaction {
+            val recipient = friendId.toString()
+            check(friends.exists(recipient)) { "Contact does not exist" }
+            val now = System.currentTimeMillis()
+            val conversation = conversationFor(recipient, now)
+            val messageId = UUID.randomUUID()
+            val attachmentId = UUID.randomUUID()
+            val mime = AttachmentPolicy.normalizeMime(mimeType)
+            val kind = checkNotNull(AttachmentPolicy.kindFor(mime)) { "Unsupported file type" }
+            val chunkCount = AttachmentPolicy.chunkCount(bytes.size.toLong())
+            val sha256 = AttachmentPolicy.sha256(bytes)
+
+            dao.insertMessage(
+                MessageEntity(
+                    messageId.toString(), conversation.conversationId, null, "OUT",
+                    fileName, now, null, now,
+                ),
+            )
+            val attachment = AttachmentEntity(
+                attachmentId.toString(), messageId.toString(), fileName, mime, bytes.size.toLong(),
+                sha256, kind.name, AttachmentStatus.PENDING.name, chunkCount,
+                AttachmentPolicy.CHUNK_BYTES, now,
+            )
+            attachments.insertAttachment(attachment)
+            attachments.insertChunks(
+                (0 until chunkCount).map { index ->
+                    val start = index * AttachmentPolicy.CHUNK_BYTES
+                    val end = minOf(start + AttachmentPolicy.CHUNK_BYTES, bytes.size)
+                    AttachmentChunkEntity(attachmentId.toString(), index, bytes.copyOfRange(start, end))
+                },
+            )
+            dao.findMessage(messageId.toString())?.toMessage()?.copy(attachment = attachment.toAttachment(0, 0))
+                ?: error("Queued attachment message disappeared")
+        }
+    }
+
+    override suspend fun attachmentBytes(attachmentId: UUID): ByteArray? = profile.ifUnlocked {
+        val entity = attachments.findAttachment(attachmentId.toString()) ?: return@ifUnlocked null
+        val chunks = attachments.chunks(attachmentId.toString())
+        if (chunks.size != entity.chunkCount) return@ifUnlocked null
+        val output = ByteArrayOutputStream(entity.byteSize.toInt())
+        for (chunk in chunks) output.write(chunk.data)
+        output.toByteArray()
+    }
+
+    override suspend fun pendingAttachmentChunks(friendId: UUID): List<AttachmentChunk> =
+        profile.ifUnlocked {
+            attachments.pendingChunks(friendId.toString()).map { it.toChunk() }
+        } ?: emptyList()
+
+    override suspend fun acknowledgeAttachmentChunk(
+        attachmentId: UUID,
+        chunkIndex: Int,
+        receivedAtMs: Long,
+    ) {
+        profile.ifUnlocked {
+            database.withTransaction {
+                attachments.markChunkAcked(attachmentId.toString(), chunkIndex)
+                val entity = attachments.findAttachment(attachmentId.toString()) ?: return@withTransaction
+                if (attachments.doneChunks(attachmentId.toString()) >= entity.chunkCount) {
+                    attachments.setStatus(attachmentId.toString(), AttachmentStatus.SENT.name)
+                }
+            }
+        }
+    }
+
+    override suspend fun saveIncomingAttachmentChunk(
+        from: PeerId,
+        chunk: AttachmentChunk,
+        receivedAtMs: Long,
+    ): IncomingAttachmentSaved? = profile.ifUnlocked {
+        if (!chunk.isValidIncoming()) return@ifUnlocked null
+        database.withTransaction {
+            val friend = friends.findByPeerId(from.value) ?: return@withTransaction null
+            val attachmentId = chunk.attachmentId.toString()
+            val existing = attachments.findAttachment(attachmentId)
+            if (existing?.status == AttachmentStatus.RECEIVED.name) return@withTransaction null
+            if (existing != null && existing.messageId != chunk.messageId.toString()) {
+                return@withTransaction null
+            }
+            if (existing == null) {
+                if (!dao.messageExists(chunk.messageId.toString())) {
+                    val conversation = conversationFor(friend.friendId, receivedAtMs)
+                    dao.insertMessage(
+                        MessageEntity(
+                            chunk.messageId.toString(), conversation.conversationId, friend.friendId, "IN",
+                            chunk.fileName, chunk.sentAtMs, receivedAtMs, receivedAtMs,
+                        ),
+                    )
+                }
+                val kind = AttachmentPolicy.kindFor(chunk.mimeType) ?: return@withTransaction null
+                attachments.insertAttachment(
+                    AttachmentEntity(
+                        attachmentId, chunk.messageId.toString(), chunk.fileName,
+                        AttachmentPolicy.normalizeMime(chunk.mimeType), chunk.byteSize, chunk.sha256,
+                        kind.name, AttachmentStatus.RECEIVING.name, chunk.count,
+                        AttachmentPolicy.CHUNK_BYTES, receivedAtMs,
+                    ),
+                )
+            }
+            attachments.insertChunk(
+                AttachmentChunkEntity(attachmentId, chunk.index, chunk.data, acked = 1),
+            )
+            val done = attachments.doneChunks(attachmentId)
+            val complete = done >= chunk.count
+            if (complete) {
+                val received = attachments.chunks(attachmentId)
+                val output = ByteArrayOutputStream(chunk.byteSize.toInt())
+                received.forEach { output.write(it.data) }
+                val actual = output.toByteArray()
+                if (AttachmentPolicy.sha256(actual) == chunk.sha256) {
+                    attachments.setStatus(attachmentId, AttachmentStatus.RECEIVED.name)
+                } else {
+                    attachments.setStatus(attachmentId, AttachmentStatus.FAILED.name, "File integrity check failed")
+                }
+            }
+            IncomingAttachmentSaved(
+                friendId = UUID.fromString(friend.friendId),
+                displayName = friend.displayName,
+                messageId = chunk.messageId,
+                fileName = chunk.fileName,
+                complete = complete,
+            )
+        }
+    }
+
+    private fun AttachmentChunk.isValidIncoming(): Boolean {
+        if (count <= 0 || index !in 0 until count) return false
+        if (count != AttachmentPolicy.chunkCount(byteSize)) return false
+        if (data.isEmpty() || data.size > AttachmentPolicy.CHUNK_BYTES) return false
+        val limit = AttachmentPolicy.limitFor(mimeType) ?: return false
+        if (byteSize <= 0L || byteSize > limit) return false
+        return sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
     }
 
     internal suspend fun saveIncoming(chat: Incoming.Chat, receivedAtMs: Long): IncomingChatSaved? {
@@ -133,6 +303,36 @@ internal class RoomChatRepository(
     private fun <T> observeUnlocked(empty: T, query: () -> Flow<T>): Flow<T> = profile.session
         .map { it is AccountSession.Unlocked }.distinctUntilChanged()
         .flatMapLatest { if (it) query() else flowOf(empty) }
+
+    private fun AttachmentEntity.toAttachment(doneChunks: Int, doneBytes: Long) = Attachment(
+        id = UUID.fromString(attachmentId),
+        messageId = UUID.fromString(messageId),
+        fileName = fileName,
+        mimeType = mimeType,
+        byteSize = byteSize,
+        sha256 = sha256,
+        kind = AttachmentKind.valueOf(kind),
+        status = AttachmentStatus.valueOf(status),
+        chunkCount = chunkCount,
+        chunkSize = chunkSize,
+        transferredBytes = doneBytes,
+        error = error,
+    )
+
+    private fun AttachmentProgressRow.toAttachment() = attachment.toAttachment(doneChunks, doneBytes)
+
+    private fun PendingAttachmentChunkRow.toChunk() = AttachmentChunk(
+        attachmentId = UUID.fromString(attachment.attachmentId),
+        messageId = UUID.fromString(attachment.messageId),
+        fileName = attachment.fileName,
+        mimeType = attachment.mimeType,
+        byteSize = attachment.byteSize,
+        sha256 = attachment.sha256,
+        index = chunkIndex,
+        count = attachment.chunkCount,
+        data = data,
+        sentAtMs = sentAtMs,
+    )
 
     private fun MessageEntity.toMessage() = Message(
         UUID.fromString(messageId), UUID.fromString(conversationId), MessageDirection.valueOf(direction),

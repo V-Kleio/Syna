@@ -136,6 +136,9 @@ fun SecureChatTestScreen(modifier: Modifier = Modifier) {
                     friendFixes[message.from] = message to System.currentTimeMillis()
                     addLog("← ${nameOf(message.from)}: location ± ${message.accuracyM.roundToInt()} m")
                 }
+                is Incoming.Attachment -> addLog(
+                    "← ${nameOf(message.from)}: ${message.fileName} chunk ${message.index + 1}/${message.count}",
+                )
             }
         }
     }
