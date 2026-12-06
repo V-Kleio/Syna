@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,7 +43,6 @@ import com.lgtm.syna.ui.screen.onboarding.OnboardingScreen
 import com.lgtm.syna.ui.screen.onboarding.PairDevicesScreen
 import com.lgtm.syna.ui.screen.pair.PairScreen
 import com.lgtm.syna.ui.screen.peer.PeerDetailsScreen
-import com.lgtm.syna.ui.screen.profile.LocalOpenLogin
 import com.lgtm.syna.ui.screen.search.SearchScreen
 import com.lgtm.syna.ui.screen.settings.PermissionsScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
@@ -99,6 +96,7 @@ fun SynaNav(
         when (session) {
             AccountSession.Loading -> Unit
             AccountSession.Unregistered -> {
+                nameOverride = ""
                 if (navController.currentDestination?.route != Routes.ONBOARDING) {
                     navController.navigate(Routes.ONBOARDING) {
                         popUpTo(Routes.SPLASH) { inclusive = true }
@@ -148,9 +146,6 @@ fun SynaNav(
         }
         onChatOpened()
     }
-    val openLogin: () -> Unit = remember(navController) {
-        { navController.navigate(Routes.LOGIN) { launchSingleTop = true } }
-    }
 
     // Pair's "Enter Mesh" must work with either Onboarding or Login below it.
     fun enterMesh() {
@@ -169,10 +164,9 @@ fun SynaNav(
         }
     }
 
-    CompositionLocalProvider(LocalOpenLogin provides openLogin) {
-        NavHost(
-            navController = navController,
-            startDestination = Routes.SPLASH,
+    NavHost(
+        navController = navController,
+        startDestination = Routes.SPLASH,
             enterTransition = {
                 fadeIn(tween(200)) + slideInHorizontally(tween(200)) { width -> width / 12 }
             },
@@ -358,7 +352,6 @@ fun SynaNav(
                 )
             }
         }
-    }
 }
 
 /** Minimal start destination while the profile session loads its first value. */

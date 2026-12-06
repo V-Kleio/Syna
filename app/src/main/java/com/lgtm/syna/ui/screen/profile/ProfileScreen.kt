@@ -28,9 +28,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +52,7 @@ import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
@@ -65,6 +66,7 @@ import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val HeroTitleStyle = SynaType.Title.copy(fontSize = 24.sp, lineHeight = 30.sp)
 private val ScreenTitleStyle = SynaType.Title
@@ -74,18 +76,11 @@ private val MonoMetaStyle = SynaType.MonoMeta
 private val CaptionStyle = SynaType.Caption
 
 /**
- * Login is a full-screen route owned by SynaNav. HomeScreen composes ProfileTab
- * without a login callback, so the route opener is provided once at the NavHost
- * root; the default keeps previews and standalone composition harmless.
- */
-val LocalOpenLogin = staticCompositionLocalOf<() -> Unit> { {} }
-
-/**
  * Profile is tab 2 (`You`) of the three-tab shell (PLAN-ADDITIONS §3.2).
  *
  * It answers “who am I on this mesh?” with the identity block, peer ID, callsign
- * editing, and the single link to Settings. Technical node data stays in Settings;
- * there is no RF telemetry, storage, or destructive action here.
+ * editing, Settings, lock, and a guarded local reset. Technical node data stays in
+ * Settings; there is no RF telemetry or storage instrumentation here.
  */
 @Composable
 fun ProfileTab(
@@ -107,7 +102,6 @@ fun ProfileTab(
     val callsign = displayName.trim().ifBlank { "Local Node" }
     val peerIdShort = remember { vm.peerIdShort() }
     val fullPeerId = remember { vm.fullPeerId() }
-    val openLogin = LocalOpenLogin.current
 
     val clipboard = LocalClipboardManager.current
     var copied by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +114,10 @@ fun ProfileTab(
 
     var editOpen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
+    var resetOpen by rememberSaveable { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
+    var resetError by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().background(SynaBg).statusBarsPadding()) {
         Column(
@@ -140,16 +138,13 @@ fun ProfileTab(
                         fullPeerId?.let { clipboard.setText(AnnotatedString(it)) }
                         copied = true
                     },
-                )
-
-                ShowQrButton(onClick = onOpenPair)
-
-                EditCallsignRow(
-                    onClick = {
+                    onEditCallsign = {
                         draft = displayName
                         editOpen = true
                     },
                 )
+
+                ShowQrButton(onClick = onOpenPair)
             }
 
             Column {
@@ -164,8 +159,17 @@ fun ProfileTab(
                 )
                 Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
                 ProfileMenuRow(
-                    title = "Local sign-in",
-                    onClick = openLogin,
+                    title = "Lock profile",
+                    onClick = vm::lock,
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
+                ProfileDangerRow(
+                    title = "Reset profile",
+                    subtitle = "Deletes this account and its data",
+                    onClick = {
+                        resetError = null
+                        resetOpen = true
+                    },
                 )
             }
 
@@ -187,6 +191,57 @@ fun ProfileTab(
             },
         )
     }
+
+    if (resetOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!resetting) resetOpen = false },
+            title = { Text("Reset profile?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "This removes this local profile, its contacts, and its saved " +
+                            "messages from this device. You will return to onboarding to " +
+                            "create a new identity.",
+                    )
+                    val error = resetError
+                    if (error != null) {
+                        Text(text = error, style = SynaType.Caption, color = SynaDanger)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !resetting,
+                    onClick = {
+                        resetting = true
+                        resetError = null
+                        scope.launch {
+                            runCatching { vm.resetProfile() }
+                                .onSuccess { resetOpen = false }
+                                .onFailure {
+                                    resetError = it.message?.takeIf(String::isNotBlank)
+                                        ?: "Could not reset the local profile. Try again."
+                                    resetting = false
+                                }
+                        }
+                    },
+                ) {
+                    Text("Reset profile", color = SynaDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !resetting,
+                    onClick = { resetOpen = false },
+                ) {
+                    Text("Cancel", color = SynaTextLo)
+                }
+            },
+            containerColor = SynaSurface,
+            titleContentColor = SynaTextHi,
+            textContentColor = SynaTextLo,
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +254,7 @@ private fun IdentityBlock(
     peerIdShort: String,
     copied: Boolean,
     onCopy: () -> Unit,
+    onEditCallsign: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         InitialsAvatar(
@@ -214,13 +270,29 @@ private fun IdentityBlock(
             Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = callsign,
-                style = HeroTitleStyle,
-                color = SynaTextHi,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = callsign,
+                    modifier = Modifier.weight(1f),
+                    style = HeroTitleStyle,
+                    color = SynaTextHi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onEditCallsign)
+                        .semantics { contentDescription = "Edit callsign" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(SynaGlyphKind.Edit, size = 17.dp, tint = SynaTextLo)
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -276,27 +348,6 @@ private fun ShowQrButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun EditCallsignRow(onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = "Edit callsign",
-            modifier = Modifier.weight(1f),
-            style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
-            color = SynaTextHi,
-        )
-        SynaGlyph(SynaGlyphKind.Edit, size = 18.dp, tint = SynaTextLo)
-    }
-}
-
-@Composable
 private fun ProfileMenuRow(
     title: String,
     onClick: () -> Unit,
@@ -317,6 +368,38 @@ private fun ProfileMenuRow(
             color = SynaTextHi,
         )
         SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
+    }
+}
+
+@Composable
+private fun ProfileDangerRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = SynaType.Body.copy(fontWeight = FontWeight.Medium),
+                color = SynaDanger,
+            )
+            Text(
+                text = subtitle,
+                style = CaptionStyle,
+                color = SynaLost,
+                maxLines = 1,
+            )
+        }
+        SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaLost)
     }
 }
 
