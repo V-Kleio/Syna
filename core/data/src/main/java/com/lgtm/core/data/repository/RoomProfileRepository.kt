@@ -39,7 +39,13 @@ internal class RoomProfileRepository(
             if (identity.hasIdentity(LOCAL_ACCOUNT_ID)) identity.wipe(LOCAL_ACCOUNT_ID)
             identity.createIdentity(LOCAL_ACCOUNT_ID)
         }
-        val row = DeviceProfileEntity(DeviceProfile.ID, hash, name, createdAtMs = System.currentTimeMillis())
+        val row = DeviceProfileEntity(
+            DeviceProfile.ID,
+            hash,
+            name,
+            locationSharingEnabled = true,
+            createdAtMs = System.currentTimeMillis(),
+        )
         withContext(NonCancellable) {
             dao.insert(row)
             unlock(row.toProfile())
