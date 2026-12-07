@@ -159,3 +159,16 @@ sealed interface SendResult {
 }
 
 data class DeliveryReport(val to: PeerId, val messageId: String, val delivered: Boolean)
+
+/** Pairing is a small separate state machine from chat and location. */
+sealed interface PairingEvent {
+    data class Request(
+        val from: PeerId,
+        val displayName: String,
+        val nonce: String,
+        val publicKey: ByteArray,
+    ) : PairingEvent
+
+    data class Accepted(val from: PeerId, val nonce: String) : PairingEvent
+    data class Declined(val from: PeerId, val nonce: String) : PairingEvent
+}

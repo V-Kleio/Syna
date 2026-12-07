@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lgtm.core.data.model.Friend
+import com.lgtm.core.data.model.PairingState
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaLost
@@ -55,6 +56,7 @@ sealed interface PairState {
     data object Idle : PairState
     data object Adding : PairState
     data class Added(val name: String) : PairState
+    data class Waiting(val name: String) : PairState
     data class Error(val message: String) : PairState
 }
 
@@ -180,7 +182,13 @@ private fun ScanPanel(
         state = PairState.Adding
         scope.launch {
             state = onAdd(raw).fold(
-                onSuccess = { PairState.Added(it.displayName) },
+                onSuccess = { friend ->
+                    if (friend.pairingState == PairingState.MUTUAL) {
+                        PairState.Added(friend.displayName)
+                    } else {
+                        PairState.Waiting(friend.displayName)
+                    }
+                },
                 onFailure = { PairState.Error(pairErrorMessage(it)) },
             )
         }
@@ -274,6 +282,20 @@ private fun ScanPanel(
                     )
                     Text(
                         text = "Saved to your contacts on this device.",
+                        style = CaptionStyle,
+                        color = SynaTealMuted,
+                    )
+                }
+            }
+            is PairState.Waiting -> {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Waiting for ${result.name}",
+                        style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
+                        color = SynaTextHi,
+                    )
+                    Text(
+                        text = "They need to accept the pairing request before this becomes a connection.",
                         style = CaptionStyle,
                         color = SynaTealMuted,
                     )

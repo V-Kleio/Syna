@@ -28,5 +28,7 @@ class FakeTrustStore(vararg contacts: PublicIdentity) : TrustStore {
     override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray): Boolean =
         contacts.value[peerId]?.publicKey?.contentEquals(publicKey) == true
 
+    override suspend fun isMutual(peerId: PeerId): Boolean = contacts.value.containsKey(peerId)
+
     override val friends: Flow<Set<PeerId>> = this.contacts.map { it.keys }.distinctUntilChanged()
 }

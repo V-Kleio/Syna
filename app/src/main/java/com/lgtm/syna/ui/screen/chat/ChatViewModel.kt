@@ -44,7 +44,7 @@ class ChatViewModel(
 
     /** The contact this thread belongs to; null only until the contacts query resolves. */
     val friend: StateFlow<FriendContact?> = contacts.observeContacts()
-        .map { list -> list.firstOrNull { it.friend.friendId == friendId } }
+        .map { list -> list.firstOrNull { it.friend.friendId == friendId && it.friend.pairingState == com.lgtm.core.data.model.PairingState.MUTUAL } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Persisted direct messages, oldest first. */

@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageDeliveryEntity::class, FriendLocationEntity::class, AttachmentEntity::class,
         AttachmentChunkEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 internal abstract class SynaDatabase : RoomDatabase() {
@@ -31,7 +31,7 @@ internal abstract class SynaDatabase : RoomDatabase() {
                 .addCallback(DeviceProfileConstraints)
                 .addCallback(ChatConstraints)
                 .addCallback(FriendLocationConstraints)
-                .addMigrations(AddFriends, AddChat, AddFriendLocations, AddAttachments, AllowMultipleAttachments)
+                .addMigrations(AddFriends, AddChat, AddFriendLocations, AddAttachments, AllowMultipleAttachments, AddPairingState)
                 .build()
     }
 }
@@ -99,6 +99,12 @@ private object AllowMultipleAttachments : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DROP INDEX IF EXISTS index_attachments_message_id")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_attachments_message_id ON attachments(message_id)")
+    }
+}
+
+private object AddPairingState : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE friends ADD COLUMN pairing_state TEXT NOT NULL DEFAULT 'MUTUAL'")
     }
 }
 

@@ -37,6 +37,7 @@ class MapViewModel(
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
+        .map { list -> list.filter { it.friend.pairingState == com.lgtm.core.data.model.PairingState.MUTUAL } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Latest saved fix per contact, joined to contacts by friend id in the UI. */

@@ -7,6 +7,7 @@ import com.lgtm.core.network.api.Incoming
 import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.Outgoing
+import com.lgtm.core.network.api.PairingEvent
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.SynaNetwork
@@ -64,6 +65,9 @@ class FakeSynaNetwork(
 
     private val _deliveryReports = MutableSharedFlow<DeliveryReport>(extraBufferCapacity = 64)
     override val deliveryReports: SharedFlow<DeliveryReport> = _deliveryReports.asSharedFlow()
+
+    private val _pairingEvents = MutableSharedFlow<PairingEvent>(extraBufferCapacity = 16)
+    override val pairingEvents: SharedFlow<PairingEvent> = _pairingEvents.asSharedFlow()
 
     // ------------------------------------------------------------------ fake-only state for previews
 
@@ -134,6 +138,22 @@ class FakeSynaNetwork(
         }
         return SendResult.Sent
     }
+
+    override fun setPairingActive(enabled: Boolean) = Unit
+
+    override suspend fun requestPairing(to: PeerId, displayName: String): SendResult {
+        if (_status.value != NetworkStatus.Running) return SendResult.NotConnected
+        return SendResult.Sent.also {
+            scope.launch {
+                pause(600)
+                _pairingEvents.emit(PairingEvent.Accepted(to, "fake-pairing-nonce"))
+            }
+        }
+    }
+
+    override suspend fun acceptPairing(to: PeerId, nonce: String): SendResult = SendResult.Sent
+
+    override suspend fun declinePairing(to: PeerId, nonce: String): SendResult = SendResult.Sent
 
     override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
         _peers.value.filterValues { it == PeerState.SECURED }.mapValues {

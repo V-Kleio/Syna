@@ -2,8 +2,10 @@ package com.lgtm.syna
 
 import com.lgtm.core.data.model.Friend
 import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.PairingState
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.model.PeerId
+import com.lgtm.core.network.api.PublicIdentity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -30,6 +32,28 @@ class FakeContactRepository(
 
     override suspend fun findByActivePeerId(peerId: PeerId): FriendContact? =
         contacts.value.firstOrNull { it.activePeerId == peerId }
+
+    override suspend fun findByFriendId(friendId: UUID): FriendContact? =
+        contacts.value.firstOrNull { it.friend.friendId == friendId }
+
+    override suspend fun addIncomingRequest(identity: PublicIdentity, displayName: String): Friend {
+        val friend = Friend(
+            friendId = UUID.randomUUID(),
+            displayName = displayName,
+            addedAtMs = 0L,
+            pairingState = PairingState.PENDING_IN,
+        )
+        contacts.update { it + FriendContact(friend, identity.peerId) }
+        return friend
+    }
+
+    override suspend fun setPairingState(peerId: PeerId, state: PairingState) {
+        contacts.update { list ->
+            list.map {
+                if (it.activePeerId == peerId) it.copy(friend = it.friend.copy(pairingState = state)) else it
+            }
+        }
+    }
 
     override suspend fun addFromQr(rawQr: String): Friend {
         addedFromQr = rawQr

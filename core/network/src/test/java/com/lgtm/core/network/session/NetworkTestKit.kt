@@ -4,6 +4,7 @@ import com.lgtm.core.network.InternalSynaApi
 import com.lgtm.core.network.api.DeliveryReport
 import com.lgtm.core.network.api.Incoming
 import com.lgtm.core.network.api.NetworkSession
+import com.lgtm.core.network.api.PairingEvent
 import com.lgtm.core.network.api.PublicIdentity
 import com.lgtm.core.network.crypto.SoftwareIdentityKeyStore
 import com.lgtm.core.network.crypto.peerIdFor
@@ -43,16 +44,19 @@ internal class Phone(
     val events = mutableListOf<TransportEvent>()
     val received = mutableListOf<Incoming>()
     val reports = mutableListOf<DeliveryReport>()
+    val pairing = mutableListOf<PairingEvent>()
 
     init {
         record { transport.events.toList(events) }
         record { net.deliveryReports.toList(reports) }
+        record { net.pairingEvents.toList(pairing) }
     }
 
     /** M2 collects incoming before start(); tests can skip it to see what happens without. */
     fun collectIncoming() = record { net.incoming.toList(received) }
 
     fun scans(other: Phone) = trust.add(other.identity)
+    fun pairingActive(enabled: Boolean = true) = net.setPairingActive(enabled)
     fun start() = net.start(NetworkSession(name, trust))
     fun stateOf(other: Phone) = net.peers.value[other.peerId]
     fun connections() = events.count { it is TransportEvent.Connected }

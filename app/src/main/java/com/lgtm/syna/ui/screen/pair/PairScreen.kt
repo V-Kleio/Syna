@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.PairMode
@@ -59,6 +63,7 @@ import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import kotlinx.coroutines.launch
 
 private val BodyStyle = SynaType.BodyMd
 private val LabelStyle = SynaType.BodyMd.copy(
@@ -85,7 +90,7 @@ fun PairScreen(
     onBack: () -> Unit,
     onCreateIdentity: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts) }
+    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts, container.network) }
     var mode by rememberSaveable {
         mutableStateOf(if (initialMode == "scan") PairMode.SCAN else PairMode.SHOW)
     }
@@ -93,6 +98,19 @@ fun PairScreen(
     var loaded by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
     var showLocalInfo by rememberSaveable { mutableStateOf(false) }
+    val pagerState = rememberPagerState(initialPage = mode.ordinal) { 2 }
+    val incoming by vm.incoming.collectAsStateWithLifecycle()
+    val notice by vm.notice.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(mode) {
+        val page = if (mode == PairMode.SCAN) 1 else 0
+        if (pagerState.currentPage != page) pagerState.animateScrollToPage(page)
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        val next = if (pagerState.currentPage == 1) PairMode.SCAN else PairMode.SHOW
+        if (mode != next) mode = next
+    }
 
     LaunchedEffect(Unit) {
         runCatching { vm.myPayload() }
@@ -140,25 +158,42 @@ fun PairScreen(
             }
         }
 
-        Box(
-            Modifier.weight(1f).fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+        if (notice != null) {
+            Text(
+                text = notice.orEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                style = SynaType.Caption,
+                color = SynaTealMuted,
+            )
+            LaunchedEffect(notice) {
+                kotlinx.coroutines.delay(3_000)
+                vm.clearNotice()
+            }
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { page ->
+            val pageMode = if (page == 1) PairMode.SCAN else PairMode.SHOW
+            Box(
+                Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
             ) {
-                when {
-                    !loaded -> Unit
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when {
+                        !loaded -> Unit
 
-                    loadFailed -> NoIdentityPanel(onCreateIdentity = onCreateIdentity)
+                        loadFailed -> NoIdentityPanel(onCreateIdentity = onCreateIdentity)
 
-                    mode == PairMode.SCAN -> {
-                        PairingPanel(
-                            mode = PairMode.SCAN,
+                        else -> PairingPanel(
+                            mode = pageMode,
                             displayName = displayName,
                             payload = payload,
                             onAdd = vm::addFriend,
@@ -166,15 +201,6 @@ fun PairScreen(
                             surface = false,
                         )
                     }
-
-                    else -> PairingPanel(
-                        mode = PairMode.SHOW,
-                        displayName = displayName,
-                        payload = payload,
-                        onAdd = vm::addFriend,
-                        showFootnote = false,
-                        surface = false,
-                    )
                 }
             }
         }
@@ -204,6 +230,32 @@ fun PairScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLocalInfo = false }) { Text("Got it") }
+            },
+            containerColor = SynaSurface,
+            titleContentColor = SynaTextHi,
+            textContentColor = SynaTextLo,
+        )
+    }
+
+    incoming?.let { request ->
+        AlertDialog(
+            onDismissRequest = vm::dismissIncoming,
+            title = { Text("Pair request") },
+            text = {
+                Text(
+                    "${request.displayName} wants to pair with you. " +
+                        "Accepting adds each other as contacts; it does not share your location.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { vm.accept(request) } }) {
+                    Text("Accept")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { scope.launch { vm.decline(request) } }) {
+                    Text("Decline")
+                }
             },
             containerColor = SynaSurface,
             titleContentColor = SynaTextHi,
