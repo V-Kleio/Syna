@@ -192,10 +192,10 @@ private fun AttachmentRow(
     audioProgress: Float,
     onAudioToggle: (() -> Unit)?,
 ) {
-    val audio = attachment.kind == AttachmentKind.AUDIO && onAudioToggle != null
     val openable = onOpen != null &&
         (attachment.status == AttachmentStatus.SENT || attachment.status == AttachmentStatus.DELIVERED ||
             attachment.status == AttachmentStatus.RECEIVED)
+    val audio = attachment.kind == AttachmentKind.AUDIO && onAudioToggle != null && openable
     Column(
         Modifier
             .fillMaxWidth()
