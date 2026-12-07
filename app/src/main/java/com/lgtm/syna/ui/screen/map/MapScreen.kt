@@ -242,7 +242,7 @@ fun MapTab(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = if (selected != null) 200.dp else 92.dp),
+                    .padding(end = 16.dp, bottom = if (selected != null) 220.dp else 92.dp),
             )
 
             if (pins.isNotEmpty() && projectedPins.isEmpty()) {
@@ -265,7 +265,7 @@ fun MapTab(
                     onChat = { onOpenChat(pin.contact.friend.friendId) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
                 )
             }
         }
@@ -283,7 +283,7 @@ fun MapTab(
         )
 
         if (online == false) {
-            OfflineMapChip(
+            OfflineMapButton(
                 onClick = { showOfflineInfo = true },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -317,28 +317,28 @@ fun MapTab(
 }
 
 @Composable
-internal fun OfflineMapChip(
+internal fun OfflineMapButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(14.dp)
-    Row(
+    Box(
         modifier = modifier
+            .size(44.dp)
             .clip(shape)
             .background(SynaSurfaceHigh.copy(alpha = 0.92f))
             .border(1.dp, SynaHairlineSoft, shape)
-            .heightIn(min = 36.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .semantics { contentDescription = "Offline map, cached areas only" },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(6.dp).background(SynaAmber, CircleShape))
-        Text(
-            text = "Offline · cached areas",
-            style = SynaType.Caption,
-            color = SynaTextLo,
-            maxLines = 1,
+        SynaGlyph(SynaGlyphKind.Info, size = 20.dp, tint = SynaTextHi)
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 8.dp)
+                .size(6.dp)
+                .background(SynaAmber, CircleShape),
         )
     }
 }
@@ -611,7 +611,7 @@ private fun stateColor(state: PeerState): Color = when (state) {
 private fun stateLabel(state: PeerState): String = when (state) {
     PeerState.SECURED -> "Secured"
     PeerState.CONNECTING -> "Connecting"
-    PeerState.DISCOVERED -> "Nearby"
+    PeerState.DISCOVERED -> "Connecting"
     PeerState.LOST -> "Lost"
     PeerState.NOT_MUTUAL -> "Not mutual"
 }
