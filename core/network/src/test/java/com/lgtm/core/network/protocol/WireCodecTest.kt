@@ -24,6 +24,9 @@ class WireCodecTest {
         for (message in listOf(
             WireMessage.Chat(id, 1_762_650_000_000, "Where are you? 어디야? 🏔️"),
             WireMessage.Location(37.5665, 126.978, 8.5f, 1_762_650_000_000),
+            WireMessage.PairRequest("alice", "a".repeat(32), 1_762_650_000_000),
+            WireMessage.PairAccept("a".repeat(32)),
+            WireMessage.PairDecline("a".repeat(32)),
             WireMessage.Ack(id),
             WireMessage.Ping,
         )) {
@@ -193,5 +196,7 @@ class WireCodecTest {
 
         assertNull(WireMessage.Ack(id).toIncoming(from))
         assertNull(WireMessage.Ping.toIncoming(from))
+        assertNull(WireMessage.PairRequest("alice", "a".repeat(32), 1).toIncoming(from))
+        assertNull(WireMessage.PairAccept("a".repeat(32)).toIncoming(from))
     }
 }
