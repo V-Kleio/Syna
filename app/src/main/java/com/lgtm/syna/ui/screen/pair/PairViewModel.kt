@@ -74,15 +74,15 @@ class PairViewModel(
     }
 
     suspend fun accept(request: PairingEvent.Request): Result<Unit> = runCatching {
+        val result = network.acceptPairing(request.from, request.nonce)
+        if (result !is SendResult.Sent) {
+            throw IllegalStateException("Could not send the pairing accept")
+        }
         contacts.addIncomingRequest(
             PublicIdentity(request.from, request.publicKey),
             request.displayName,
         )
         contacts.setPairingState(request.from, PairingState.MUTUAL)
-        val result = network.acceptPairing(request.from, request.nonce)
-        if (result !is SendResult.Sent) {
-            throw IllegalStateException("Could not send the pairing accept")
-        }
         _incoming.value = null
         _notice.value = "Paired with ${request.displayName}"
     }
