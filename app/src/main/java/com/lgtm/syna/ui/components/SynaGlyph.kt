@@ -99,6 +99,8 @@ enum class SynaGlyphKind {
     ChevronRight,
     Focus,
     Info,
+    Play,
+    Pause,
 }
 
 @Composable
@@ -604,6 +606,15 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
             g.poly(21f, 16f, 21f, 21f, 16f, 21f)
             g.poly(8f, 21f, 3f, 21f, 3f, 16f)
             g.circle(12f, 12f, 3.2f)
+        }
+
+        SynaGlyphKind.Play -> {
+            g.poly(8f, 5f, 19f, 12f, 8f, 19f, closed = true)
+        }
+
+        SynaGlyphKind.Pause -> {
+            g.line(9f, 5f, 9f, 19f)
+            g.line(15f, 5f, 15f, 19f)
         }
     }
 }

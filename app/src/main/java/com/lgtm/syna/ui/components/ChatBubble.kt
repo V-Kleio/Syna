@@ -40,11 +40,13 @@ import com.lgtm.syna.ui.theme.SynaBubbleMine
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaSurface
+import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaTextMine
 import com.lgtm.syna.ui.theme.SynaTheme
 import com.lgtm.syna.ui.theme.SynaType
+import java.util.UUID
 
 /**
  * One Stitch chat message (PLAN.md §2.6).
@@ -71,6 +73,9 @@ fun ChatBubble(
     highlighted: Boolean = false,
     attachments: List<Attachment> = emptyList(),
     onAttachmentClick: ((Attachment) -> Unit)? = null,
+    audioPlayingId: UUID? = null,
+    audioProgress: Float = 0f,
+    onAudioToggle: ((Attachment) -> Unit)? = null,
 ) {
     val bubbleShape = if (fromMe) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
@@ -124,6 +129,9 @@ fun ChatBubble(
                         AttachmentRow(
                             attachment = attachment,
                             onOpen = onAttachmentClick?.let { click -> { click(attachment) } },
+                            audioPlaying = attachment.id == audioPlayingId,
+                            audioProgress = if (attachment.id == audioPlayingId) audioProgress else 0f,
+                            onAudioToggle = onAudioToggle?.let { toggle -> { toggle(attachment) } },
                         )
                         if (index != attachments.lastIndex) Spacer(Modifier.height(4.dp))
                     }
@@ -177,16 +185,25 @@ fun ChatBubble(
 }
 
 @Composable
-private fun AttachmentRow(attachment: Attachment, onOpen: (() -> Unit)?) {
+private fun AttachmentRow(
+    attachment: Attachment,
+    onOpen: (() -> Unit)?,
+    audioPlaying: Boolean,
+    audioProgress: Float,
+    onAudioToggle: (() -> Unit)?,
+) {
     val openable = onOpen != null &&
         (attachment.status == AttachmentStatus.SENT || attachment.status == AttachmentStatus.DELIVERED ||
             attachment.status == AttachmentStatus.RECEIVED)
+    val audio = attachment.kind == AttachmentKind.AUDIO && onAudioToggle != null && openable
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(SynaHairlineSoft.copy(alpha = 0.45f))
-            .clickable(enabled = openable) { onOpen?.invoke() }
+            .background(SynaSurfaceHigh)
+            .clickable(enabled = audio || openable) {
+                if (audio) onAudioToggle?.invoke() else onOpen?.invoke()
+            }
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -198,7 +215,23 @@ private fun AttachmentRow(attachment: Attachment, onOpen: (() -> Unit)?) {
                     .background(SynaSurface),
                 contentAlignment = Alignment.Center,
             ) {
-                SynaGlyph(SynaGlyphKind.Attach, size = 18.dp, tint = SynaGlowBright)
+                if (audio) {
+                    SynaGlyph(
+                        kind = if (audioPlaying) SynaGlyphKind.Pause else SynaGlyphKind.Play,
+                        size = 18.dp,
+                        tint = SynaGlowBright,
+                    )
+                } else {
+                    SynaGlyph(
+                        kind = when (attachment.kind) {
+                            AttachmentKind.PHOTO -> SynaGlyphKind.Folder
+                            AttachmentKind.AUDIO -> SynaGlyphKind.Volume
+                            AttachmentKind.DOCUMENT -> SynaGlyphKind.Attach
+                        },
+                        size = 18.dp,
+                        tint = SynaGlowBright,
+                    )
+                }
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
@@ -222,7 +255,22 @@ private fun AttachmentRow(attachment: Attachment, onOpen: (() -> Unit)?) {
                 SynaGlyph(SynaGlyphKind.ChevronRight, size = 16.dp, tint = SynaTextLo)
             }
         }
-        if ((attachment.status == AttachmentStatus.PENDING || attachment.status == AttachmentStatus.RECEIVING) &&
+        if (audio && audioPlaying) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(SynaHairlineSoft),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(audioProgress.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .background(SynaGlowBright),
+                )
+            }
+        } else if ((attachment.status == AttachmentStatus.PENDING || attachment.status == AttachmentStatus.RECEIVING) &&
             attachment.progress > 0f
         ) {
             Box(

@@ -9,12 +9,13 @@ The project is an Android client built with Kotlin and Jetpack Compose. It is a 
 ## Features
 
 - **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name.
-- **QR pairing.** A friend is added only by scanning their QR code. The scanner uses CameraX and ML Kit; QR images are generated on device.
+- **Mutual QR pairing.** A scan creates a pending contact and sends a signed pairing request. The contact becomes usable only after the other phone explicitly accepts; a one-sided scan never appears as connected.
 - **Nearby map.** Friends' last known locations appear on a MapLibre map with distance and bearing. Track mode follows one friend and shows a heading-aware arrow.
-- **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file.
-- **Full-history search.** Search runs over all locally stored messages, groups hits by chat, and opens the chat at the matched message. Results load 30 at a time while scrolling.
+- **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file. The composer supports multiline text, separate file attach and press-and-hold voice notes.
+- **Full-history and per-chat search.** Search runs over all locally stored messages, groups hits by chat, and opens the chat at the matched message. Results load 30 at a time while scrolling. Each conversation also has a local search field.
 - **File attachments.** Photos, audio and documents can be attached to a message. Files are sent in 32 KiB chunks, checked with SHA-256, and confirmed with a receiver receipt. Up to five files can share one message.
-- **Offline awareness.** When the validated internet connection drops, the map shows a non-blocking `Offline · cached areas` chip. There is no fake cache size and no bulk map download.
+- **Location on the map.** Location sharing is the single source of live location. The chat keeps no fixed location card and no separate one-shot broadcast action.
+- **Offline awareness.** The map shows an offline indicator that explains cached areas. There is no fake cache size and no bulk map download.
 - **Dark, minimal UI.** Compose Material 3, Inter for interface text, IBM Plex Mono for technical values, and a flat dark surface system.
 
 ## How it works
@@ -52,7 +53,7 @@ The map uses online OpenStreetMap raster tiles through MapLibre. MapLibre's disk
 | `:core:sensors` | Fused location and rotation-vector heading sources |
 | `:core:model` | Shared value types such as peer IDs, location fixes and headings |
 
-Room schema versions and migrations live in `core/data/schemas/`. The current schema includes friends, conversations, messages, delivery rows, friend locations, attachments and attachment chunks.
+Room schema versions and migrations live in `core/data/schemas/`. The current schema includes friends with pairing state, conversations, messages, delivery rows, friend locations, attachments and attachment chunks.
 
 ## Requirements
 
@@ -147,6 +148,7 @@ Syna asks for permissions only when the related screen needs them.
 | Precise and approximate location | Show the user and friends on the map and compute distance and bearing |
 | Notifications | Show incoming messages and the location-sharing foreground service |
 | Camera | Scan a pairing QR code. Optional; the rest of the app works without it |
+| Microphone | Record press-and-hold voice notes. Requested only when the microphone button is used |
 
 ## Limits and known gaps
 
@@ -156,6 +158,10 @@ Syna asks for permissions only when the related screen needs them.
 - **Offline maps are partial.** Only map areas previously viewed on that device are cached.
 - **Chat is direct only.** There are no group conversations or server-side history.
 - **Search uses SQLite `LIKE`.** It is sufficient for the current message volume; FTS would be the next step if history grows to tens of thousands of messages.
+- **Mutual pairing needs two phones.** The signed request, accept and decline frames are covered by local tests and `LoopbackTransport`, but a real two-phone request/accept has not been field-tested. The temporary unknown-endpoint path exists only while the pairing screen is open.
+- **Voice notes need a real microphone.** The recorder writes m4a/`audio/mp4` through the existing attachment pipeline. Recording, playback and the 60 s limit still need a physical-device pass.
+- **Location is map-only.** A friend with sharing off is shown as stale or off, not as a live fix. There is no chat location event model.
+- **Chat ordering uses local receipt time.** `created_at_ms` is the sort key and the visible time; the sender clock is retained only as metadata.
 - **Two-phone verification is still required.** The QR scanner, Nearby pairing, bearing, delivery ticks, notifications and offline behavior have been exercised locally and on an emulator, but the complete flow needs two physical phones.
 - **Release signing is not configured.** The repository builds debug APKs for development and review.
 
