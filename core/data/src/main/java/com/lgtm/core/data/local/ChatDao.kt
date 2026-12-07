@@ -36,6 +36,7 @@ internal interface ChatDao {
             SELECT n.message_id FROM messages AS n WHERE n.conversation_id = c.conversation_id
             ORDER BY n.created_at_ms DESC, n.message_id DESC LIMIT 1
         )
+        ORDER BY m.created_at_ms DESC, m.message_id DESC
     """)
     fun observeLatest(): Flow<List<LatestDirectMessage>>
 
