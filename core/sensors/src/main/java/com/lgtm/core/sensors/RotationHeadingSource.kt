@@ -11,6 +11,8 @@ import android.view.Display
 import android.view.Surface
 import com.lgtm.core.model.Heading
 import com.lgtm.core.model.HeadingAccuracy
+import com.lgtm.core.model.courseHeading
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +34,9 @@ import java.util.concurrent.atomic.AtomicReference
  * - Smoothed with [AngleSmoother]; the sensor's accuracy is forwarded so M3 can show the
  *   figure-8 calibration hint for UNRELIABLE or LOW (NFR-09).
  *
- * Fails with IllegalStateException on a phone without a rotation-vector sensor.
+ * When the phone has no rotation-vector sensor, it falls back to the GNSS course while the
+ * device is moving. Course is the direction of travel, not where the phone points, so it is
+ * emitted with LOW accuracy and nothing is emitted while stationary.
  */
 class RotationHeadingSource(
     context: Context,
@@ -44,7 +48,19 @@ class RotationHeadingSource(
 
     override fun heading(): Flow<Heading> = callbackFlow {
         val sensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-            ?: throw IllegalStateException("This phone has no rotation-vector sensor")
+        if (sensor == null) {
+            try {
+                location.updates().collect { fix ->
+                    fix.courseHeading()?.let { trySend(it) }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Permission denied or no usable location provider: emit no heading.
+            }
+            awaitClose { }
+            return@callbackFlow
+        }
 
         // Written by this coroutine, read by the sensor callback on another thread.
         val declination = AtomicReference<Float?>(null)

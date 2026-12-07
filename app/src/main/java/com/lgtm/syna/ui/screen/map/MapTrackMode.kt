@@ -95,7 +95,7 @@ fun MapTrackMode(
     val lastFixAt = state.lastLocation?.receivedAtMs
     val name = contact?.friend?.displayName ?: "Tracking"
     val haptics = Haptics.remember()
-    val hasFix = direction?.arrowRotationDeg != null
+    val hasFix = direction?.bearingDeg != null
     val isLost = peerState == PeerState.LOST || peerState == PeerState.NOT_MUTUAL
 
     Column(modifier.fillMaxSize().background(SynaBg)) {

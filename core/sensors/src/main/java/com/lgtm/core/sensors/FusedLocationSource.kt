@@ -68,7 +68,12 @@ class FusedLocationSource(context: Context) : LocationSource {
         lon = longitude,
         accuracyM = if (hasAccuracy()) accuracy else UNKNOWN_ACCURACY_M,
         fixTime = time,                        // UTC, from the fix itself
+        courseDeg = if (hasBearing() && bearing.isFinite()) normalizeBearing(bearing) else null,
+        speedMps = if (hasSpeed() && speed.isFinite()) speed else null,
     )
+
+    private fun normalizeBearing(degrees: Float): Float =
+        ((degrees % 360f) + 360f) % 360f
 
     private companion object {
         val PERMISSIONS = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)

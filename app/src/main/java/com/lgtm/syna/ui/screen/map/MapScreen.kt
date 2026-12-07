@@ -451,7 +451,7 @@ private fun MapPinAt(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun YouPin(headingDeg: Float) {
+private fun YouPin(headingDeg: Float?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -459,8 +459,16 @@ private fun YouPin(headingDeg: Float) {
                 .background(SynaSurfaceHigh, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.rotate(if (headingDeg == 0f) 42f else headingDeg)) {
-                SynaGlyph(SynaGlyphKind.Navigation, size = 16.dp, tint = SynaGlowBright)
+            if (headingDeg != null) {
+                Box(Modifier.rotate(headingDeg)) {
+                    SynaGlyph(SynaGlyphKind.Navigation, size = 16.dp, tint = SynaGlowBright)
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(SynaGlowBright, CircleShape),
+                )
             }
         }
         Text(
