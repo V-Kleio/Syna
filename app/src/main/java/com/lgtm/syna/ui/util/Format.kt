@@ -86,7 +86,7 @@ object Format {
     }
 
     fun peerState(state: PeerState): String = when (state) {
-        PeerState.DISCOVERED -> "Nearby"
+        PeerState.DISCOVERED -> "Connecting"
         PeerState.CONNECTING -> "Connecting"
         PeerState.SECURED -> "Connected"
         PeerState.NOT_MUTUAL -> "Not mutual"
