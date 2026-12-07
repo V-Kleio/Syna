@@ -3,6 +3,7 @@ package com.lgtm.core.network.session
 import com.lgtm.core.network.InternalSynaApi
 import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
+import com.lgtm.core.network.api.PairingEvent
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.fake.FakeTrustStore
 import com.lgtm.core.network.transport.LoopbackAir
@@ -62,6 +63,26 @@ class SecureSynaNetworkTest {
         assertEquals(0, alice.connections())
         assertTrue(alice.net.peers.value.isEmpty())
         assertTrue(bob.net.peers.value.isEmpty())
+    }
+
+    @Test
+    fun `a pairing request waits for an explicit accept`() = runTest {
+        val alice = Phone("alice", air, this)
+        val bob = Phone("bob", air, this)
+        alice.scans(bob)
+        bob.pairingActive()
+        alice.start()
+        bob.start()
+        wait(11_000)
+
+        assertEquals(com.lgtm.core.network.api.SendResult.Sent, alice.net.requestPairing(bob.peerId, "alice"))
+        wait(1_000)
+        val request = bob.pairing.filterIsInstance<PairingEvent.Request>().single()
+        assertEquals("alice", request.displayName)
+
+        assertEquals(com.lgtm.core.network.api.SendResult.Sent, bob.net.acceptPairing(alice.peerId, request.nonce))
+        wait(1_000)
+        assertTrue(alice.pairing.any { it is PairingEvent.Accepted })
     }
 
     @Test

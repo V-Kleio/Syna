@@ -50,6 +50,9 @@ internal sealed interface WireMessage {
         val ok: Boolean,
         val reason: String? = null,
     ) : WireMessage
+    data class PairRequest(val displayName: String, val nonce: String, val expiresAt: Long) : WireMessage
+    data class PairAccept(val nonce: String) : WireMessage
+    data class PairDecline(val nonce: String) : WireMessage
     data class Ack(val id: String) : WireMessage
     data object Ping : WireMessage
 }
@@ -94,6 +97,14 @@ internal object WireCodec {
         val err: String? = null,
     )
 
+    @Serializable private class PairRequestBody(
+        val name: String,
+        val nonce: String,
+        @SerialName("exp") val expiresAt: Long,
+    )
+
+    @Serializable private class PairNonceBody(val nonce: String)
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** @throws IllegalArgumentException if the message breaks the rules [decode] enforces. */
@@ -119,6 +130,13 @@ internal object WireCodec {
                 AttachmentReceiptBody.serializer(),
                 AttachmentReceiptBody(message.attachmentId, message.messageId, message.ok, message.reason),
             )
+            is WireMessage.PairRequest -> withKind(
+                "pair",
+                PairRequestBody.serializer(),
+                PairRequestBody(message.displayName, message.nonce, message.expiresAt),
+            )
+            is WireMessage.PairAccept -> withKind("pacc", PairNonceBody.serializer(), PairNonceBody(message.nonce))
+            is WireMessage.PairDecline -> withKind("pdec", PairNonceBody.serializer(), PairNonceBody(message.nonce))
             WireMessage.Ping -> buildJsonObject { put("k", JsonPrimitive("ping")) }
         }
         return obj.toString().encodeToByteArray()
@@ -151,6 +169,11 @@ internal object WireCodec {
                 "atr" -> json.decodeFromJsonElement(AttachmentReceiptBody.serializer(), obj).let {
                     WireMessage.AttachmentReceipt(it.attachmentId, it.messageId, it.ok, it.err)
                 }
+                "pair" -> json.decodeFromJsonElement(PairRequestBody.serializer(), obj).let {
+                    WireMessage.PairRequest(it.name, it.nonce, it.expiresAt)
+                }
+                "pacc" -> WireMessage.PairAccept(json.decodeFromJsonElement(PairNonceBody.serializer(), obj).nonce)
+                "pdec" -> WireMessage.PairDecline(json.decodeFromJsonElement(PairNonceBody.serializer(), obj).nonce)
                 "ack" -> WireMessage.Ack(json.decodeFromJsonElement(AckBody.serializer(), obj).id)
                 "ping" -> WireMessage.Ping
                 else -> return Decoded.UnknownKind(kind)
@@ -186,11 +209,19 @@ internal object WireCodec {
         is WireMessage.AttachmentReceipt ->
             validId(message.attachmentId) && validId(message.messageId) &&
                 (message.reason == null || message.reason.length <= 200)
+        is WireMessage.PairRequest ->
+            message.displayName.isNotBlank() && message.displayName.length <= 64 &&
+                validNonce(message.nonce) && message.expiresAt > 0L
+        is WireMessage.PairAccept -> validNonce(message.nonce)
+        is WireMessage.PairDecline -> validNonce(message.nonce)
         is WireMessage.Ack -> validId(message.id)
         WireMessage.Ping -> true
     }
 
     private fun validId(id: String) = id.isNotBlank() && id.length <= MAX_ID_CHARS
+
+    private fun validNonce(nonce: String) =
+        nonce.length in 16..64 && nonce.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
 }
 
 // ---------------------------------------------------------------- mapping to the public API (used in step 7)
@@ -216,5 +247,6 @@ internal fun WireMessage.toIncoming(from: PeerId): Incoming? = when (this) {
     is WireMessage.AttachmentReceipt -> Incoming.AttachmentReceipt(
         from, attachmentId, messageId, ok, reason,
     )
+    is WireMessage.PairRequest, is WireMessage.PairAccept, is WireMessage.PairDecline -> null
     is WireMessage.Ack, WireMessage.Ping -> null
 }

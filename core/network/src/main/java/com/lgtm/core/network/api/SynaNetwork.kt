@@ -21,6 +21,9 @@ interface SynaNetwork {
     val incoming: SharedFlow<Incoming>
     val deliveryReports: SharedFlow<DeliveryReport>
 
+    /** Requests, accepts and declines for the mutual-pairing handshake. */
+    val pairingEvents: SharedFlow<PairingEvent>
+
     /**
      * After login: advertise and discover as [session]'s account (from W3: starts the foreground
      * service). Only one account is on the network at a time. To switch account call [stop] first;
@@ -32,6 +35,18 @@ interface SynaNetwork {
     fun stop()
 
     suspend fun send(to: PeerId, message: Outgoing): SendResult
+
+    /** Enables the temporary unknown-endpoint path while the pairing screen is open. */
+    fun setPairingActive(enabled: Boolean)
+
+    /** Sends a signed pairing request after the QR was scanned. */
+    suspend fun requestPairing(to: PeerId, displayName: String): SendResult
+
+    /** Accepts a request received on [pairingEvents]. */
+    suspend fun acceptPairing(to: PeerId, nonce: String): SendResult
+
+    /** Declines a request received on [pairingEvents]. */
+    suspend fun declinePairing(to: PeerId, nonce: String): SendResult
 
     /**
      * Send one location fix to every SECURED friend (plan 9.2). Sends nothing while

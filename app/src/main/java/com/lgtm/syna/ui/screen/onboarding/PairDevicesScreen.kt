@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.ui.components.AuthPrimaryButton
@@ -43,6 +47,7 @@ import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
+import kotlinx.coroutines.launch
 
 /**
  * Onboarding step 2: pair the first friend and leave for Home.
@@ -59,11 +64,14 @@ fun PairDevicesScreen(
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts) }
+    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts, container.network) }
     var payload by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var dialogMode by rememberSaveable { mutableStateOf<String?>(null) }
     var pairedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pairedPending by rememberSaveable { mutableStateOf(false) }
+    val incoming by vm.incoming.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         runCatching { vm.myPayload() }
@@ -124,7 +132,7 @@ fun PairDevicesScreen(
         if (paired != null) {
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Paired with $paired",
+                text = if (pairedPending) "Waiting for $paired to accept" else "Paired with $paired",
                 style = SynaType.Caption,
                 color = SynaTealMuted,
             )
@@ -163,6 +171,7 @@ fun PairDevicesScreen(
                     vm.addFriend(raw).also { result ->
                         result.getOrNull()?.let { friend ->
                             pairedName = friend.displayName
+                            pairedPending = friend.pairingState != com.lgtm.core.data.model.PairingState.MUTUAL
                             dialogMode = null
                         }
                     }
@@ -170,6 +179,28 @@ fun PairDevicesScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    incoming?.let { request ->
+        AlertDialog(
+            onDismissRequest = vm::dismissIncoming,
+            title = { Text("Pair request") },
+            text = {
+                Text(
+                    "${request.displayName} wants to pair with you. " +
+                        "Accepting adds each other as contacts; it does not share your location.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { vm.accept(request) } }) { Text("Accept") }
+            },
+            dismissButton = {
+                TextButton(onClick = { scope.launch { vm.decline(request) } }) { Text("Decline") }
+            },
+            containerColor = com.lgtm.syna.ui.theme.SynaSurface,
+            titleContentColor = SynaTextHi,
+            textContentColor = SynaTextLo,
+        )
     }
 }
 

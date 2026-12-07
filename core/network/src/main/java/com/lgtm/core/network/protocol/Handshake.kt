@@ -210,6 +210,8 @@ internal class ResponderHandshake(
     private val me: IdentitySigner,
     private val trustStore: TrustStore,
     private val random: SecureRandom = SecureRandom(),
+    /** Pairing mode: let an unknown key finish the handshake, but the network limits it to pair frames. */
+    private val allowUnknown: Boolean = false,
 ) {
     private enum class State { AWAIT_HS1, AWAIT_HS3, FINISHED }
 
@@ -240,7 +242,7 @@ internal class ResponderHandshake(
         if (frame.seq != 0L || frame.body.size != Wire.CORE) return fail(HandshakeFailure.MALFORMED)
         val peer = Core.parse(frame.body) ?: return fail(HandshakeFailure.BAD_KEY)
         if (peer.identity.contentEquals(me.publicKey)) return fail(HandshakeFailure.SELF)
-        if (!trustStore.isTrusted(peer.peerId, peer.identity)) {
+        if (!allowUnknown && !trustStore.isTrusted(peer.peerId, peer.identity)) {
             return fail(HandshakeFailure.NOT_TRUSTED, Wire.reject(Wire.REJECT_NOT_TRUSTED))
         }
 

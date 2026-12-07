@@ -12,6 +12,7 @@ import com.lgtm.core.data.model.AttachmentUpload
 import com.lgtm.core.data.model.DeliveryKey
 import com.lgtm.core.data.model.DeliveryStatus
 import com.lgtm.core.data.model.Friend
+import com.lgtm.core.data.model.PairingState
 import com.lgtm.core.data.repository.LOCAL_ACCOUNT_ID
 import com.lgtm.core.data.repository.RoomChatRepository
 import com.lgtm.core.data.repository.RoomContactRepository
@@ -466,7 +467,9 @@ class ChatRepositoryTest {
             val contacts = RoomContactRepository(database, profile, local)
             val remote = FakeIdentityManager()
             val remoteIdentity = remote.createIdentity("remote")
-            val friend = contacts.addFromQr(remote.qrPayload("remote", "Bela"))
+            val scanned = contacts.addFromQr(remote.qrPayload("remote", "Bela"))
+            contacts.setPairingState(remoteIdentity.peerId, PairingState.MUTUAL)
+            val friend = scanned.copy(pairingState = PairingState.MUTUAL)
             block(ChatFixture(
                 profile, contacts, RoomChatRepository(database, profile), friend, remoteIdentity.peerId,
                 RoomLastKnownLocationRepository(database, profile), name,
@@ -507,6 +510,7 @@ class ChatRepositoryTest {
         override val peers = MutableStateFlow<Map<PeerId, PeerState>>(emptyMap())
         override val incoming = MutableSharedFlow<Incoming>()
         override val deliveryReports = MutableSharedFlow<DeliveryReport>()
+        override val pairingEvents = MutableSharedFlow<com.lgtm.core.network.api.PairingEvent>()
         override val locationSharing = MutableStateFlow(false)
         val sent = Channel<Outgoing.Chat>(Channel.UNLIMITED)
         val sentAttachments = Channel<Outgoing.Attachment>(Channel.UNLIMITED)
@@ -532,6 +536,13 @@ class ChatRepositoryTest {
             sentLocations.send(location)
             return emptyMap()
         }
+
+        override fun setPairingActive(enabled: Boolean) = Unit
+
+        override suspend fun requestPairing(to: PeerId, displayName: String): SendResult = SendResult.NotConnected
+        override suspend fun acceptPairing(to: PeerId, nonce: String): SendResult = SendResult.NotConnected
+        override suspend fun declinePairing(to: PeerId, nonce: String): SendResult = SendResult.NotConnected
+
         override fun setLocationSharing(enabled: Boolean) { locationSharing.value = enabled }
     }
 }

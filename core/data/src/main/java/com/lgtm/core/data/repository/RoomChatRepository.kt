@@ -95,6 +95,9 @@ internal class RoomChatRepository(
         database.withTransaction {
             val recipient = friendId.toString()
             check(friends.exists(recipient)) { "Contact does not exist" }
+            check(friends.findByFriendId(recipient)?.pairingState == "MUTUAL") {
+                "Accept the pairing request before sending messages"
+            }
             val now = System.currentTimeMillis()
             val conversation = conversationFor(recipient, now)
             val message = MessageEntity(
@@ -132,6 +135,9 @@ internal class RoomChatRepository(
         database.withTransaction {
             val recipient = friendId.toString()
             check(friends.exists(recipient)) { "Contact does not exist" }
+            check(friends.findByFriendId(recipient)?.pairingState == "MUTUAL") {
+                "Accept the pairing request before sending files"
+            }
             val now = System.currentTimeMillis()
             val conversation = conversationFor(recipient, now)
             val messageId = UUID.randomUUID()

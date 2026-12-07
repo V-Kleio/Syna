@@ -39,6 +39,7 @@ class HomeViewModel(
 
     /** Real QR-verified contacts for the unlocked account. */
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
+        .map { list -> list.filter { it.friend.pairingState == com.lgtm.core.data.model.PairingState.MUTUAL } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Latest persisted message per friend, used for row snippets and times. */

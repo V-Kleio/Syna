@@ -7,6 +7,7 @@ import com.lgtm.core.network.api.Incoming
 import com.lgtm.core.network.api.NetworkSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.Outgoing
+import com.lgtm.core.network.api.PairingEvent
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.SynaNetwork
@@ -81,6 +82,7 @@ internal class SecureSynaNetwork(
     /** Runtime permissions still missing; checked on every start (plan 8.3). */
     private val missingPermissions: () -> List<String> = { emptyList() },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val wallClock: () -> Long = { System.currentTimeMillis() },
     private val log: (String) -> Unit = {},
     private val random: SecureRandom = SecureRandom(),
     private val bluetoothIsOff: () -> Boolean = { false },
@@ -97,6 +99,9 @@ internal class SecureSynaNetwork(
 
     private val _deliveryReports = MutableSharedFlow<DeliveryReport>(extraBufferCapacity = 256)
     override val deliveryReports: SharedFlow<DeliveryReport> = _deliveryReports.asSharedFlow()
+
+    private val _pairingEvents = MutableSharedFlow<PairingEvent>(extraBufferCapacity = 64)
+    override val pairingEvents: SharedFlow<PairingEvent> = _pairingEvents.asSharedFlow()
 
     private val _locationSharing = MutableStateFlow(false)
     override val locationSharing: StateFlow<Boolean> = _locationSharing.asStateFlow()
@@ -151,6 +156,13 @@ internal class SecureSynaNetwork(
 
     // ------------------------------------------------------------------ public API
 
+    @Volatile
+    private var pairingActive = false
+
+    override fun setPairingActive(enabled: Boolean) {
+        pairingActive = enabled
+    }
+
     override fun start(session: NetworkSession) {
         val run = synchronized(lock) {
             current?.let {
@@ -178,7 +190,23 @@ internal class SecureSynaNetwork(
     override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
         ask(emptyMap()) { broadcast(location) }
 
+    override suspend fun requestPairing(to: PeerId, displayName: String): SendResult =
+        ask(SendResult.NotConnected) { beginPairing(to, displayName) }
+
+    override suspend fun acceptPairing(to: PeerId, nonce: String): SendResult =
+        ask(SendResult.NotConnected) { answerPairing(to, nonce, accept = true) }
+
+    override suspend fun declinePairing(to: PeerId, nonce: String): SendResult =
+        ask(SendResult.NotConnected) { answerPairing(to, nonce, accept = false) }
+
     // ------------------------------------------------------------------ one logged-in session
+
+    /** One outstanding request/accept nonce, with the wall-clock expiry. */
+    private data class PairingPending(
+        val nonce: String,
+        val expiresAt: Long,
+        val displayName: String? = null,
+    )
 
     /** One radio link to one endpoint, and the handshake or session on it. */
     private class Link(val endpointId: String, var hint: String, var visible: Boolean) {
@@ -187,6 +215,9 @@ internal class SecureSynaNetwork(
         var initiator: InitiatorHandshake? = null
         var responder: ResponderHandshake? = null
         var session: SecureSession? = null
+
+        /** True while this link is an unknown endpoint admitted only for a pairing request. */
+        var pairing = false
 
         /** The fallback-dial timer, or the handshake timeout once connected. */
         var timer: Job? = null
@@ -227,6 +258,9 @@ internal class SecureSynaNetwork(
         private val lost = mutableSetOf<PeerId>()
         private val failures = FailureWindow(clock)
         private val backoff = Backoff()
+        private val incomingPairing = mutableMapOf<PeerId, PairingPending>()
+        private val outgoingPairing = mutableMapOf<PeerId, PairingPending>()
+        private val pairingAttempts = mutableMapOf<PeerId, MutableList<Long>>()
 
         /** Chats sent and not ACKed yet, keyed by (friend, messageId), with their timeout. */
         private val awaitingAck = mutableMapOf<Pair<PeerId, String>, Job>()
@@ -315,6 +349,7 @@ internal class SecureSynaNetwork(
                     log("closing session with deleted friend ${peer.hint}")
                     transport.disconnect(link.endpointId)       // T9
                 } else {
+                    if (peer != null && peer in ids) link.pairing = false
                     considerDialling(link)
                 }
             }
@@ -344,7 +379,7 @@ internal class SecureSynaNetwork(
                 link.initiator = handshake
                 send(link, handshake.start())
             } else {
-                link.responder = ResponderHandshake(me, session.trustStore, random)
+                link.responder = ResponderHandshake(me, session.trustStore, random, allowUnknown = pairingActive)
             }
         }
 
@@ -399,7 +434,8 @@ internal class SecureSynaNetwork(
         // -------------------------------------------------------------- messages
 
         suspend fun send(to: PeerId, message: Outgoing): SendResult {
-            val link = links.values.firstOrNull { it.securedPeer == to } ?: return SendResult.NotConnected
+            val link = links.values.firstOrNull { it.securedPeer == to && !it.pairing }
+                ?: return SendResult.NotConnected
             val result = sendSecure(link, message.toWire())
             if (result == SendResult.Sent) {
                 when (message) {
@@ -417,9 +453,50 @@ internal class SecureSynaNetwork(
             val results = mutableMapOf<PeerId, SendResult>()
             for (link in links.values.toList()) {
                 val peer = link.securedPeer ?: continue
+                if (link.pairing) continue
                 results[peer] = if (sharing) sendSecure(link, wire) else SendResult.Error(SHARING_OFF)
             }
             return results
+        }
+
+        suspend fun beginPairing(to: PeerId, displayName: String): SendResult {
+            val link = links.values.firstOrNull { it.securedPeer == to } ?: return SendResult.NotConnected
+            val nonce = newNonce()
+            val expiresAt = wallClock() + PAIRING_TTL_MS
+            val result = sendSecure(link, WireMessage.PairRequest(displayName.take(64), nonce, expiresAt))
+            if (result == SendResult.Sent) {
+                outgoingPairing[to] = PairingPending(nonce, expiresAt, displayName.take(64))
+            }
+            return result
+        }
+
+        suspend fun answerPairing(to: PeerId, nonce: String, accept: Boolean): SendResult {
+            val pending = incomingPairing[to]
+                ?: return SendResult.Error(IllegalStateException("No pairing request from ${to.hint}"))
+            if (pending.nonce != nonce) {
+                return SendResult.Error(IllegalStateException("Pairing nonce does not match"))
+            }
+            val link = links.values.firstOrNull { it.securedPeer == to } ?: return SendResult.NotConnected
+            val result = sendSecure(
+                link,
+                if (accept) WireMessage.PairAccept(nonce) else WireMessage.PairDecline(nonce),
+            )
+            if (result == SendResult.Sent) incomingPairing.remove(to)
+            return result
+        }
+
+        private fun newNonce(): String =
+            ByteArray(16).also(random::nextBytes)
+                .joinToString("") { it.toInt().and(0xff).toString(16).padStart(2, '0') }
+
+        /** Unknown endpoints may try only a few requests per minute. */
+        private fun allowPairingAttempt(peer: PeerId): Boolean {
+            val now = clock()
+            val recent = pairingAttempts.getOrPut(peer) { mutableListOf() }
+            recent.removeAll { now - it > PAIRING_RATE_WINDOW_MS }
+            if (recent.size >= PAIRING_RATE_MAX) return false
+            recent += now
+            return true
         }
 
         private suspend fun sendSecure(link: Link, message: WireMessage): SendResult {
@@ -449,7 +526,7 @@ internal class SecureSynaNetwork(
             when (val opened = secure.channel.open(bytes)) {
                 is Opened.Ok -> {
                     link.lastHeard = clock()
-                    onMessage(link, secure.peer.peerId, opened.plaintext)
+                    onMessage(link, secure, opened.plaintext)
                 }
                 is Opened.Dropped -> log("dropped a frame from ${link.hint}: ${opened.reason}")
                 Opened.Closed -> {
@@ -459,14 +536,46 @@ internal class SecureSynaNetwork(
             }
         }
 
-        private suspend fun onMessage(link: Link, from: PeerId, plaintext: ByteArray) {
+        private suspend fun onMessage(link: Link, secure: SecureSession, plaintext: ByteArray) {
+            val from = secure.peer.peerId
             val decoded = WireCodec.decode(plaintext)
             if (decoded !is WireCodec.Decoded.Ok) {
                 if (decoded is WireCodec.Decoded.Malformed) log("malformed message from ${link.hint}")
                 return                                         // UnknownKind: a newer app; ignore (plan 6.4)
             }
             when (val message = decoded.message) {
+                is WireMessage.PairRequest -> {
+                    if (from in friends) return
+                    if (!allowPairingAttempt(from)) {
+                        log("rate-limited pairing request from ${link.hint}")
+                        transport.disconnect(link.endpointId)
+                        return
+                    }
+                    if (message.expiresAt < wallClock()) return
+                    link.pairing = true
+                    val pending = PairingPending(message.nonce, message.expiresAt, message.displayName)
+                    incomingPairing[from] = pending
+                    _pairingEvents.emit(
+                        PairingEvent.Request(
+                            from = from,
+                            displayName = message.displayName,
+                            nonce = message.nonce,
+                            publicKey = secure.peer.publicKey,
+                        ),
+                    )
+                }
+                is WireMessage.PairAccept -> {
+                    val pending = outgoingPairing.remove(from) ?: return
+                    if (pending.nonce != message.nonce) return
+                    _pairingEvents.emit(PairingEvent.Accepted(from, message.nonce))
+                }
+                is WireMessage.PairDecline -> {
+                    val pending = outgoingPairing.remove(from) ?: return
+                    if (pending.nonce != message.nonce) return
+                    _pairingEvents.emit(PairingEvent.Declined(from, message.nonce))
+                }
                 is WireMessage.Chat -> {
+                    if (link.pairing || from !in friends) return
                     if (_incoming.subscriptionCount.value == 0) {
                         log("nobody collects incoming; chat from ${link.hint} not ACKed")
                         return
@@ -475,6 +584,7 @@ internal class SecureSynaNetwork(
                     sendSecure(link, WireMessage.Ack(message.id))
                 }
                 is WireMessage.Location -> {
+                    if (link.pairing || from !in friends) return
                     // Keep the newest fix only. Per session, so a sender whose clock jumped back
                     // is believed again after a reconnect.
                     if (message.fixTime <= link.newestFix) return
@@ -482,6 +592,7 @@ internal class SecureSynaNetwork(
                     message.toIncoming(from)?.let { _incoming.emit(it) }
                 }
                 is WireMessage.Attachment -> {
+                    if (link.pairing || from !in friends) return
                     if (_incoming.subscriptionCount.value == 0) {
                         log("nobody collects incoming; attachment from ${link.hint} not ACKed")
                         return
@@ -490,6 +601,7 @@ internal class SecureSynaNetwork(
                     sendSecure(link, WireMessage.Ack(message.chunkId))
                 }
                 is WireMessage.AttachmentReceipt -> {
+                    if (link.pairing || from !in friends) return
                     message.toIncoming(from)?.let { _incoming.emit(it) }
                 }
                 is WireMessage.Ack -> awaitingAck.remove(from to message.id)?.let {
@@ -538,7 +650,7 @@ internal class SecureSynaNetwork(
             }
         }
 
-        private fun secured(link: Link, secure: SecureSession) {
+        private suspend fun secured(link: Link, secure: SecureSession) {
             link.timer?.cancel()
             link.initiator = null
             link.responder = null
@@ -547,6 +659,7 @@ internal class SecureSynaNetwork(
             notMutual -= peer
             lost -= peer
             backoff.succeeded(link.hint)
+            link.pairing = !session.trustStore.isMutual(peer)
             link.lastHeard = clock()
             link.keepAlive = scope.launch(job) {
                 while (true) {
@@ -638,6 +751,9 @@ internal class SecureSynaNetwork(
         const val ACK_TIMEOUT_MS = 10_000L
         const val PING_INTERVAL_MS = 15_000L
         const val SILENCE_TIMEOUT_MS = 45_000L               // 3 missed pings
+        const val PAIRING_TTL_MS = 120_000L
+        const val PAIRING_RATE_WINDOW_MS = 60_000L
+        const val PAIRING_RATE_MAX = 3
 
         private val SHARING_OFF = IllegalStateException("Location sharing is off: call setLocationSharing(true) first")
 

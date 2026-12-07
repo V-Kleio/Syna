@@ -40,6 +40,9 @@ interface TrustStore {
     /** The final check in every handshake: is this exact key a contact I scanned? */
     suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray): Boolean
 
+    /** True only after both phones accepted the pair request. */
+    suspend fun isMutual(peerId: PeerId): Boolean
+
     /**
      * PeerIds of every contact I scanned (added Nov 23). Must emit the current set as soon as it is
      * collected and again on every change; a Room `Flow` query does both. The network uses it to

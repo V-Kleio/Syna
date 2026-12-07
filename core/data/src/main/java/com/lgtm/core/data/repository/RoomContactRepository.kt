@@ -5,8 +5,10 @@ import com.lgtm.core.data.local.FriendEntity
 import com.lgtm.core.data.local.SynaDatabase
 import com.lgtm.core.data.model.Friend
 import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.model.PairingState
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.IdentityManager
+import com.lgtm.core.network.api.PublicIdentity
 import com.lgtm.core.network.api.TrustStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,8 +44,16 @@ internal class RoomContactRepository(
         dao.findByPeerId(peerId.value)?.toContact()
     }
 
+    override suspend fun findByFriendId(friendId: UUID): FriendContact? = profile.ifUnlocked {
+        dao.findByFriendId(friendId.toString())?.toContact()
+    }
+
     override suspend fun isTrusted(peerId: PeerId, publicKey: ByteArray): Boolean = profile.ifUnlocked {
         dao.findByPeerId(peerId.value)?.publicKeyDer?.contentEquals(publicKey) == true
+    } ?: false
+
+    override suspend fun isMutual(peerId: PeerId): Boolean = profile.ifUnlocked {
+        dao.findByPeerId(peerId.value)?.pairingState == PairingState.MUTUAL.name
     } ?: false
 
     override suspend fun addFromQr(rawQr: String): Friend = profile.whileUnlocked {
@@ -62,11 +72,54 @@ internal class RoomContactRepository(
                 check(existing.publicKeyDer.contentEquals(key)) { "A different key already uses this peer ID" }
                 existing.toFriend()
             } else {
-                val row = FriendEntity(UUID.randomUUID().toString(), peerId, key, invite.displayName, System.currentTimeMillis())
+                val row = FriendEntity(
+                    UUID.randomUUID().toString(),
+                    peerId,
+                    key,
+                    invite.displayName,
+                    System.currentTimeMillis(),
+                    PairingState.PENDING_OUT.name,
+                )
                 dao.insert(row)
                 row.toFriend()
             }
         }
+    }
+
+    override suspend fun addIncomingRequest(identity: PublicIdentity, displayName: String): Friend =
+        profile.whileUnlocked {
+            val peerId = identity.peerId.value
+            val key = identity.publicKey
+            database.withTransaction {
+                val existing = dao.findByPeerId(peerId)
+                if (existing != null) {
+                    check(existing.publicKeyDer.contentEquals(key)) { "A different key already uses this peer ID" }
+                    if (existing.pairingState != PairingState.MUTUAL.name) {
+                        dao.setPairingState(peerId, PairingState.PENDING_IN.name)
+                        existing.copy(
+                            displayName = displayName.take(64),
+                            pairingState = PairingState.PENDING_IN.name,
+                        ).toFriend()
+                    } else {
+                        existing.toFriend()
+                    }
+                } else {
+                    val row = FriendEntity(
+                        UUID.randomUUID().toString(),
+                        peerId,
+                        key,
+                        displayName.take(64),
+                        System.currentTimeMillis(),
+                        PairingState.PENDING_IN.name,
+                    )
+                    dao.insert(row)
+                    row.toFriend()
+                }
+            }
+        }
+
+    override suspend fun setPairingState(peerId: PeerId, state: PairingState) = profile.whileUnlocked {
+        check(dao.setPairingState(peerId.value, state.name) == 1) { "Contact does not exist" }
     }
 
     override suspend fun renameFriend(friendId: UUID, displayName: String) = profile.whileUnlocked {
@@ -77,6 +130,11 @@ internal class RoomContactRepository(
         dao.delete(friendId.toString())
     }
 
-    private fun FriendEntity.toFriend() = Friend(UUID.fromString(friendId), displayName, addedAtMs)
+    private fun FriendEntity.toFriend() = Friend(
+        UUID.fromString(friendId),
+        displayName,
+        addedAtMs,
+        runCatching { PairingState.valueOf(pairingState) }.getOrDefault(PairingState.MUTUAL),
+    )
     private fun FriendEntity.toContact() = FriendContact(toFriend(), PeerId(peerId))
 }
