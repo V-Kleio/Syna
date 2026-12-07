@@ -70,7 +70,7 @@ class FormatTest {
     @Test
     fun peerStateLabels() {
         assertEquals("Connected", Format.peerState(PeerState.SECURED))
-        assertEquals("Nearby", Format.peerState(PeerState.DISCOVERED))
+        assertEquals("Connecting", Format.peerState(PeerState.DISCOVERED))
         assertEquals("Lost", Format.peerState(PeerState.LOST))
     }
 

@@ -95,15 +95,13 @@ fun MapTrackMode(
     val lastFixAt = state.lastLocation?.receivedAtMs
     val name = contact?.friend?.displayName ?: "Tracking"
     val haptics = Haptics.remember()
-    val hasFix = direction?.arrowRotationDeg != null
+    val hasFix = direction?.bearingDeg != null
     val isLost = peerState == PeerState.LOST || peerState == PeerState.NOT_MUTUAL
 
     Column(modifier.fillMaxSize().background(SynaBg)) {
         TrackHeader(
             name = name,
-            canChat = contact != null,
             onExit = onExit,
-            onChat = { onOpenChat(friendId) },
         )
 
         Column(
@@ -159,21 +157,6 @@ fun MapTrackMode(
                         onPing()
                     },
                 )
-
-                Box(
-                    Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onExit)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Back to map",
-                        style = SynaType.Label,
-                        color = SynaTextHi,
-                    )
-                }
             }
             Spacer(Modifier.height(96.dp))
         }
@@ -187,9 +170,7 @@ fun MapTrackMode(
 @Composable
 private fun TrackHeader(
     name: String,
-    canChat: Boolean,
     onExit: () -> Unit,
-    onChat: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().background(SynaBg).statusBarsPadding()) {
         Row(
@@ -220,18 +201,6 @@ private fun TrackHeader(
                     style = SynaType.Caption,
                     color = SynaTealMuted,
                 )
-            }
-            if (canChat) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onChat)
-                        .semantics { contentDescription = "Open chat" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SynaGlyph(SynaGlyphKind.Chat, size = 20.dp, tint = SynaGlowBright)
-                }
             }
         }
     }

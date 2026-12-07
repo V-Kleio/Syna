@@ -8,6 +8,7 @@ import com.lgtm.core.data.model.FriendLastLocation
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LastKnownLocationRepository
 import com.lgtm.core.model.GeoFix
+import com.lgtm.core.model.Heading
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
@@ -42,9 +43,9 @@ class MapViewModel(
     val locations: StateFlow<Map<UUID, FriendLastLocation>> = lastKnownLocations.observeLastKnownLocations()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    val headingDeg: StateFlow<Float> = heading.heading()
-        .map { it.azimuthDeg }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+    val headingDeg: StateFlow<Float?> = heading.heading()
+        .map<Heading, Float?> { it.azimuthDeg }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val myLocation: StateFlow<GeoFix?> = location.updates()
         .map<GeoFix, GeoFix?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
