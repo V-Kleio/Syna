@@ -726,7 +726,7 @@ internal class SecureSynaNetwork(
             for (peer in lost) put(peer, PeerState.LOST)
             for (link in links.values) {
                 val secured = link.securedPeer
-                if (secured != null) {
+                if (secured != null && !link.pairing) {
                     put(secured, PeerState.SECURED)
                     continue
                 }
