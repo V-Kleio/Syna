@@ -48,6 +48,9 @@ interface SynaNetwork {
     /** Declines a request received on [pairingEvents]. */
     suspend fun declinePairing(to: PeerId, nonce: String): SendResult
 
+    /** Cancels our pending request and tells the other phone to dismiss it. */
+    suspend fun cancelPairing(to: PeerId): SendResult
+
     /**
      * Send one location fix to every SECURED friend (plan 9.2). Sends nothing while
      * [locationSharing] is off: each SECURED friend then gets [SendResult.Error]. Use

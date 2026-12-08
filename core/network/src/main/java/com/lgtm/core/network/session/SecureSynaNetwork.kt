@@ -199,6 +199,9 @@ internal class SecureSynaNetwork(
     override suspend fun declinePairing(to: PeerId, nonce: String): SendResult =
         ask(SendResult.NotConnected) { answerPairing(to, nonce, accept = false) }
 
+    override suspend fun cancelPairing(to: PeerId): SendResult =
+        ask(SendResult.NotConnected) { cancelPairingRequest(to) }
+
     // ------------------------------------------------------------------ one logged-in session
 
     /** One outstanding request/accept nonce, with the wall-clock expiry. */
@@ -260,6 +263,7 @@ internal class SecureSynaNetwork(
         private val backoff = Backoff()
         private val incomingPairing = mutableMapOf<PeerId, PairingPending>()
         private val outgoingPairing = mutableMapOf<PeerId, PairingPending>()
+        private val pendingPairing = mutableMapOf<PeerId, PairingPending>()
         private val pairingAttempts = mutableMapOf<PeerId, MutableList<Long>>()
 
         /** Chats sent and not ACKed yet, keyed by (friend, messageId), with their timeout. */
@@ -460,14 +464,42 @@ internal class SecureSynaNetwork(
         }
 
         suspend fun beginPairing(to: PeerId, displayName: String): SendResult {
-            val link = links.values.firstOrNull { it.securedPeer == to } ?: return SendResult.NotConnected
-            val nonce = newNonce()
-            val expiresAt = wallClock() + PAIRING_TTL_MS
-            val result = sendSecure(link, WireMessage.PairRequest(displayName.take(64), nonce, expiresAt))
-            if (result == SendResult.Sent) {
-                outgoingPairing[to] = PairingPending(nonce, expiresAt, displayName.take(64))
+            val existing = pendingPairing[to]
+            val pending = existing ?: PairingPending(
+                nonce = newNonce(),
+                expiresAt = wallClock() + PAIRING_TTL_MS,
+                displayName = displayName.take(64),
+            ).also { pendingPairing[to] = it }
+            val link = links.values.firstOrNull { it.securedPeer == to && it.session != null }
+                ?: return SendResult.NotConnected.also {
+                    log("pairing request for ${to.hint} queued until the link is secured")
+                }
+            return sendPairRequest(link, to, pending)
+        }
+
+        private suspend fun sendPairRequest(link: Link, to: PeerId, pending: PairingPending): SendResult {
+            if (pending.expiresAt < wallClock()) {
+                pendingPairing.remove(to)
+                return SendResult.Error(IllegalStateException("Pairing request expired"))
+            }
+            val result = sendSecure(
+                link,
+                WireMessage.PairRequest(pending.displayName ?: "Syna", pending.nonce, pending.expiresAt),
+            )
+            if (result is SendResult.Sent) {
+                log("pairing request sent to ${to.hint}")
+                outgoingPairing[to] = pending
             }
             return result
+        }
+
+        suspend fun cancelPairingRequest(to: PeerId): SendResult {
+            val pending = pendingPairing.remove(to) ?: outgoingPairing[to] ?: return SendResult.NotConnected
+            outgoingPairing.remove(to)
+            log("pairing request to ${to.hint} cancelled")
+            val link = links.values.firstOrNull { it.securedPeer == to && it.session != null }
+                ?: return SendResult.Sent
+            return sendSecure(link, WireMessage.PairCancel(pending.nonce))
         }
 
         suspend fun answerPairing(to: PeerId, nonce: String, accept: Boolean): SendResult {
@@ -555,6 +587,7 @@ internal class SecureSynaNetwork(
                     link.pairing = true
                     val pending = PairingPending(message.nonce, message.expiresAt, message.displayName)
                     incomingPairing[from] = pending
+                    log("pairing request received from ${link.hint}")
                     _pairingEvents.emit(
                         PairingEvent.Request(
                             from = from,
@@ -567,12 +600,22 @@ internal class SecureSynaNetwork(
                 is WireMessage.PairAccept -> {
                     val pending = outgoingPairing.remove(from) ?: return
                     if (pending.nonce != message.nonce) return
+                    pendingPairing.remove(from)
+                    log("pairing accepted by ${link.hint}")
                     _pairingEvents.emit(PairingEvent.Accepted(from, message.nonce))
                 }
                 is WireMessage.PairDecline -> {
                     val pending = outgoingPairing.remove(from) ?: return
                     if (pending.nonce != message.nonce) return
+                    pendingPairing.remove(from)
+                    log("pairing declined by ${link.hint}")
                     _pairingEvents.emit(PairingEvent.Declined(from, message.nonce))
+                }
+                is WireMessage.PairCancel -> {
+                    val pending = incomingPairing.remove(from) ?: return
+                    if (pending.nonce != message.nonce) return
+                    log("pairing cancelled by ${link.hint}")
+                    _pairingEvents.emit(PairingEvent.Cancelled(from, message.nonce))
                 }
                 is WireMessage.Chat -> {
                     if (link.pairing || from !in friends) return
@@ -661,6 +704,7 @@ internal class SecureSynaNetwork(
             backoff.succeeded(link.hint)
             link.pairing = !session.trustStore.isMutual(peer)
             link.lastHeard = clock()
+            pendingPairing[peer]?.let { pending -> sendPairRequest(link, peer, pending) }
             link.keepAlive = scope.launch(job) {
                 while (true) {
                     delay(PING_INTERVAL_MS)

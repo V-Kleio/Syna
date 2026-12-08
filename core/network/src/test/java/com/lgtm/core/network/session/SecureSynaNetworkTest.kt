@@ -86,6 +86,47 @@ class SecureSynaNetworkTest {
     }
 
     @Test
+    fun `a request made before the link is ready is queued and delivered once it secures`() = runTest {
+        val alice = Phone("alice", air, this)
+        val bob = Phone("bob", air, this)
+        alice.scans(bob)
+        bob.pairingActive()
+        alice.start()
+        bob.start()
+
+        assertEquals(
+            com.lgtm.core.network.api.SendResult.NotConnected,
+            alice.net.requestPairing(bob.peerId, "alice"),
+        )
+        wait(11_000)
+
+        val request = bob.pairing.filterIsInstance<PairingEvent.Request>().single()
+        assertEquals("alice", request.displayName)
+        assertEquals(com.lgtm.core.network.api.SendResult.Sent, bob.net.acceptPairing(alice.peerId, request.nonce))
+        wait(1_000)
+        assertTrue(alice.pairing.any { it is PairingEvent.Accepted })
+    }
+
+    @Test
+    fun `cancelling a pending request closes the receiver dialog`() = runTest {
+        val alice = Phone("alice", air, this)
+        val bob = Phone("bob", air, this)
+        alice.scans(bob)
+        bob.pairingActive()
+        alice.start()
+        bob.start()
+        wait(11_000)
+
+        assertEquals(com.lgtm.core.network.api.SendResult.Sent, alice.net.requestPairing(bob.peerId, "alice"))
+        wait(1_000)
+        val request = bob.pairing.filterIsInstance<PairingEvent.Request>().single()
+        assertEquals(com.lgtm.core.network.api.SendResult.Sent, alice.net.cancelPairing(bob.peerId))
+        wait(1_000)
+
+        assertTrue(bob.pairing.any { it is PairingEvent.Cancelled && it.nonce == request.nonce })
+    }
+
+    @Test
     fun `one-sided scan shows NOT_MUTUAL without redialling, then SECURED once they scan back`() = runTest {
         val alice = Phone("alice", air, this)
         val bob = Phone("bob", air, this)

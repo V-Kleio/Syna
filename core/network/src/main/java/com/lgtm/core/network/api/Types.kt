@@ -171,4 +171,5 @@ sealed interface PairingEvent {
 
     data class Accepted(val from: PeerId, val nonce: String) : PairingEvent
     data class Declined(val from: PeerId, val nonce: String) : PairingEvent
+    data class Cancelled(val from: PeerId, val nonce: String) : PairingEvent
 }
