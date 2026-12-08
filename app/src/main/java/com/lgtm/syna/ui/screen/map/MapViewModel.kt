@@ -5,14 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.model.FriendLastLocation
+import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
 import com.lgtm.core.data.repository.LastKnownLocationRepository
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.model.Heading
 import com.lgtm.core.model.PeerId
-import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
-import com.lgtm.core.network.api.SendResult
 import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.HeadingSource
 import com.lgtm.core.sensors.LocationSource
@@ -32,6 +31,7 @@ class MapViewModel(
     location: LocationSource,
     heading: HeadingSource,
     contacts: ContactRepository,
+    private val chat: ChatRepository,
     lastKnownLocations: LastKnownLocationRepository,
     private val observeFinder: (UUID) -> Flow<FriendFinderState>,
 ) : ViewModel() {
@@ -60,22 +60,19 @@ class MapViewModel(
     val pingStatus: StateFlow<String?> = _pingStatus.asStateFlow()
 
     /**
-     * Broadcast the current fix through the real location API. Only 1:1
-     * sends produce delivery reports, so the status reports nodes reached and
-     * never claims an ACK.
+     * Queues a real chat message to the tracked contact. It goes through the normal
+     * persisted outbox, so the receiver sees it as a message and it survives a temporary
+     * disconnect. "Queued" is used because the repository cannot promise delivery yet.
      */
-    fun ping() {
-        val fix = myLocation.value
-        if (fix == null) {
-            _pingStatus.value = "Waiting for a location fix"
-            return
-        }
+    fun ping(friendId: UUID) {
         viewModelScope.launch {
-            val results = network.broadcastLocation(
-                Outgoing.Location(fix.lat, fix.lon, fix.accuracyM, fix.fixTime),
-            )
-            val sent = results.values.count { it is SendResult.Sent }
-            _pingStatus.value = "Ping broadcast to $sent node${if (sent == 1) "" else "s"}"
+            _pingStatus.value = null
+            runCatching { chat.enqueueDirectMessage(friendId, "Ping") }
+                .onSuccess { _pingStatus.value = "Ping queued" }
+                .onFailure { failure ->
+                    _pingStatus.value = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not send ping"
+                }
             delay(3_000)
             _pingStatus.value = null
         }
