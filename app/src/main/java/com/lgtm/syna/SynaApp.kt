@@ -50,6 +50,12 @@ fun SynaApp(
         permissionsGranted = NearbyPermissions.missing(context).isEmpty()
     }
 
+    // The radio adapter state outlives the activity; keep the receiver only while
+    // this container is in composition.
+    DisposableEffect(container) {
+        onDispose { container.radio.close() }
+    }
+
     LaunchedEffect(showLaunch) {
         permissionsGranted = NearbyPermissions.missing(context).isEmpty()
         // Let the welcome finish before a system permission dialog covers it.
@@ -59,11 +65,16 @@ fun SynaApp(
         }
     }
 
+    LaunchedEffect(permissionsGranted) {
+        container.radio.refresh()
+    }
+
     // Remember a grant made from system settings while the app was in the background.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionsGranted = NearbyPermissions.missing(context).isEmpty()
+                container.radio.refresh()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -78,7 +89,11 @@ fun SynaApp(
                     notifier.notify(friendId, name, text, atMs)
                 },
             )
+            // Pairing is allowed while the unlocked app is open, not only while
+            // the pair screen is visible. Unknown sessions still carry pair frames only.
+            container.pairing.start()
         } else {
+            container.pairing.stop()
             container.stopConnection()
         }
     }

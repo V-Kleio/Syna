@@ -1,6 +1,7 @@
 package com.lgtm.syna.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -35,14 +37,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lgtm.core.data.model.Friend
-import com.lgtm.core.data.model.PairingState
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
+import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnBrightTeal
 import com.lgtm.syna.ui.theme.SynaSurface
+import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
-import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
@@ -55,8 +57,6 @@ enum class PairMode { SHOW, SCAN }
 sealed interface PairState {
     data object Idle : PairState
     data object Adding : PairState
-    data class Added(val name: String) : PairState
-    data class Waiting(val name: String) : PairState
     data class Error(val message: String) : PairState
 }
 
@@ -79,8 +79,8 @@ private val MonoMetaStyle = SynaType.LabelCodeMd.copy(
  * the two entry points cannot drift (PLAN-ADDITIONS §4.5, §4.8).
  *
  * - [PairMode.SHOW] renders the real payload for the unlocked profile.
- * - [PairMode.SCAN] explains that the camera is unavailable and adds a pasted
- *   invite through [onAdd]. Only a repository success is reported as added.
+ * - [PairMode.SCAN] opens the camera and falls back to a pasted invite through
+ *   [onAdd]. The app-level pairing modal owns the waiting/success feedback.
  */
 @Composable
 fun PairingPanel(
@@ -91,6 +91,7 @@ fun PairingPanel(
     modifier: Modifier = Modifier,
     showFootnote: Boolean = true,
     surface: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     when (mode) {
         PairMode.SHOW -> ShowPanel(
@@ -99,12 +100,14 @@ fun PairingPanel(
             modifier = modifier,
             showFootnote = showFootnote,
             surface = surface,
+            trailing = trailing,
         )
         PairMode.SCAN -> ScanPanel(
             onAdd = onAdd,
             modifier = modifier,
             showFootnote = showFootnote,
             surface = surface,
+            trailing = trailing,
         )
     }
 }
@@ -116,6 +119,7 @@ private fun ShowPanel(
     modifier: Modifier,
     showFootnote: Boolean,
     surface: Boolean,
+    trailing: (@Composable () -> Unit)?,
 ) {
     val clipboard = LocalClipboardManager.current
     val container = if (surface) {
@@ -140,15 +144,16 @@ private fun ShowPanel(
                     .fillMaxWidth()
                     .align(Alignment.CenterHorizontally),
             )
-            TextButton(
-                onClick = { clipboard.setText(AnnotatedString(payload)) },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Text(
-                    text = "Copy pairing code",
-                    style = CaptionStyle,
-                    color = SynaTextLo,
-                )
+            CenteredAction(trailing = trailing) {
+                TextButton(
+                    onClick = { clipboard.setText(AnnotatedString(payload)) },
+                ) {
+                    Text(
+                        text = "Copy pairing code",
+                        style = CaptionStyle,
+                        color = SynaTextLo,
+                    )
+                }
             }
         } else {
             Text(
@@ -169,6 +174,7 @@ private fun ScanPanel(
     modifier: Modifier,
     showFootnote: Boolean,
     surface: Boolean,
+    trailing: (@Composable () -> Unit)?,
 ) {
     var code by rememberSaveable { mutableStateOf("") }
     var state by remember { mutableStateOf<PairState>(PairState.Idle) }
@@ -182,13 +188,7 @@ private fun ScanPanel(
         state = PairState.Adding
         scope.launch {
             state = onAdd(raw).fold(
-                onSuccess = { friend ->
-                    if (friend.pairingState == PairingState.MUTUAL) {
-                        PairState.Added(friend.displayName)
-                    } else {
-                        PairState.Waiting(friend.displayName)
-                    }
-                },
+                onSuccess = { PairState.Idle },
                 onFailure = { PairState.Error(pairErrorMessage(it)) },
             )
         }
@@ -215,15 +215,16 @@ private fun ScanPanel(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(
-                onClick = { cameraOpen = false },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Text(
-                    text = "Enter code instead",
-                    style = CaptionStyle,
-                    color = SynaTextLo,
-                )
+            CenteredAction(trailing = trailing) {
+                TextButton(
+                    onClick = { cameraOpen = false },
+                ) {
+                    Text(
+                        text = "Enter code instead",
+                        style = CaptionStyle,
+                        color = SynaTextLo,
+                    )
+                }
             }
         } else {
             CodeField(
@@ -260,47 +261,20 @@ private fun ScanPanel(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(
-                onClick = { cameraOpen = true },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Text(
-                    text = "Scan with camera instead",
-                    style = CaptionStyle,
-                    color = SynaTextLo,
-                )
+            CenteredAction(trailing = trailing) {
+                TextButton(
+                    onClick = { cameraOpen = true },
+                ) {
+                    Text(
+                        text = "Scan with camera instead",
+                        style = CaptionStyle,
+                        color = SynaTextLo,
+                    )
+                }
             }
         }
 
         when (val result = state) {
-            is PairState.Added -> {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Added ${result.name}",
-                        style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
-                        color = SynaTextHi,
-                    )
-                    Text(
-                        text = "Saved to your contacts on this device.",
-                        style = CaptionStyle,
-                        color = SynaTealMuted,
-                    )
-                }
-            }
-            is PairState.Waiting -> {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Waiting for ${result.name}",
-                        style = SynaType.BodyMd.copy(fontWeight = FontWeight.SemiBold),
-                        color = SynaTextHi,
-                    )
-                    Text(
-                        text = "They need to accept the pairing request before this becomes a connection.",
-                        style = CaptionStyle,
-                        color = SynaTealMuted,
-                    )
-                }
-            }
             is PairState.Error -> Text(
                 text = result.message,
                 style = SynaType.BodyMd,
@@ -369,9 +343,86 @@ private fun CodeField(
 }
 
 @Composable
+private fun CenteredAction(
+    trailing: (@Composable () -> Unit)?,
+    action: @Composable () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        action()
+        if (trailing != null) {
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                trailing()
+            }
+        }
+    }
+}
+
+@Composable
 private fun Footnote(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SynaGlyph(SynaGlyphKind.Lock, size = 12.dp, tint = SynaLost)
         Text(text = text, style = CaptionStyle, color = SynaLost)
+    }
+}
+
+/** Shared Show/Scan selector so the pair route and onboarding cannot drift. */
+@Composable
+fun PairModeSwitch(
+    mode: PairMode,
+    onSelect: (PairMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(SynaSurfaceHigh.copy(alpha = 0.94f))
+            .border(1.dp, SynaHairlineSoft, shape)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PairModeSegment(
+            label = "Show",
+            kind = SynaGlyphKind.Qr,
+            selected = mode == PairMode.SHOW,
+            onClick = { onSelect(PairMode.SHOW) },
+        )
+        PairModeSegment(
+            label = "Scan",
+            kind = SynaGlyphKind.Scan,
+            selected = mode == PairMode.SCAN,
+            onClick = { onSelect(PairMode.SCAN) },
+        )
+    }
+}
+
+@Composable
+private fun PairModeSegment(
+    label: String,
+    kind: SynaGlyphKind,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (selected) SynaSurfaceHighest else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SynaGlyph(
+            kind = kind,
+            size = 18.dp,
+            tint = if (selected) SynaGlowBright else SynaTextLo,
+        )
+        Text(
+            text = label,
+            style = LabelStyle,
+            color = if (selected) SynaGlowBright else SynaTextLo,
+            maxLines = 1,
+        )
     }
 }

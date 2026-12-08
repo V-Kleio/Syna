@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,8 +34,13 @@ import androidx.navigation.navArgument
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.model.PeerId
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.pairing.PairingUiState
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.SynaBeaconMark
+import com.lgtm.syna.ui.pairing.PairingOverlay
+import com.lgtm.syna.ui.pairing.PairingWaitingChip
 import com.lgtm.syna.ui.debug.DebugGalleryScreen
+import com.lgtm.syna.ui.debug.MockChatScreen
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaType
@@ -48,6 +56,7 @@ import com.lgtm.syna.ui.screen.settings.PermissionsScreen
 import com.lgtm.syna.ui.screen.settings.SettingsScreen
 import com.lgtm.syna.ui.util.isDebuggable
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 object Routes {
     const val SPLASH = "splash"
@@ -63,6 +72,7 @@ object Routes {
     const val PAIR_ROUTE = "pair?mode={mode}"
     const val SETTINGS = "settings"
     const val DEBUG = "debug/states"
+    const val DEBUG_CHAT = "debug/chat"
     const val PERMISSIONS = "settings/permissions"
     const val SEARCH = "search"
     const val SEARCH_ROUTE = "search?q={q}"
@@ -79,6 +89,7 @@ fun SynaNav(
     onChatOpened: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+    val pairingScope = rememberCoroutineScope()
 
     // The display name comes from the unlocked profile. A local override keeps the
     // existing in-session rename affordance until real renaming lands.
@@ -99,7 +110,7 @@ fun SynaNav(
                 nameOverride = ""
                 if (navController.currentDestination?.route != Routes.ONBOARDING) {
                     navController.navigate(Routes.ONBOARDING) {
-                        popUpTo(Routes.SPLASH) { inclusive = true }
+                        popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 }
@@ -107,7 +118,7 @@ fun SynaNav(
             AccountSession.Locked, AccountSession.MissingIdentity -> {
                 if (navController.currentDestination?.route != Routes.LOGIN) {
                     navController.navigate(Routes.LOGIN) {
-                        popUpTo(Routes.SPLASH) { inclusive = true }
+                        popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 }
@@ -164,6 +175,7 @@ fun SynaNav(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = Routes.SPLASH,
@@ -203,7 +215,6 @@ fun SynaNav(
                 PairDevicesScreen(
                     container = container,
                     name = name,
-                    onBack = { navController.popBackStack() },
                     onDone = { enterMesh() },
                 )
             }
@@ -211,8 +222,8 @@ fun SynaNav(
                 LoginScreen(
                     profile = container.profile,
                     session = session,
-                    canGoBack = navController.previousBackStackEntry != null,
-                    onBack = { navController.popBackStack() },
+                    canGoBack = false,
+                    onBack = {},
                 )
             }
             composable(Routes.HOME) {
@@ -281,8 +292,6 @@ fun SynaNav(
                     container = container,
                     peer = peer,
                     onBack = { navController.popBackStack() },
-                    onOpenChat = { friendId -> navController.navigate(Routes.chat(friendId)) },
-                    onTrack = { friendId -> openTrack(friendId) },
                 )
             }
             composable(
@@ -327,7 +336,20 @@ fun SynaNav(
             composable(Routes.DEBUG) {
                 val context = LocalContext.current
                 if (context.isDebuggable()) {
-                    DebugGalleryScreen(onBack = { navController.popBackStack() })
+                    DebugGalleryScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenMockChat = {
+                            navController.navigate(Routes.DEBUG_CHAT) {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+            }
+            composable(Routes.DEBUG_CHAT) {
+                val context = LocalContext.current
+                if (context.isDebuggable()) {
+                    MockChatScreen(onBack = { navController.popBackStack() })
                 }
             }
             composable(Routes.PERMISSIONS) {
@@ -352,9 +374,62 @@ fun SynaNav(
                 )
             }
         }
-}
 
-/** Minimal start destination while the profile session loads its first value. */
+        val pairingState by container.pairing.state.collectAsState()
+        val pairingVisible by container.pairing.dialogVisible.collectAsState()
+        val radioState by container.radio.state.collectAsState()
+        PairingOverlay(
+            state = pairingState,
+            visible = pairingVisible,
+            radioState = radioState,
+            onDismiss = { container.pairing.dismiss() },
+            onRadioRefresh = { container.radio.refresh() },
+            onAccept = {
+                (pairingState as? PairingUiState.Incoming)?.let { incoming ->
+                    pairingScope.launch { container.pairing.accept(incoming.request) }
+                }
+            },
+            onDecline = {
+                (pairingState as? PairingUiState.Incoming)?.let { incoming ->
+                    pairingScope.launch { container.pairing.decline(incoming.request) }
+                }
+            },
+            onCancel = {
+                pairingScope.launch { container.pairing.cancel() }
+            },
+            onCloseStatus = { container.pairing.clear() },
+            onChat = { friendId ->
+                container.pairing.clear()
+                if (navController.currentDestination?.route != Routes.HOME) {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+                navController.navigate(Routes.chat(friendId)) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME) { inclusive = false }
+                }
+            },
+            onHome = {
+                container.pairing.clear()
+                enterMesh()
+            },
+        )
+        if (!pairingVisible &&
+            radioState is RadioState.Ready &&
+            (pairingState is PairingUiState.Waiting || pairingState is PairingUiState.Incoming)
+        ) {
+            PairingWaitingChip(
+                state = pairingState,
+                onClick = { container.pairing.open() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 96.dp),
+            )
+        }
+    }
+}
 @Composable
 private fun SplashScreen() {
     Box(

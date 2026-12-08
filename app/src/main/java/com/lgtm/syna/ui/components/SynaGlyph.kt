@@ -101,6 +101,8 @@ enum class SynaGlyphKind {
     Info,
     Play,
     Pause,
+    Stop,
+    Bluetooth,
 }
 
 @Composable
@@ -615,6 +617,22 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
         SynaGlyphKind.Pause -> {
             g.line(9f, 5f, 9f, 19f)
             g.line(15f, 5f, 15f, 19f)
+        }
+
+        SynaGlyphKind.Stop -> {
+            g.fillRect(6.5f, 6.5f, 17.5f, 17.5f, 2f)
+        }
+
+        SynaGlyphKind.Bluetooth -> {
+            g.path {
+                moveTo(12f, 2.5f)
+                lineTo(12f, 21.5f)
+                lineTo(19f, 16f)
+                lineTo(5f, 8f)
+                moveTo(12f, 2.5f)
+                lineTo(19f, 8f)
+                lineTo(5f, 16f)
+            }
         }
     }
 }
