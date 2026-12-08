@@ -43,10 +43,13 @@ import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.ui.components.ChatBubble
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.FloatingNavItem
 import com.lgtm.syna.ui.components.FloatingNavPill
 import com.lgtm.syna.ui.components.FriendPin
 import com.lgtm.syna.ui.components.PresenceDot
+import com.lgtm.syna.ui.components.RadioStatusIcon
+import com.lgtm.syna.ui.components.RadioStatusRow
 import com.lgtm.syna.ui.components.RadiantGlow
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
@@ -76,7 +79,10 @@ import com.lgtm.syna.ui.util.peerStateColor
  * plain Kotlin value.
  */
 @Composable
-fun DebugGalleryScreen(onBack: () -> Unit) {
+fun DebugGalleryScreen(
+    onBack: () -> Unit,
+    onOpenMockChat: () -> Unit = {},
+) {
     val clipboard = LocalClipboardManager.current
 
     Column(
@@ -96,6 +102,8 @@ fun DebugGalleryScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
         ) {
+            item { MockChatEntry(onOpenMockChat) }
+            item { RadioStatesSection() }
             item { ChatBubblesSection() }
             item { ChatRowsSection() }
             item { StatusBannerSection() }
@@ -112,6 +120,69 @@ fun DebugGalleryScreen(onBack: () -> Unit) {
 // ---------------------------------------------------------------------------
 // Sections
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun MockChatEntry(onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(SynaSurfaceHighest.copy(alpha = 0.55f))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Interactive mock chat",
+                modifier = Modifier.weight(1f),
+                style = SynaType.HeadlineSm,
+                color = SynaTextHi,
+            )
+            SynaGlyph(SynaGlyphKind.ChevronRight, size = 18.dp, tint = SynaTextLo)
+        }
+        Text(
+            text = "One contact, in-memory messages, no radio or database",
+            style = SynaType.Caption,
+            color = SynaTextLo,
+        )
+    }
+}
+
+@Composable
+private fun RadioStatesSection() {
+    val states: List<GalleryVariant<RadioState>> = listOf(
+        GalleryVariant("Bluetooth off", RadioState.BluetoothOff, "radio = BluetoothOff"),
+        GalleryVariant(
+            "Permission missing",
+            RadioState.MissingPermissions(listOf("BLUETOOTH_SCAN")),
+            "radio = MissingPermissions(BLUETOOTH_SCAN)",
+        ),
+        GalleryVariant("Bluetooth on", RadioState.Ready, "radio = Ready, no secured peer"),
+        GalleryVariant("Unavailable", RadioState.Unavailable, "radio = Unavailable"),
+    )
+    GallerySection(
+        title = "Bluetooth status",
+        variants = states,
+    ) { state ->
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.padding(start = 8.dp)) {
+                RadioStatusIcon(
+                    state = state,
+                    connected = false,
+                    onClick = {},
+                )
+            }
+            if (state !is RadioState.Ready) {
+                RadioStatusRow(state = state, onClick = {})
+            }
+        }
+    }
+}
 
 @Composable
 private fun ChatBubblesSection() {
@@ -657,7 +728,7 @@ private fun emptyStateVariants(): List<GalleryVariant<EmptyStateFixture>> = list
         value = EmptyStateFixture.Single(
             kind = SynaStateKind.Empty,
             title = "No contacts yet",
-            body = "Pair with someone nearby using a QR code. Messages and location stay peer-to-peer.",
+            body = "Pair with someone nearby to start a private chat.",
             actionLabel = "Scan their QR",
         ),
         caption = "SynaState = Empty",
