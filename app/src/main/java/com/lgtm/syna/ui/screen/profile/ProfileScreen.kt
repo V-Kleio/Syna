@@ -48,7 +48,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.InitialsAvatar
+import com.lgtm.syna.ui.components.RadioStatusIcon
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
@@ -90,6 +92,8 @@ fun ProfileTab(
     onOpenSettings: () -> Unit,
     onOpenPair: () -> Unit,
     onCreateIdentity: () -> Unit,
+    radioState: RadioState,
+    onRadioClick: () -> Unit,
 ) {
     val vm: ProfileViewModel = viewModel {
         ProfileViewModel(
@@ -120,6 +124,22 @@ fun ProfileTab(
     val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().background(SynaBg).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Profile",
+                modifier = Modifier.weight(1f),
+                style = SynaType.LargeTitle,
+                color = SynaTextHi,
+            )
+            RadioStatusIcon(
+                state = radioState,
+                connected = false,
+                onClick = onRadioClick,
+            )
+        }
         Column(
             Modifier
                 .weight(1f)
