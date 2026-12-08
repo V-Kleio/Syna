@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,10 +60,13 @@ import com.lgtm.syna.ui.util.peerStateColor
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** One-line guidance for the track header; honest about a missing fix. */
 fun trackGuidance(direction: FriendDirection?, name: String): String {
     if (direction == null) return "Waiting for a live location fix"
+    if (direction.hasCoarseFix) return "GPS accuracy is too low for a bearing"
+    if (direction.accuracyRadiiOverlap) return "Too close to determine direction"
     val bearing = direction.bearingDeg ?: return "Waiting for a live location fix"
     val rotation = direction.arrowRotationDeg
     if (rotation != null && abs(rotation) < 15f) return "You are facing $name"
@@ -129,6 +131,7 @@ fun MapTrackMode(
                 )
 
                 TrackReadouts(direction = direction)
+                TrackAccuracy(state = state, name = name)
 
                 if (isLost && lastFixAt != null && lastFixAt > 0L) {
                     Text(
@@ -197,7 +200,7 @@ private fun TrackHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Tracking · P2P",
+                    text = "Tracking",
                     style = SynaType.Caption,
                     color = SynaTealMuted,
                 )
@@ -296,6 +299,28 @@ private fun TrackReadouts(direction: FriendDirection?) {
 }
 
 @Composable
+private fun TrackAccuracy(state: FriendFinderState, name: String) {
+    val own = state.deviceFix?.accuracyM?.roundToInt()
+    val theirs = state.lastLocation?.fix?.accuracyM?.roundToInt()
+    if (own == null && theirs == null) return
+    val ownLabel = own?.let { "You ±$it m" }
+    val theirLabel = theirs?.let { "$name ±$it m" }
+    val parts = listOfNotNull(ownLabel, theirLabel).joinToString(" · ")
+    val ageMs = state.lastLocation?.receivedAtMs
+        ?.takeIf { it > 0L }
+        ?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+    val age = ageMs
+        ?.takeIf { it > 15_000L }
+        ?.let { Format.shortAgo(state.lastLocation?.receivedAtMs ?: 0L, System.currentTimeMillis()) }
+    Text(
+        text = if (age != null) "$parts · last fix $age" else parts,
+        style = SynaType.Caption,
+        color = SynaTextLo,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
 private fun Readout(
     label: String,
     value: String,
@@ -318,7 +343,7 @@ private fun Readout(
                 Text(
                     text = unit,
                     modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
-                    style = SynaType.MonoMeta,
+                    style = SynaType.Caption,
                     color = SynaTextLo,
                 )
             }
@@ -331,27 +356,48 @@ private fun Readout(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun TrackActions(onChat: () -> Unit, onPing: () -> Unit) {
+private fun TrackActions(
+    onChat: () -> Unit,
+    onPing: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp),
+        Modifier.fillMaxWidth().height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TrackButton(
-            label = "Chat",
+            label = "Ping",
             container = SynaGlowBright,
             content = SynaOnBrightTeal,
             modifier = Modifier.weight(1f),
-            onClick = onChat,
-        )
-        TrackButton(
-            label = "Ping",
-            container = SynaSurface,
-            content = SynaTextHi,
-            modifier = Modifier.weight(1f),
-            border = true,
             onClick = onPing,
         )
+        TrackIconButton(
+            kind = SynaGlyphKind.Chat,
+            label = "Go to chat",
+            onClick = onChat,
+        )
+    }
+}
+
+@Composable
+private fun TrackIconButton(
+    kind: SynaGlyphKind,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        Modifier
+            .size(56.dp)
+            .clip(shape)
+            .background(SynaSurface)
+            .border(1.dp, SynaHairlineSoft, shape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        SynaGlyph(kind, size = 21.dp, tint = SynaTextHi)
     }
 }
 
@@ -364,10 +410,10 @@ private fun TrackButton(
     border: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(56.dp)
             .clip(shape)
             .background(container)
             .then(if (border) Modifier.border(1.dp, SynaHairlineSoft, shape) else Modifier)

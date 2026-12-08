@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageDeliveryEntity::class, FriendLocationEntity::class, AttachmentEntity::class,
         AttachmentChunkEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 internal abstract class SynaDatabase : RoomDatabase() {
@@ -31,7 +31,15 @@ internal abstract class SynaDatabase : RoomDatabase() {
                 .addCallback(DeviceProfileConstraints)
                 .addCallback(ChatConstraints)
                 .addCallback(FriendLocationConstraints)
-                .addMigrations(AddFriends, AddChat, AddFriendLocations, AddAttachments, AllowMultipleAttachments, AddPairingState)
+                .addMigrations(
+                    AddFriends,
+                    AddChat,
+                    AddFriendLocations,
+                    AddAttachments,
+                    AllowMultipleAttachments,
+                    AddPairingState,
+                    AddOriginalFriendName,
+                )
                 .build()
     }
 }
@@ -105,6 +113,15 @@ private object AllowMultipleAttachments : Migration(5, 6) {
 private object AddPairingState : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE friends ADD COLUMN pairing_state TEXT NOT NULL DEFAULT 'MUTUAL'")
+    }
+}
+
+private object AddOriginalFriendName : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE friends ADD COLUMN original_display_name TEXT NOT NULL DEFAULT ''")
+        db.execSQL(
+            "UPDATE friends SET original_display_name = display_name WHERE original_display_name = ''",
+        )
     }
 }
 

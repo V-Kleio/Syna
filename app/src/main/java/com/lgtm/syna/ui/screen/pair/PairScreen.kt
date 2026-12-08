@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,10 +43,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.PairMode
 import com.lgtm.syna.ui.components.PairingPanel
+import com.lgtm.syna.ui.components.RadioIssueDialog
+import com.lgtm.syna.ui.components.RadioRequiredPanel
+import com.lgtm.syna.ui.components.RadioStatusIcon
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.theme.SynaBg
@@ -59,11 +61,10 @@ import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaSurface
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaSurfaceHighest
-import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
-import kotlinx.coroutines.launch
+
 
 private val BodyStyle = SynaType.BodyMd
 private val LabelStyle = SynaType.BodyMd.copy(
@@ -90,7 +91,7 @@ fun PairScreen(
     onBack: () -> Unit,
     onCreateIdentity: () -> Unit,
 ) {
-    val vm: PairViewModel = viewModel { PairViewModel(container.profile, container.contacts, container.network) }
+    val vm = container.pairing
     var mode by rememberSaveable {
         mutableStateOf(if (initialMode == "scan") PairMode.SCAN else PairMode.SHOW)
     }
@@ -98,10 +99,13 @@ fun PairScreen(
     var loaded by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
     var showLocalInfo by rememberSaveable { mutableStateOf(false) }
+    var showRadioDialog by rememberSaveable { mutableStateOf(false) }
+    val radioState by container.radio.state.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = mode.ordinal) { 2 }
-    val incoming by vm.incoming.collectAsStateWithLifecycle()
-    val notice by vm.notice.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(radioState) {
+        if (radioState is RadioState.Ready) showRadioDialog = false
+    }
 
     LaunchedEffect(mode) {
         val page = if (mode == PairMode.SCAN) 1 else 0
@@ -146,6 +150,13 @@ fun PairScreen(
                 color = SynaTextHi,
             )
             Spacer(Modifier.weight(1f))
+            RadioStatusIcon(
+                state = radioState,
+                connected = false,
+                onClick = {
+                    if (radioState !is RadioState.Ready) showRadioDialog = true
+                },
+            )
             Box(
                 Modifier
                     .size(44.dp)
@@ -155,19 +166,6 @@ fun PairScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 SynaGlyph(SynaGlyphKind.Info, size = 20.dp, tint = SynaTextLo)
-            }
-        }
-
-        if (notice != null) {
-            Text(
-                text = notice.orEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
-                style = SynaType.Caption,
-                color = SynaTealMuted,
-            )
-            LaunchedEffect(notice) {
-                kotlinx.coroutines.delay(3_000)
-                vm.clearNotice()
             }
         }
 
@@ -192,11 +190,17 @@ fun PairScreen(
 
                         loadFailed -> NoIdentityPanel(onCreateIdentity = onCreateIdentity)
 
+                        radioState !is RadioState.Ready -> RadioRequiredPanel(
+                            state = radioState,
+                            onAction = { showRadioDialog = true },
+                            onDismiss = onBack,
+                        )
+
                         else -> PairingPanel(
                             mode = pageMode,
                             displayName = displayName,
                             payload = payload,
-                            onAdd = vm::addFriend,
+                            onAdd = vm::scan,
                             showFootnote = false,
                             surface = false,
                         )
@@ -206,7 +210,7 @@ fun PairScreen(
         }
 
         // Thumb-reachable mode switch: bottom of the screen, full width, two segments.
-        if (loaded && !loadFailed) {
+        if (loaded && !loadFailed && radioState is RadioState.Ready) {
             PairModeSwitch(
                 mode = mode,
                 onSelect = { mode = it },
@@ -215,6 +219,14 @@ fun PairScreen(
                     .padding(top = 8.dp, bottom = 16.dp),
             )
         }
+    }
+
+    if (showRadioDialog && radioState !is RadioState.Ready) {
+        RadioIssueDialog(
+            state = radioState,
+            onDismiss = { showRadioDialog = false },
+            onRefresh = { container.radio.refresh() },
+        )
     }
 
     if (showLocalInfo) {
@@ -230,32 +242,6 @@ fun PairScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLocalInfo = false }) { Text("Got it") }
-            },
-            containerColor = SynaSurface,
-            titleContentColor = SynaTextHi,
-            textContentColor = SynaTextLo,
-        )
-    }
-
-    incoming?.let { request ->
-        AlertDialog(
-            onDismissRequest = vm::dismissIncoming,
-            title = { Text("Pair request") },
-            text = {
-                Text(
-                    "${request.displayName} wants to pair with you. " +
-                        "Accepting adds each other as contacts; it does not share your location.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { scope.launch { vm.accept(request) } }) {
-                    Text("Accept")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { scope.launch { vm.decline(request) } }) {
-                    Text("Decline")
-                }
             },
             containerColor = SynaSurface,
             titleContentColor = SynaTextHi,

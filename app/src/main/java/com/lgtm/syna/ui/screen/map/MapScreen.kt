@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +54,9 @@ import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.model.GeoFix
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.FriendPin
+import com.lgtm.syna.ui.components.RadioStatusIcon
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaMapView
@@ -87,8 +93,11 @@ fun MapTab(
     container: AppContainer,
     onOpenChat: (UUID) -> Unit,
     onOpenPair: () -> Unit,
+    radioState: RadioState,
+    onRadioClick: () -> Unit,
     trackRequest: UUID? = null,
     onTrackRequestConsumed: () -> Unit = {},
+    resetToMapKey: Int = 0,
     visible: Boolean = true,
 ) {
     val vm: MapViewModel = viewModel {
@@ -97,6 +106,7 @@ fun MapTab(
             container.location,
             container.heading,
             container.contacts,
+            container.chat,
             container.locations,
             observeFinder = container::observeFinder,
         )
@@ -114,12 +124,28 @@ fun MapTab(
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
     var emptyHintDismissed by rememberSaveable { mutableStateOf(false) }
     var showOfflineInfo by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var offlineTipDismissed by remember {
+        mutableStateOf(OfflineMapTipStore.isDismissed(context))
+    }
+    var dontShowOfflineTipAgain by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(visible, online, offlineTipDismissed) {
+        if (visible && online == false && !offlineTipDismissed) showOfflineInfo = true
+    }
+    LaunchedEffect(showOfflineInfo) {
+        if (showOfflineInfo) dontShowOfflineTipAgain = false
+    }
 
     LaunchedEffect(trackRequest) {
         if (trackRequest != null) {
             trackedFriendId = trackRequest.toString()
             onTrackRequestConsumed()
         }
+    }
+
+    LaunchedEffect(resetToMapKey) {
+        if (resetToMapKey > 0) trackedFriendId = null
     }
 
     BackHandler(enabled = visible && trackedFriendId != null) {
@@ -136,7 +162,7 @@ fun MapTab(
             peerState = peers[contact?.activePeerId] ?: PeerState.LOST,
             finder = remember(trackedId) { vm.finder(friendId) },
             pingStatus = pingStatus,
-            onPing = vm::ping,
+            onPing = { vm.ping(friendId) },
             onOpenChat = onOpenChat,
             onExit = { trackedFriendId = null },
         )
@@ -282,33 +308,83 @@ fun MapTab(
                 .padding(start = 16.dp, top = 12.dp),
         )
 
-        if (online == false) {
-            OfflineMapButton(
-                onClick = { showOfflineInfo = true },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 16.dp, top = 12.dp),
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(end = 20.dp, top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            RadioStatusIcon(
+                state = radioState,
+                connected = liveCount > 0,
+                onClick = onRadioClick,
             )
+            if (online == false) {
+                OfflineMapButton(onClick = { showOfflineInfo = true })
+            }
         }
     }
 
     if (showOfflineInfo) {
         AlertDialog(
-            onDismissRequest = { showOfflineInfo = false },
+            onDismissRequest = {
+                showOfflineInfo = false
+                dontShowOfflineTipAgain = false
+            },
             containerColor = SynaSurfaceHigh,
             title = { Text("Offline map", style = SynaType.Title, color = SynaTextHi) },
             text = {
-                Text(
-                    "Only areas you have already viewed are cached on this device. " +
-                        "Syna does not pre-download map packs, so panning to a new area " +
-                        "needs an internet connection.",
-                    style = SynaType.Body,
-                    color = SynaTextLo,
-                )
+                Column {
+                    Text(
+                        "Only areas you have already viewed are cached on this device. " +
+                            "Syna does not pre-download map packs, so panning to a new area " +
+                            "needs an internet connection.",
+                        style = SynaType.Body,
+                        color = SynaTextLo,
+                    )
+                    if (!offlineTipDismissed) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    dontShowOfflineTipAgain = !dontShowOfflineTipAgain
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = dontShowOfflineTipAgain,
+                                onCheckedChange = { dontShowOfflineTipAgain = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = SynaGlowBright,
+                                    uncheckedColor = SynaTextLo,
+                                    checkmarkColor = SynaOnBrightTeal,
+                                ),
+                            )
+                            Text(
+                                text = "Never show again",
+                                style = SynaType.Body,
+                                color = SynaTextHi,
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = { showOfflineInfo = false }) {
+                TextButton(
+                    onClick = {
+                        if (dontShowOfflineTipAgain) {
+                            OfflineMapTipStore.dismiss(context)
+                            offlineTipDismissed = true
+                        }
+                        showOfflineInfo = false
+                        dontShowOfflineTipAgain = false
+                    },
+                ) {
                     Text("Got it", color = SynaGlowBright)
                 }
             },
@@ -380,7 +456,7 @@ internal fun NearbyChip(
                 .background(if (empty) SynaLost else SynaTealMuted, CircleShape),
         )
         Text(
-            text = if (empty) "No nearby nodes" else "Nearby · $liveCount",
+            text = if (empty) "No nearby nodes" else "$liveCount nearby",
             style = SynaType.Caption,
             color = SynaTextLo,
             maxLines = 1,
@@ -564,7 +640,11 @@ private fun SelectedPeerDrawer(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             DrawerAction(
                 label = "Track",
                 container = SynaGlowBright,
@@ -572,13 +652,10 @@ private fun SelectedPeerDrawer(
                 weight = 1f,
                 onClick = onTrack,
             )
-            DrawerAction(
+            DrawerIconAction(
+                kind = SynaGlyphKind.Chat,
                 label = "Chat",
-                container = SynaSurface,
-                content = SynaTextHi,
-                weight = 1f,
                 onClick = onChat,
-                border = true,
             )
         }
     }
@@ -594,7 +671,7 @@ private fun DrawerStat(
         Text(text = label, style = SynaType.Caption, color = SynaTextLo, maxLines = 1)
         Text(
             text = value,
-            style = SynaType.MonoMeta.copy(fontSize = 14.sp),
+            style = SynaType.Label.copy(fontSize = 14.sp),
             color = SynaTextHi,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -614,6 +691,27 @@ private fun stateLabel(state: PeerState): String = when (state) {
     PeerState.DISCOVERED -> "Connecting"
     PeerState.LOST -> "Lost"
     PeerState.NOT_MUTUAL -> "Not mutual"
+}
+
+@Composable
+private fun DrawerIconAction(
+    kind: SynaGlyphKind,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(shape)
+            .background(SynaSurface)
+            .border(1.dp, SynaHairlineSoft, shape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        SynaGlyph(kind, size = 20.dp, tint = SynaTextHi)
+    }
 }
 
 @Composable

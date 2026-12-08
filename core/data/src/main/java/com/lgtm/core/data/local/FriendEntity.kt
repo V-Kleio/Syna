@@ -11,6 +11,7 @@ internal data class FriendEntity(
     @ColumnInfo(name = "peer_id") val peerId: String,
     @ColumnInfo(name = "public_key_der") val publicKeyDer: ByteArray,
     @ColumnInfo(name = "display_name") val displayName: String,
+    @ColumnInfo(name = "original_display_name", defaultValue = "''") val originalDisplayName: String,
     @ColumnInfo(name = "added_at_ms") val addedAtMs: Long,
     @ColumnInfo(name = "pairing_state", defaultValue = "'MUTUAL'") val pairingState: String = "MUTUAL",
 )

@@ -141,7 +141,12 @@ class FakeSynaNetwork(
 
     override fun setPairingActive(enabled: Boolean) = Unit
 
+    /** Last display name carried by an outgoing pairing request, for tests. */
+    var lastRequestedName: String? = null
+        private set
+
     override suspend fun requestPairing(to: PeerId, displayName: String): SendResult {
+        lastRequestedName = displayName
         if (_status.value != NetworkStatus.Running) return SendResult.NotConnected
         return SendResult.Sent.also {
             scope.launch {
@@ -154,6 +159,8 @@ class FakeSynaNetwork(
     override suspend fun acceptPairing(to: PeerId, nonce: String): SendResult = SendResult.Sent
 
     override suspend fun declinePairing(to: PeerId, nonce: String): SendResult = SendResult.Sent
+
+    override suspend fun cancelPairing(to: PeerId): SendResult = SendResult.Sent
 
     override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
         _peers.value.filterValues { it == PeerState.SECURED }.mapValues {

@@ -11,7 +11,7 @@ The project is an Android client built with Kotlin and Jetpack Compose. It is a 
 - **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name.
 - **Mutual QR pairing.** A scan creates a pending contact and sends a signed pairing request. The contact becomes usable only after the other phone explicitly accepts; a one-sided scan never appears as connected.
 - **Nearby map.** Friends' last known locations appear on a MapLibre map with distance and bearing. Track mode follows one friend and shows a heading-aware arrow.
-- **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file. The composer supports multiline text, separate file attach and press-and-hold voice notes.
+- **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file. The composer supports multiline text, separate file attach and tap-to-record voice notes.
 - **Full-history and per-chat search.** Search runs over all locally stored messages, groups hits by chat, and opens the chat at the matched message. Results load 30 at a time while scrolling. Each conversation also has a local search field.
 - **File attachments.** Photos, audio and documents can be attached to a message. Files are sent in 32 KiB chunks, checked with SHA-256, and confirmed with a receiver receipt. Up to five files can share one message.
 - **Location on the map.** Location sharing is the single source of live location. The chat keeps no fixed location card and no separate one-shot broadcast action.
@@ -85,6 +85,14 @@ Install it on a connected device or emulator:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For pairing diagnostics, use Android Studio Logcat or:
+
+```bash
+adb logcat -s SynaPairing:D SynaNetwork:D
+```
+
+The `SynaPairing` lines show whether the request was queued or sent, and whether the peer accepted, declined or cancelled. A missing `pairing request received` line on the other phone means the request did not reach its transport, not that the dialog failed.
+
 For a command-line build outside Android Studio, set `ANDROID_HOME` or create `local.properties` with:
 
 ```properties
@@ -148,7 +156,7 @@ Syna asks for permissions only when the related screen needs them.
 | Precise and approximate location | Show the user and friends on the map and compute distance and bearing |
 | Notifications | Show incoming messages and the location-sharing foreground service |
 | Camera | Scan a pairing QR code. Optional; the rest of the app works without it |
-| Microphone | Record press-and-hold voice notes. Requested only when the microphone button is used |
+| Microphone | Record tap-to-record voice notes. Requested only when the microphone button is used |
 
 ## Limits and known gaps
 
@@ -158,7 +166,7 @@ Syna asks for permissions only when the related screen needs them.
 - **Offline maps are partial.** Only map areas previously viewed on that device are cached.
 - **Chat is direct only.** There are no group conversations or server-side history.
 - **Search uses SQLite `LIKE`.** It is sufficient for the current message volume; FTS would be the next step if history grows to tens of thousands of messages.
-- **Mutual pairing needs two phones.** The signed request, accept and decline frames are covered by local tests and `LoopbackTransport`, but a real two-phone request/accept has not been field-tested. The temporary unknown-endpoint path exists only while the pairing screen is open.
+- **Mutual pairing needs two phones.** The signed request, accept, decline and cancel frames are covered by local tests and `LoopbackTransport`, but a real two-phone request/accept has not been field-tested. The temporary unknown-endpoint path is active while the unlocked app is open, so a request can arrive off the pairing screen; unknown sessions still accept pairing frames only.
 - **Voice notes need a real microphone.** The recorder writes m4a/`audio/mp4` through the existing attachment pipeline. Recording, playback and the 60 s limit still need a physical-device pass.
 - **Location is map-only.** A friend with sharing off is shown as stale or off, not as a live fix. There is no chat location event model.
 - **Chat ordering uses local receipt time.** `created_at_ms` is the sort key and the visible time; the sender clock is retained only as metadata.
@@ -172,3 +180,4 @@ Syna asks for permissions only when the related screen needs them.
 - Surfaces are flat and mostly borderless. Teal is reserved for state and action, not decoration.
 - Touch targets and the floating navigation pill are sized for one-handed use.
 - The debug build exposes a state gallery for UI review; release builds do not show the entry point.
+- The debug gallery also has an interactive mock chat with one in-memory contact, seeded messages and simulated delivery ticks. It does not use Room, Bluetooth or a second phone.

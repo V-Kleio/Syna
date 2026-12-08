@@ -53,6 +53,7 @@ internal sealed interface WireMessage {
     data class PairRequest(val displayName: String, val nonce: String, val expiresAt: Long) : WireMessage
     data class PairAccept(val nonce: String) : WireMessage
     data class PairDecline(val nonce: String) : WireMessage
+    data class PairCancel(val nonce: String) : WireMessage
     data class Ack(val id: String) : WireMessage
     data object Ping : WireMessage
 }
@@ -137,6 +138,7 @@ internal object WireCodec {
             )
             is WireMessage.PairAccept -> withKind("pacc", PairNonceBody.serializer(), PairNonceBody(message.nonce))
             is WireMessage.PairDecline -> withKind("pdec", PairNonceBody.serializer(), PairNonceBody(message.nonce))
+            is WireMessage.PairCancel -> withKind("pcancel", PairNonceBody.serializer(), PairNonceBody(message.nonce))
             WireMessage.Ping -> buildJsonObject { put("k", JsonPrimitive("ping")) }
         }
         return obj.toString().encodeToByteArray()
@@ -174,6 +176,7 @@ internal object WireCodec {
                 }
                 "pacc" -> WireMessage.PairAccept(json.decodeFromJsonElement(PairNonceBody.serializer(), obj).nonce)
                 "pdec" -> WireMessage.PairDecline(json.decodeFromJsonElement(PairNonceBody.serializer(), obj).nonce)
+                "pcancel" -> WireMessage.PairCancel(json.decodeFromJsonElement(PairNonceBody.serializer(), obj).nonce)
                 "ack" -> WireMessage.Ack(json.decodeFromJsonElement(AckBody.serializer(), obj).id)
                 "ping" -> WireMessage.Ping
                 else -> return Decoded.UnknownKind(kind)
@@ -214,6 +217,7 @@ internal object WireCodec {
                 validNonce(message.nonce) && message.expiresAt > 0L
         is WireMessage.PairAccept -> validNonce(message.nonce)
         is WireMessage.PairDecline -> validNonce(message.nonce)
+        is WireMessage.PairCancel -> validNonce(message.nonce)
         is WireMessage.Ack -> validId(message.id)
         WireMessage.Ping -> true
     }
@@ -247,6 +251,6 @@ internal fun WireMessage.toIncoming(from: PeerId): Incoming? = when (this) {
     is WireMessage.AttachmentReceipt -> Incoming.AttachmentReceipt(
         from, attachmentId, messageId, ok, reason,
     )
-    is WireMessage.PairRequest, is WireMessage.PairAccept, is WireMessage.PairDecline -> null
+    is WireMessage.PairRequest, is WireMessage.PairAccept, is WireMessage.PairDecline, is WireMessage.PairCancel -> null
     is WireMessage.Ack, WireMessage.Ping -> null
 }

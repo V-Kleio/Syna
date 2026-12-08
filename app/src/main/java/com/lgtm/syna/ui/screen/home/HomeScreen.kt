@@ -66,10 +66,14 @@ import com.lgtm.core.data.model.FriendContact
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.FloatingNavItem
 import com.lgtm.syna.ui.components.FloatingNavPill
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
+import com.lgtm.syna.ui.components.RadioIssueDialog
+import com.lgtm.syna.ui.components.RadioStatusIcon
+import com.lgtm.syna.ui.components.RadioStatusRow
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaState
@@ -137,8 +141,32 @@ fun HomeScreen(
     }
 
     val status by vm.status.collectAsStateWithLifecycle()
+    val radioState by container.radio.state.collectAsStateWithLifecycle()
     val bannerIssue = statusIssue(status)
     var dismissedIssue by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRadioDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingPairMode by rememberSaveable { mutableStateOf<String?>(null) }
+    var mapResetKey by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(radioState) {
+        if (radioState is RadioState.Ready) {
+            showRadioDialog = false
+            val mode = pendingPairMode
+            if (mode != null) {
+                pendingPairMode = null
+                onOpenPair(mode)
+            }
+        }
+    }
+
+    fun requestPair(mode: String) {
+        if (radioState is RadioState.Ready) {
+            onOpenPair(mode)
+        } else {
+            pendingPairMode = mode
+            showRadioDialog = true
+        }
+    }
 
     // A cross-screen "Track on map" request always lands on the Map tab; MapTab
     // then owns the friend and consumes the request.
@@ -164,9 +192,12 @@ fun HomeScreen(
                 MapTab(
                     container = container,
                     onOpenChat = onOpenChat,
-                    onOpenPair = { onOpenPair("show") },
+                    onOpenPair = { requestPair("show") },
+                    radioState = radioState,
+                    onRadioClick = { showRadioDialog = true },
                     trackRequest = trackRequest,
                     onTrackRequestConsumed = onTrackRequestConsumed,
+                    resetToMapKey = mapResetKey,
                     visible = tab == HomeTab.MAP,
                 )
             }
@@ -192,8 +223,10 @@ fun HomeScreen(
             HomeTab.CHATS -> Box(Modifier.fillMaxSize().background(SynaBg)) {
                 ChatsTab(
                     vm = vm,
+                    radioState = radioState,
+                    onRadioClick = { showRadioDialog = true },
                     onOpenChat = onOpenChat,
-                    onOpenPair = onOpenPair,
+                    onOpenPair = { requestPair(it) },
                     onOpenSearch = onOpenSearch,
                 )
             }
@@ -204,8 +237,10 @@ fun HomeScreen(
                     displayName = displayName,
                     onNameChange = onNameChange,
                     onOpenSettings = onOpenSettings,
-                    onOpenPair = { onOpenPair("show") },
+                    onOpenPair = { requestPair("show") },
                     onCreateIdentity = onCreateIdentity,
+                    radioState = radioState,
+                    onRadioClick = { showRadioDialog = true },
                 )
             }
         }
@@ -221,10 +256,24 @@ fun HomeScreen(
             )
         }
 
+        if (showRadioDialog && radioState !is RadioState.Ready) {
+            RadioIssueDialog(
+                state = radioState,
+                onDismiss = {
+                    showRadioDialog = false
+                    pendingPairMode = null
+                },
+                onRefresh = { container.radio.refresh() },
+            )
+        }
+
         FloatingNavPill(
             items = HomeTab.entries.map { FloatingNavItem(it.label, it.glyph) },
             selectedIndex = tabIndex,
-            onSelect = { tabIndex = it },
+            onSelect = { index ->
+                if (index == HomeTab.MAP.ordinal) mapResetKey++
+                tabIndex = index
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -235,13 +284,10 @@ fun HomeScreen(
 
 /** Only real radio problems earn a banner; Running/Stopped stays quiet. */
 private fun statusIssue(status: NetworkStatus): String? = when (status) {
-    is NetworkStatus.MissingPermissions ->
-        "Nearby permissions are missing. Enable them to reach nearby nodes."
-    NetworkStatus.BluetoothOff ->
-        "Bluetooth is off. Turn it on to reach nearby nodes."
     is NetworkStatus.Failed ->
         "The radio failed to start. ${status.reason}"
-    NetworkStatus.Running, NetworkStatus.Stopped -> null
+    NetworkStatus.Running, NetworkStatus.Stopped, NetworkStatus.BluetoothOff,
+    is NetworkStatus.MissingPermissions -> null
 }
 
 @Composable
@@ -334,6 +380,8 @@ private fun presenceStyle(state: PeerState): PresenceStyle = when (state) {
 @Composable
 private fun ChatsTab(
     vm: HomeViewModel,
+    radioState: RadioState,
+    onRadioClick: () -> Unit,
     onOpenChat: (UUID) -> Unit,
     onOpenPair: (String) -> Unit,
     onOpenSearch: (String) -> Unit,
@@ -343,6 +391,7 @@ private fun ChatsTab(
     val friends by vm.friends.collectAsStateWithLifecycle()
     val locations by vm.locations.collectAsStateWithLifecycle()
     val myLocation by vm.myLocation.collectAsStateWithLifecycle()
+    val connected = peers.values.any { it == PeerState.SECURED }
 
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -375,6 +424,9 @@ private fun ChatsTab(
             ChatsHeader(
                 searchOpen = false,
                 searchEnabled = false,
+                radioState = radioState,
+                radioConnected = connected,
+                onRadioClick = onRadioClick,
                 onSearchToggle = {},
             )
             NoContactsState(
@@ -389,6 +441,9 @@ private fun ChatsTab(
     Column(Modifier.fillMaxSize()) {
         ChatsHeader(
             searchOpen = false,
+            radioState = radioState,
+            radioConnected = connected,
+            onRadioClick = onRadioClick,
             onSearchToggle = { onOpenSearch("") },
         )
         if (searchOpen) {
@@ -460,6 +515,9 @@ private fun ChatsTab(
 private fun ChatsHeader(
     searchOpen: Boolean,
     searchEnabled: Boolean = true,
+    radioState: RadioState,
+    radioConnected: Boolean,
+    onRadioClick: () -> Unit,
     onSearchToggle: () -> Unit,
 ) {
     Column(
@@ -477,6 +535,11 @@ private fun ChatsHeader(
                 modifier = Modifier.weight(1f),
                 style = SynaType.LargeTitle,
                 color = SynaTextHi,
+            )
+            RadioStatusIcon(
+                state = radioState,
+                connected = radioConnected,
+                onClick = onRadioClick,
             )
             if (searchEnabled) {
                 Box(
@@ -496,6 +559,9 @@ private fun ChatsHeader(
                     )
                 }
             }
+        }
+        if (radioState !is RadioState.Ready) {
+            RadioStatusRow(state = radioState, onClick = onRadioClick)
         }
     }
 }
@@ -702,18 +768,18 @@ internal fun ChatRow(
                 )
                 Text(
                     text = distanceMeters?.let { Format.distance(it) } ?: "—",
-                    style = SynaType.MonoMeta,
+                    style = SynaType.Caption,
                     color = SynaTextLo.copy(alpha = 0.7f * contentAlpha),
                     maxLines = 1,
                 )
                 Text(
                     text = "·",
-                    style = SynaType.MonoMeta,
+                    style = SynaType.Caption,
                     color = SynaTextLo.copy(alpha = contentAlpha),
                 )
                 Text(
                     text = timeLabel,
-                    style = SynaType.MonoMeta,
+                    style = SynaType.Caption,
                     color = SynaTextLo.copy(alpha = (if (lost) 0.6f else 0.8f) * contentAlpha),
                     maxLines = 1,
                 )
@@ -749,7 +815,7 @@ internal fun NoContactsState(
         SynaState(
             kind = SynaStateKind.Empty,
             title = "No contacts yet",
-            body = "Pair with someone nearby using a QR code. Messages and location stay peer-to-peer.",
+            body = "Pair with someone nearby to start a private chat.",
             actionLabel = "Scan their QR",
             onAction = onScanQr,
             secondaryActionLabel = "Show my QR",
@@ -794,20 +860,18 @@ private fun PairingFab(
             val menuShape = RoundedCornerShape(20.dp)
             Column(
                 Modifier
-                    .width(260.dp)
+                    .width(208.dp)
                     .clip(menuShape)
                     .background(SynaSurfaceHigh),
             ) {
                 FabAction(
                     title = "Scan a friend's QR",
-                    subtitle = "Camera unavailable · paste a code",
                     kind = SynaGlyphKind.Scan,
                     onClick = onScanQr,
                 )
                 Box(Modifier.fillMaxWidth().height(1.dp).background(SynaHairlineSoft))
                 FabAction(
                     title = "Show my QR",
-                    subtitle = "Your code, ready to copy",
                     kind = SynaGlyphKind.Qr,
                     onClick = onShowMyQr,
                 )
@@ -847,7 +911,6 @@ private fun PairingFab(
 @Composable
 private fun FabAction(
     title: String,
-    subtitle: String,
     kind: SynaGlyphKind,
     onClick: () -> Unit,
 ) {
@@ -855,7 +918,7 @@ private fun FabAction(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -864,12 +927,6 @@ private fun FabAction(
                 text = title,
                 style = SynaType.Label,
                 color = SynaTextHi,
-                textAlign = TextAlign.End,
-            )
-            Text(
-                text = subtitle,
-                style = SynaType.Caption,
-                color = SynaTextLo,
                 textAlign = TextAlign.End,
             )
         }

@@ -75,6 +75,18 @@ class FakeContactRepository(
         }
     }
 
+    override suspend fun restoreFriendName(friendId: UUID) {
+        contacts.update { list ->
+            list.map {
+                if (it.friend.friendId == friendId) {
+                    it.copy(friend = it.friend.copy(displayName = it.friend.originalDisplayName))
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
     override suspend fun deleteFriend(friendId: UUID) {
         contacts.update { list -> list.filterNot { it.friend.friendId == friendId } }
     }

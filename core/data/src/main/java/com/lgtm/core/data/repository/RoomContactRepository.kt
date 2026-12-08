@@ -73,12 +73,13 @@ internal class RoomContactRepository(
                 existing.toFriend()
             } else {
                 val row = FriendEntity(
-                    UUID.randomUUID().toString(),
-                    peerId,
-                    key,
-                    invite.displayName,
-                    System.currentTimeMillis(),
-                    PairingState.PENDING_OUT.name,
+                    friendId = UUID.randomUUID().toString(),
+                    peerId = peerId,
+                    publicKeyDer = key,
+                    displayName = invite.displayName,
+                    originalDisplayName = invite.displayName,
+                    addedAtMs = System.currentTimeMillis(),
+                    pairingState = PairingState.PENDING_OUT.name,
                 )
                 dao.insert(row)
                 row.toFriend()
@@ -98,6 +99,7 @@ internal class RoomContactRepository(
                         dao.setPairingState(peerId, PairingState.PENDING_IN.name)
                         existing.copy(
                             displayName = displayName.take(64),
+                            originalDisplayName = displayName.take(64),
                             pairingState = PairingState.PENDING_IN.name,
                         ).toFriend()
                     } else {
@@ -105,12 +107,13 @@ internal class RoomContactRepository(
                     }
                 } else {
                     val row = FriendEntity(
-                        UUID.randomUUID().toString(),
-                        peerId,
-                        key,
-                        displayName.take(64),
-                        System.currentTimeMillis(),
-                        PairingState.PENDING_IN.name,
+                        friendId = UUID.randomUUID().toString(),
+                        peerId = peerId,
+                        publicKeyDer = key,
+                        displayName = displayName.take(64),
+                        originalDisplayName = displayName.take(64),
+                        addedAtMs = System.currentTimeMillis(),
+                        pairingState = PairingState.PENDING_IN.name,
                     )
                     dao.insert(row)
                     row.toFriend()
@@ -126,15 +129,20 @@ internal class RoomContactRepository(
         check(dao.rename(friendId.toString(), validatedName(displayName)) == 1) { "Contact does not exist" }
     }
 
+    override suspend fun restoreFriendName(friendId: UUID) = profile.whileUnlocked {
+        check(dao.restoreOriginalName(friendId.toString()) == 1) { "Contact does not exist" }
+    }
+
     override suspend fun deleteFriend(friendId: UUID) = profile.whileUnlocked {
         dao.delete(friendId.toString())
     }
 
     private fun FriendEntity.toFriend() = Friend(
-        UUID.fromString(friendId),
-        displayName,
-        addedAtMs,
-        runCatching { PairingState.valueOf(pairingState) }.getOrDefault(PairingState.MUTUAL),
+        friendId = UUID.fromString(friendId),
+        displayName = displayName,
+        originalDisplayName = originalDisplayName,
+        addedAtMs = addedAtMs,
+        pairingState = runCatching { PairingState.valueOf(pairingState) }.getOrDefault(PairingState.MUTUAL),
     )
     private fun FriendEntity.toContact() = FriendContact(toFriend(), PeerId(peerId))
 }

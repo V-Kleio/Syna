@@ -19,6 +19,9 @@ import com.lgtm.core.sensors.LocationSource
 import com.lgtm.core.sensors.RotationHeadingSource
 import com.lgtm.syna.di.SafeHeadingSource
 import com.lgtm.syna.di.SafeLocationSource
+import com.lgtm.syna.pairing.PairingCoordinator
+import com.lgtm.syna.radio.RadioState
+import com.lgtm.syna.radio.RadioStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,6 +60,19 @@ class AppContainer(context: Context) {
 
     val identity: IdentityManager = SynaNetworks.identityManager()
     val network: SynaNetwork = SynaNetworks.network(appContext)
+
+    /** Live Bluetooth readiness for Home and the pairing screens. */
+    val radio: RadioStatus = RadioStatus(appContext)
+
+    /** One paired-request state machine shared by every screen and the app overlay. */
+    val pairing: PairingCoordinator = PairingCoordinator(
+        profile = profile,
+        contacts = contacts,
+        network = network,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        radioReady = { radio.state.value is RadioState.Ready },
+        log = { message -> android.util.Log.d("SynaPairing", message) },
+    )
 
     /** Distance and screen-relative direction to a contact, driven by the live finder. */
     fun observeFinder(friendId: UUID): Flow<FriendFinderState> =

@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaTextHi
-import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 import kotlinx.coroutines.delay
 
@@ -138,12 +137,6 @@ fun LaunchScreen(
                 },
             ) {
                 Text(
-                    text = "Welcome to",
-                    style = SynaType.Caption,
-                    color = SynaTextLo,
-                    letterSpacing = 1.2.sp,
-                )
-                Text(
                     text = "Syna",
                     style = SynaType.LargeTitle.copy(
                         fontSize = 40.sp,
@@ -152,12 +145,6 @@ fun LaunchScreen(
                         letterSpacing = (-0.8).sp,
                     ),
                     color = SynaTextHi,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Nearby, private.",
-                    style = SynaType.Caption,
-                    color = SynaTextLo,
                 )
             }
         }
