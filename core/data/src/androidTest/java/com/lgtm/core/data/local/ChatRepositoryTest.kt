@@ -542,6 +542,7 @@ class ChatRepositoryTest {
         override suspend fun requestPairing(to: PeerId, displayName: String): SendResult = SendResult.NotConnected
         override suspend fun acceptPairing(to: PeerId, nonce: String): SendResult = SendResult.NotConnected
         override suspend fun declinePairing(to: PeerId, nonce: String): SendResult = SendResult.NotConnected
+        override suspend fun cancelPairing(to: PeerId): SendResult = SendResult.NotConnected
 
         override fun setLocationSharing(enabled: Boolean) { locationSharing.value = enabled }
     }

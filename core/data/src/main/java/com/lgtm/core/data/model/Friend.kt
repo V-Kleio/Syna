@@ -18,6 +18,7 @@ enum class PairingState {
 data class Friend(
     val friendId: UUID,
     val displayName: String,
+    val originalDisplayName: String = displayName,
     val addedAtMs: Long,
     val pairingState: PairingState = PairingState.MUTUAL,
 )

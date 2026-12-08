@@ -12,14 +12,16 @@ import com.lgtm.core.network.api.PeerState
 import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Identity and live state for one saved contact. Contact data comes from the
@@ -27,7 +29,7 @@ import kotlinx.coroutines.flow.stateIn
  * network and last-known location repository.
  */
 class PeerDetailsViewModel(
-    contacts: ContactRepository,
+    private val contacts: ContactRepository,
     network: SynaNetwork,
     locations: LastKnownLocationRepository,
     location: LocationSource,
@@ -42,8 +44,56 @@ class PeerDetailsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Null when this peer is not in the local contact list. */
-    val friend: StateFlow<FriendContact?> = flow { emit(contacts.findByActivePeerId(peerId)) }
+    val friend: StateFlow<FriendContact?> = contacts.observeContacts()
+        .map { list -> list.firstOrNull { it.activePeerId == peerId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _operationError = MutableStateFlow<String?>(null)
+    val operationError: StateFlow<String?> = _operationError.asStateFlow()
+
+    fun renameFriend(name: String, onResult: (Boolean) -> Unit = {}) {
+        val friendId = friend.value?.friend?.friendId ?: return
+        viewModelScope.launch {
+            _operationError.value = null
+            runCatching { contacts.renameFriend(friendId, name.trim()) }
+                .onSuccess { onResult(true) }
+                .onFailure { failure ->
+                    _operationError.value = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not rename this contact"
+                    onResult(false)
+                }
+        }
+    }
+
+    fun clearOperationError() {
+        _operationError.value = null
+    }
+
+    /** Removes the local contact and its chat data; the peer is never notified. */
+    fun removeFriend(onDone: () -> Unit) {
+        val friendId = friend.value?.friend?.friendId ?: return
+        viewModelScope.launch {
+            _operationError.value = null
+            runCatching { contacts.deleteFriend(friendId) }
+                .onSuccess { onDone() }
+                .onFailure { failure ->
+                    _operationError.value = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not remove this contact"
+                }
+        }
+    }
+
+    fun restoreOriginalName() {
+        val friendId = friend.value?.friend?.friendId ?: return
+        viewModelScope.launch {
+            _operationError.value = null
+            runCatching { contacts.restoreFriendName(friendId) }
+                .onFailure { failure ->
+                    _operationError.value = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not restore the original name"
+                }
+        }
+    }
 
     /** The contact's most recent saved fix, once the contact resolves. */
     @OptIn(ExperimentalCoroutinesApi::class)

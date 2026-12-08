@@ -27,6 +27,9 @@ interface ContactRepository {
 
     suspend fun renameFriend(friendId: UUID, displayName: String)
 
+    /** Restores the name stored when the contact was first paired. */
+    suspend fun restoreFriendName(friendId: UUID)
+
     /** Deletes the local contact and removes its identity from the trust store. */
     suspend fun deleteFriend(friendId: UUID)
 }

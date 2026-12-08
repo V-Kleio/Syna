@@ -25,6 +25,9 @@ internal interface FriendDao {
     @Query("UPDATE friends SET display_name = :name WHERE friend_id = :friendId")
     suspend fun rename(friendId: String, name: String): Int
 
+    @Query("UPDATE friends SET display_name = original_display_name WHERE friend_id = :friendId")
+    suspend fun restoreOriginalName(friendId: String): Int
+
     @Query("UPDATE friends SET pairing_state = :state WHERE peer_id = :peerId")
     suspend fun setPairingState(peerId: String, state: String): Int
 
