@@ -1,8 +1,10 @@
 package com.lgtm.syna.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +25,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,7 +45,6 @@ import com.lgtm.syna.ui.theme.SynaBubbleMine
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
 import com.lgtm.syna.ui.theme.SynaSurface
-import com.lgtm.syna.ui.theme.SynaSurfaceHigh
 import com.lgtm.syna.ui.theme.SynaTextHi
 import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaTextMine
@@ -74,7 +78,11 @@ fun ChatBubble(
     attachments: List<Attachment> = emptyList(),
     onAttachmentClick: ((Attachment) -> Unit)? = null,
     audioPlayingId: UUID? = null,
+    audioIsPlaying: Boolean = false,
     audioProgress: Float = 0f,
+    audioPositionMs: Long = 0L,
+    audioDurationMs: Long = 0L,
+    onAudioSeek: ((Float) -> Unit)? = null,
     onAudioToggle: ((Attachment) -> Unit)? = null,
 ) {
     val bubbleShape = if (fromMe) {
@@ -128,14 +136,20 @@ fun ChatBubble(
                     attachments.forEachIndexed { index, attachment ->
                         AttachmentRow(
                             attachment = attachment,
+                            fromMe = fromMe,
                             onOpen = onAttachmentClick?.let { click -> { click(attachment) } },
-                            audioPlaying = attachment.id == audioPlayingId,
+                            audioActive = attachment.id == audioPlayingId,
+                            audioPlaying = attachment.id == audioPlayingId && audioIsPlaying,
                             audioProgress = if (attachment.id == audioPlayingId) audioProgress else 0f,
+                            audioPositionMs = if (attachment.id == audioPlayingId) audioPositionMs else 0L,
+                            audioDurationMs = if (attachment.id == audioPlayingId) audioDurationMs else 0L,
+                            onAudioSeek = onAudioSeek,
                             onAudioToggle = onAudioToggle?.let { toggle -> { toggle(attachment) } },
                         )
                         if (index != attachments.lastIndex) Spacer(Modifier.height(4.dp))
                     }
                     if (text.isNotEmpty()) {
+                        if (attachments.isNotEmpty()) Spacer(Modifier.height(4.dp))
                         Text(
                             text = text,
                             fontSize = 15.sp,
@@ -187,9 +201,14 @@ fun ChatBubble(
 @Composable
 private fun AttachmentRow(
     attachment: Attachment,
+    fromMe: Boolean,
     onOpen: (() -> Unit)?,
+    audioActive: Boolean,
     audioPlaying: Boolean,
     audioProgress: Float,
+    audioPositionMs: Long,
+    audioDurationMs: Long,
+    onAudioSeek: ((Float) -> Unit)?,
     onAudioToggle: (() -> Unit)?,
 ) {
     val openable = onOpen != null &&
@@ -197,79 +216,69 @@ private fun AttachmentRow(
             attachment.status == AttachmentStatus.RECEIVED)
     val audio = attachment.kind == AttachmentKind.AUDIO && onAudioToggle != null && openable
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SynaSurfaceHigh)
-            .clickable(enabled = audio || openable) {
-                if (audio) onAudioToggle?.invoke() else onOpen?.invoke()
-            }
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(SynaSurface),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (audio) {
-                    SynaGlyph(
-                        kind = if (audioPlaying) SynaGlyphKind.Pause else SynaGlyphKind.Play,
-                        size = 18.dp,
-                        tint = SynaGlowBright,
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = audio || openable) {
+                    (if (audio) onAudioToggle else onOpen)?.invoke()
+                }
+                .padding(vertical = 5.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (audio) {
+                        SynaGlyph(
+                            kind = if (audioPlaying) SynaGlyphKind.Pause else SynaGlyphKind.Play,
+                            size = 18.dp,
+                            tint = SynaGlowBright,
+                        )
+                    } else {
+                        SynaGlyph(
+                            kind = when (attachment.kind) {
+                                AttachmentKind.PHOTO -> SynaGlyphKind.Folder
+                                AttachmentKind.AUDIO -> SynaGlyphKind.Volume
+                                AttachmentKind.DOCUMENT -> SynaGlyphKind.Attach
+                            },
+                            size = 18.dp,
+                            tint = SynaGlowBright,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = attachment.fileName,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        color = if (fromMe) SynaTextMine else SynaTextHi,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    SynaGlyph(
-                        kind = when (attachment.kind) {
-                            AttachmentKind.PHOTO -> SynaGlyphKind.Folder
-                            AttachmentKind.AUDIO -> SynaGlyphKind.Volume
-                            AttachmentKind.DOCUMENT -> SynaGlyphKind.Attach
-                        },
-                        size = 18.dp,
-                        tint = SynaGlowBright,
+                    Text(
+                        text = attachmentCaption(attachment),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = SynaTextLo,
+                        maxLines = 2,
                     )
                 }
             }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = attachment.fileName,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    color = SynaTextHi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = attachmentCaption(attachment),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = SynaTextLo,
-                    maxLines = 2,
-                )
-            }
-            if (openable) {
-                SynaGlyph(SynaGlyphKind.ChevronRight, size = 16.dp, tint = SynaTextLo)
-            }
         }
-        if (audio && audioPlaying) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(SynaHairlineSoft),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(audioProgress.coerceIn(0f, 1f))
-                        .height(3.dp)
-                        .background(SynaGlowBright),
-                )
-            }
+
+        if (audio && audioActive && onAudioSeek != null) {
+            AudioSeekBar(
+                progress = audioProgress,
+                positionMs = audioPositionMs,
+                durationMs = audioDurationMs,
+                onSeek = onAudioSeek,
+            )
         } else if ((attachment.status == AttachmentStatus.PENDING || attachment.status == AttachmentStatus.RECEIVING) &&
             attachment.progress > 0f
         ) {
@@ -289,6 +298,85 @@ private fun AttachmentRow(
             }
         }
     }
+}
+
+@Composable
+private fun AudioSeekBar(
+    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Float) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AudioSeekTrack(
+            progress = progress,
+            onSeek = onSeek,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "${audioTime(positionMs)} / ${audioTime(durationMs)}",
+            style = SynaType.Caption,
+            color = SynaTextLo,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun AudioSeekTrack(
+    progress: Float,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier
+            .height(18.dp)
+            .pointerInput(onSeek) {
+                detectTapGestures { offset ->
+                    if (size.width > 0) onSeek((offset.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(onSeek) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    if (size.width > 0) onSeek((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .semantics { contentDescription = "Seek audio" },
+    ) {
+        val y = size.height / 2f
+        val x = size.width * progress.coerceIn(0f, 1f)
+        drawLine(
+            color = SynaHairlineSoft,
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        if (x > 0f) {
+            drawLine(
+                color = SynaGlowBright,
+                start = Offset(0f, y),
+                end = Offset(x, y),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+        drawCircle(
+            color = SynaGlowBright,
+            radius = 4.dp.toPx(),
+            center = Offset(x, y),
+        )
+    }
+}
+
+private fun audioTime(ms: Long): String {
+    val seconds = (ms / 1000L).coerceAtLeast(0L)
+    return String.format(java.util.Locale.US, "%d:%02d", seconds / 60L, seconds % 60L)
 }
 
 private fun attachmentCaption(attachment: Attachment): String {

@@ -14,13 +14,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,14 +38,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +65,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -108,6 +112,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -129,11 +134,36 @@ fun ChatScreen(
             friendId,
         )
     }
+    ChatScreenContent(
+        vm = vm,
+        friendId = friendId,
+        initialMessageId = initialMessageId,
+        onBack = onBack,
+        onTrack = onTrack,
+        onOpenPeerDetails = onOpenPeerDetails,
+    )
+}
+
+/**
+ * The real chat UI with an already-created view model. Production uses [ChatScreen];
+ * the debug mock chat supplies in-memory repositories through this entry point.
+ */
+@Composable
+internal fun ChatScreenContent(
+    vm: ChatViewModel,
+    friendId: UUID,
+    initialMessageId: String? = null,
+    onBack: () -> Unit,
+    onTrack: (UUID) -> Unit,
+    onOpenPeerDetails: (PeerId) -> Unit = {},
+) {
     val messages by vm.messages.collectAsStateWithLifecycle()
+    val threadLoaded by vm.threadLoaded.collectAsStateWithLifecycle()
     val deliveries by vm.deliveries.collectAsStateWithLifecycle()
     val friend by vm.friend.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
     val sendError by vm.sendError.collectAsStateWithLifecycle()
+    val removeError by vm.removeError.collectAsStateWithLifecycle()
 
     val contact = friend
     val peer = contact?.activePeerId
@@ -150,14 +180,43 @@ fun ChatScreen(
     var didInitialScroll by remember(initialMessageId) { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
     var audioPlayingId by remember { mutableStateOf<UUID?>(null) }
+    var audioIsPlaying by remember { mutableStateOf(false) }
     var audioProgress by remember { mutableFloatStateOf(0f) }
+    var audioPositionMs by remember { mutableLongStateOf(0L) }
+    var audioDurationMs by remember { mutableLongStateOf(0L) }
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var chatSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var removeConfirmOpen by rememberSaveable { mutableStateOf(false) }
     var chatQuery by rememberSaveable { mutableStateOf("") }
+    var chatMatch by rememberSaveable { mutableIntStateOf(0) }
     val visibleMessages = if (chatSearchOpen && chatQuery.isNotBlank()) {
         messages.filter { it.bodyText.contains(chatQuery.trim(), ignoreCase = true) }
     } else {
         messages
+    }
+    val currentMatchId = if (chatSearchOpen && chatQuery.isNotBlank()) {
+        visibleMessages.getOrNull(chatMatch)?.messageId
+    } else {
+        null
+    }
+
+    LaunchedEffect(chatQuery, visibleMessages.size) {
+        chatMatch = if (visibleMessages.isEmpty()) 0 else chatMatch.coerceIn(0, visibleMessages.lastIndex)
+    }
+    LaunchedEffect(chatSearchOpen, chatQuery) {
+        if (chatSearchOpen && chatQuery.isNotBlank() && visibleMessages.isNotEmpty()) {
+            chatMatch = 0
+            listState.scrollToItem(0)
+        }
+    }
+
+    fun moveMatch(delta: Int) {
+        val last = visibleMessages.lastIndex
+        if (last < 0) return
+        val next = (chatMatch + delta).coerceIn(0, last)
+        if (next == chatMatch) return
+        chatMatch = next
+        scope.launch { listState.animateScrollToItem(next) }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -220,16 +279,23 @@ fun ChatScreen(
     fun toggleAudio(attachment: Attachment) {
         val current = audioPlayer
         if (audioPlayingId == attachment.id && current != null) {
-            current.release()
-            audioPlayer = null
-            audioPlayingId = null
-            audioProgress = 0f
+            if (current.isPlaying) {
+                current.pause()
+                audioIsPlaying = false
+                audioPositionMs = current.currentPosition.toLong()
+            } else {
+                current.start()
+                audioIsPlaying = true
+            }
             return
         }
         current?.release()
         audioPlayer = null
         audioPlayingId = null
+        audioIsPlaying = false
         audioProgress = 0f
+        audioPositionMs = 0L
+        audioDurationMs = 0L
         scope.launch {
             attachmentError = null
             val bytes = withContext(Dispatchers.IO) { vm.attachmentBytes(attachment.id) }
@@ -249,6 +315,9 @@ fun ChatScreen(
             }.fold(
                 onSuccess = { player ->
                     player.setOnCompletionListener {
+                        audioIsPlaying = false
+                        audioPositionMs = 0L
+                        audioDurationMs = 0L
                         it.release()
                         if (audioPlayer === it) {
                             audioPlayer = null
@@ -257,6 +326,9 @@ fun ChatScreen(
                         }
                     }
                     player.setOnErrorListener { it, _, _ ->
+                        audioIsPlaying = false
+                        audioPositionMs = 0L
+                        audioDurationMs = 0L
                         it.release()
                         if (audioPlayer === it) {
                             audioPlayer = null
@@ -268,6 +340,10 @@ fun ChatScreen(
                     }
                     audioPlayer = player
                     audioPlayingId = attachment.id
+                    audioIsPlaying = true
+                    audioProgress = 0f
+                    audioPositionMs = 0L
+                    audioDurationMs = player.duration.toLong().coerceAtLeast(0L)
                     player.start()
                 },
                 onFailure = { failure ->
@@ -278,11 +354,25 @@ fun ChatScreen(
         }
     }
 
+    fun seekAudio(fraction: Float) {
+        val player = audioPlayer ?: return
+        val duration = player.duration
+        if (duration <= 0) return
+        val clamped = fraction.coerceIn(0f, 1f)
+        player.seekTo((duration * clamped).toInt())
+        audioProgress = clamped
+        audioPositionMs = player.currentPosition.toLong()
+    }
+
     LaunchedEffect(audioPlayingId) {
         while (audioPlayingId != null) {
             val player = audioPlayer ?: break
             val duration = player.duration
-            if (duration > 0) audioProgress = player.currentPosition.toFloat() / duration
+            if (duration > 0) {
+                audioProgress = player.currentPosition.toFloat() / duration
+                audioPositionMs = player.currentPosition.toLong()
+                audioDurationMs = duration.toLong()
+            }
             delay(200)
         }
     }
@@ -326,23 +416,48 @@ fun ChatScreen(
         ChatHeader(
             name = name,
             state = state,
+            searchOpen = chatSearchOpen,
             onBack = onBack,
             onSearch = {
                 chatSearchOpen = !chatSearchOpen
+                chatMatch = 0
                 if (!chatSearchOpen) chatQuery = ""
             },
             onTrack = { onTrack(friendId) },
             onOpenPeerDetails = { peer?.let(onOpenPeerDetails) },
+            onRemove = { removeConfirmOpen = true },
         )
 
         if (chatSearchOpen) {
+            val queryActive = chatQuery.isNotBlank()
             ChatSearchBar(
                 query = chatQuery,
-                onQueryChange = { chatQuery = it },
+                current = if (!queryActive || visibleMessages.isEmpty()) 0 else chatMatch + 1,
+                total = if (queryActive) visibleMessages.size else 0,
+                onQueryChange = {
+                    chatQuery = it
+                    chatMatch = 0
+                },
+                onPrevious = { moveMatch(-1) },
+                onNext = { moveMatch(1) },
                 onClose = {
                     chatSearchOpen = false
                     chatQuery = ""
+                    chatMatch = 0
                 },
+            )
+        }
+
+        if (chatSearchOpen && chatQuery.isNotBlank()) {
+            Text(
+                text = when {
+                    visibleMessages.isEmpty() -> "No messages matched"
+                    visibleMessages.size == 1 -> "1 message matched"
+                    else -> "${visibleMessages.size} messages matched"
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                style = SynaType.Caption,
+                color = SynaTextLo,
             )
         }
 
@@ -353,7 +468,9 @@ fun ChatScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (messages.isEmpty()) {
+                if (!threadLoaded) {
+                    // Room has not emitted yet; keep the first frame blank instead of flashing empty.
+                } else if (messages.isEmpty()) {
                     item(key = "empty-timeline") {
                         SynaState(
                             kind = SynaStateKind.Empty,
@@ -383,7 +500,11 @@ fun ChatScreen(
                         timeLabel = Format.clockTime(message.createdAtMs),
                         attachments = message.attachments,
                         audioPlayingId = audioPlayingId,
+                        audioIsPlaying = audioIsPlaying,
                         audioProgress = audioProgress,
+                        audioPositionMs = audioPositionMs,
+                        audioDurationMs = audioDurationMs,
+                        onAudioSeek = { fraction -> seekAudio(fraction) },
                         onAudioToggle = { toggleAudio(it) },
                         onAttachmentClick = { attachment ->
                             if (attachment.status == AttachmentStatus.SENT ||
@@ -399,7 +520,7 @@ fun ChatScreen(
                             haptics.tap()
                         },
                         highlighted = message.messageId.toString() == highlightId ||
-                            (chatSearchOpen && chatQuery.isNotBlank()),
+                            message.messageId == currentMatchId,
                     )
                 }
             }
@@ -460,6 +581,50 @@ fun ChatScreen(
             listState.animateScrollToItem(messages.lastIndex)
         }
     }
+
+    if (removeConfirmOpen) {
+        AlertDialog(
+            onDismissRequest = { removeConfirmOpen = false },
+            modifier = Modifier.width(340.dp),
+            containerColor = SynaSurfaceHigh,
+            title = { Text("Remove ${name}?", style = SynaType.Title, color = SynaTextHi) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "This removes ${name} from this device. They won't be notified. " +
+                            "They can still send messages, but you won't receive them. " +
+                            "Your local chat history with them will be deleted.",
+                        style = SynaType.Body,
+                        color = SynaTextLo,
+                    )
+                    removeError?.let { message ->
+                        Text(message, style = SynaType.Caption, color = SynaDanger)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        audioPlayer?.release()
+                        audioPlayer = null
+                        audioPlayingId = null
+                        audioIsPlaying = false
+                        audioProgress = 0f
+                        audioPositionMs = 0L
+                        audioDurationMs = 0L
+                        vm.removeFriend { onBack() }
+                    },
+                ) {
+                    Text("Remove", color = SynaDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeConfirmOpen = false }) {
+                    Text("Cancel", color = SynaTextLo)
+                }
+            },
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -470,10 +635,12 @@ fun ChatScreen(
 private fun ChatHeader(
     name: String,
     state: PeerState,
+    searchOpen: Boolean,
     onBack: () -> Unit,
     onSearch: () -> Unit,
     onTrack: () -> Unit,
     onOpenPeerDetails: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -521,12 +688,14 @@ private fun ChatHeader(
                     maxLines = 1,
                 )
             }
-            Box {
-                CircleIconButton(
-                    kind = SynaGlyphKind.Search,
-                    label = "Search this chat",
-                    onClick = onSearch,
-                )
+            if (!searchOpen) {
+                Box {
+                    CircleIconButton(
+                        kind = SynaGlyphKind.Search,
+                        label = "Search this chat",
+                        onClick = onSearch,
+                    )
+                }
             }
             Box {
                 CircleIconButton(
@@ -561,6 +730,16 @@ private fun ChatHeader(
                             onOpenPeerDetails()
                         },
                     )
+                    MenuRow(
+                        label = "Remove contact",
+                        kind = SynaGlyphKind.DeleteSweep,
+                        tint = SynaDanger,
+                        textColor = SynaDanger,
+                        onClick = {
+                            menuOpen = false
+                            onRemove()
+                        },
+                    )
                 }
             }
         }
@@ -570,7 +749,11 @@ private fun ChatHeader(
 @Composable
 private fun ChatSearchBar(
     query: String,
+    current: Int,
+    total: Int,
     onQueryChange: (String) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onClose: () -> Unit,
 ) {
     Row(
@@ -586,10 +769,9 @@ private fun ChatSearchBar(
                 .height(44.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(SynaSurface)
-                .border(1.dp, SynaHairlineSoft, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SynaGlyph(SynaGlyphKind.Search, size = 16.dp, tint = SynaTextLo)
             Box(Modifier.weight(1f)) {
@@ -597,7 +779,7 @@ private fun ChatSearchBar(
                     Text(
                         text = "Search this chat",
                         style = SynaType.Body,
-                        color = SynaTextLo.copy(alpha = 0.6f),
+                        color = SynaTextLo.copy(alpha = 0.55f),
                     )
                 }
                 BasicTextField(
@@ -607,13 +789,70 @@ private fun ChatSearchBar(
                     singleLine = true,
                     textStyle = SynaType.Body.copy(color = SynaTextHi),
                     cursorBrush = SolidColor(SynaGlowBright),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 )
+            }
+            if (total > 0) {
+                Text(
+                    text = "$current/$total",
+                    style = SynaType.MonoMeta,
+                    color = SynaTextLo,
+                    maxLines = 1,
+                )
+                ChatSearchArrow(
+                    up = true,
+                    enabled = current > 1,
+                    description = "Previous match",
+                    onClick = onPrevious,
+                )
+                ChatSearchArrow(
+                    up = false,
+                    enabled = current < total,
+                    description = "Next match",
+                    onClick = onNext,
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onQueryChange("") }
+                        .semantics { contentDescription = "Clear search" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SynaGlyph(SynaGlyphKind.Close, size = 14.dp, tint = SynaTextLo)
+                }
             }
         }
         CircleIconButton(
             kind = SynaGlyphKind.Close,
             label = "Close chat search",
             onClick = onClose,
+        )
+    }
+}
+
+@Composable
+private fun ChatSearchArrow(
+    up: Boolean,
+    enabled: Boolean,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        SynaGlyph(
+            kind = SynaGlyphKind.ArrowForward,
+            size = 15.dp,
+            tint = if (enabled) SynaTextHi else SynaTextLo.copy(alpha = 0.35f),
+            modifier = Modifier.rotate(if (up) -90f else 90f),
         )
     }
 }
@@ -774,9 +1013,11 @@ private fun ChatComposer(
     onVoice: (ByteArray, Long) -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val recorder = remember { VoiceRecorder(context) }
     var text by rememberSaveable { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
     var recordingMs by remember { mutableLongStateOf(0L) }
     var voiceError by remember { mutableStateOf<String?>(null) }
     var micGranted by remember {
@@ -815,7 +1056,9 @@ private fun ChatComposer(
         }
         recorder.start().fold(
             onSuccess = {
+                focusManager.clearFocus()
                 recording = true
+                paused = false
                 recordingMs = 0L
             },
             onFailure = { voiceError = it.message ?: "Could not start recording" },
@@ -825,23 +1068,46 @@ private fun ChatComposer(
     fun finishRecording(send: Boolean) {
         if (!recording) return
         recording = false
+        paused = false
+        if (!send) {
+            recorder.cancel()
+            recordingMs = 0L
+            return
+        }
         recorder.stop().fold(
-            onSuccess = { clip -> if (send) onVoice(clip.bytes, clip.durationMs) },
+            onSuccess = { clip -> onVoice(clip.bytes, clip.durationMs) },
             onFailure = { voiceError = it.message ?: "Could not save the voice note" },
         )
         recordingMs = 0L
     }
 
-    LaunchedEffect(recording) {
-        if (!recording) return@LaunchedEffect
-        val started = android.os.SystemClock.elapsedRealtime()
+    fun togglePause() {
+        if (!recording) return
+        if (paused) {
+            recorder.resume().fold(
+                onSuccess = { paused = false },
+                onFailure = { voiceError = it.message ?: "Could not resume recording" },
+            )
+        } else {
+            recorder.pause().fold(
+                onSuccess = {
+                    recordingMs = recorder.elapsedMs()
+                    paused = true
+                },
+                onFailure = { voiceError = it.message ?: "Could not pause recording" },
+            )
+        }
+    }
+
+    LaunchedEffect(recording, paused) {
+        if (!recording || paused) return@LaunchedEffect
         while (recording) {
-            recordingMs = android.os.SystemClock.elapsedRealtime() - started
+            recordingMs = recorder.elapsedMs()
             if (recordingMs >= 60_000L) {
                 finishRecording(send = true)
                 break
             }
-            kotlinx.coroutines.delay(100)
+            delay(100)
         }
     }
 
@@ -850,30 +1116,6 @@ private fun ChatComposer(
             .fillMaxWidth()
             .background(SynaBg.copy(alpha = 0.95f)),
     ) {
-        if (recording) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.size(8.dp).background(SynaDanger, CircleShape))
-                Text(
-                    text = "Recording ${recordingMs / 1000}s",
-                    modifier = Modifier.weight(1f),
-                    style = SynaType.Caption,
-                    color = SynaTextHi,
-                )
-                Text(
-                    text = "Cancel",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { finishRecording(send = false) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    style = SynaType.Label,
-                    color = SynaDanger,
-                )
-            }
-        }
         voiceError?.let { message ->
             Text(
                 text = message,
@@ -883,55 +1125,180 @@ private fun ChatComposer(
             )
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onPickAttachment)
-                    .semantics { contentDescription = "Attach a file" },
-                contentAlignment = Alignment.Center,
+        if (recording) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                SynaGlyph(SynaGlyphKind.Attach, size = 20.dp, tint = SynaTextLo)
-            }
-
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp, max = 132.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SynaSurface)
-                    .border(1.dp, SynaHairlineSoft, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                if (text.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .background(if (paused) SynaTextLo else SynaDanger, CircleShape),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Message",
-                        style = SynaType.Body,
-                        color = SynaTextLo.copy(alpha = 0.6f),
+                        text = if (paused) "Paused" else "Recording",
+                        modifier = Modifier.weight(1f),
+                        style = SynaType.Caption,
+                        color = if (paused) SynaTextLo else SynaTextHi,
+                    )
+                    Text(
+                        text = "${recordingClock(recordingMs)} / 01:00",
+                        style = SynaType.Caption,
+                        color = SynaTextLo,
                     )
                 }
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it.take(Outgoing.Chat.MAX_CHAT_CHARS) },
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = SynaType.Body.copy(color = SynaTextHi),
-                    cursorBrush = SolidColor(SynaGlowBright),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(SynaHairlineSoft),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((recordingMs / 60_000f).coerceIn(0f, 1f))
+                            .height(2.dp)
+                            .background(if (paused) SynaTextLo else SynaGlowBright),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(SynaSurface)
+                        .padding(start = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable { finishRecording(send = false) }
+                            .semantics { contentDescription = "Discard voice note" },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Box(
+                            Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SynaGlyph(
+                                kind = SynaGlyphKind.DeleteSweep,
+                                size = 19.dp,
+                                tint = SynaTextLo,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .weight(3f)
+                            .fillMaxHeight()
+                            .clickable(onClick = ::togglePause)
+                            .semantics {
+                                contentDescription = if (paused) "Resume recording" else "Pause recording"
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            SynaGlyph(
+                                kind = if (paused) SynaGlyphKind.Play else SynaGlyphKind.Pause,
+                                size = 18.dp,
+                                tint = SynaGlowBright,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (paused) "Resume" else "Pause",
+                                style = SynaType.Label,
+                                color = SynaTextHi,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(SynaTealSend)
+                                .clickable { finishRecording(send = true) }
+                                .semantics { contentDescription = "Send voice note" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SynaGlyph(
+                                kind = SynaGlyphKind.SendUp,
+                                size = 18.dp,
+                                tint = SynaOnGlow,
+                            )
+                        }
+                    }
+                }
             }
-
-            ComposerAction(
-                canSend = canSend,
-                recording = recording,
-                onSend = { submit() },
-                onPressVoice = { startRecording() },
-                onReleaseVoice = { finishRecording(send = it) },
-            )
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp, max = 132.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(SynaSurface)
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp),
+                    ) {
+                        if (text.isEmpty()) {
+                            Text(
+                                text = "Message",
+                                style = SynaType.Body,
+                                color = SynaTextLo.copy(alpha = 0.5f),
+                            )
+                        }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { text = it.take(Outgoing.Chat.MAX_CHAT_CHARS) },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = SynaType.Body.copy(color = SynaTextHi),
+                            cursorBrush = SolidColor(SynaGlowBright),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onPickAttachment)
+                            .semantics { contentDescription = "Attach a file" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SynaGlyph(SynaGlyphKind.Attach, size = 20.dp, tint = SynaTextLo)
+                    }
+                    ComposerAction(
+                        canSend = canSend,
+                        onSend = { submit() },
+                        onStartVoice = { startRecording() },
+                    )
+                }
+            }
         }
     }
 }
@@ -939,33 +1306,18 @@ private fun ChatComposer(
 @Composable
 private fun ComposerAction(
     canSend: Boolean,
-    recording: Boolean,
     onSend: () -> Unit,
-    onPressVoice: () -> Unit,
-    onReleaseVoice: (Boolean) -> Unit,
+    onStartVoice: () -> Unit,
 ) {
-    val voiceModifier = Modifier.pointerInput(canSend, recording) {
-        detectTapGestures(
-            onPress = {
-                if (canSend || recording) return@detectTapGestures
-                onPressVoice()
-                val released = tryAwaitRelease()
-                onReleaseVoice(released)
-            },
-        )
-    }
+    val action = if (canSend) onSend else onStartVoice
     Box(
         Modifier
-            .size(44.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(SynaTealSend)
-            .then(if (canSend) Modifier.clickable(onClick = onSend) else voiceModifier)
+            .clickable(onClick = action)
             .semantics {
-                contentDescription = when {
-                    canSend -> "Send message"
-                    recording -> "Recording voice note, release to send"
-                    else -> "Hold to record a voice note"
-                }
+                contentDescription = if (canSend) "Send message" else "Record a voice note"
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -975,4 +1327,9 @@ private fun ComposerAction(
             tint = SynaOnGlow,
         )
     }
+}
+
+private fun recordingClock(ms: Long): String {
+    val seconds = (ms / 1000L).coerceAtLeast(0L)
+    return String.format(Locale.US, "%02d:%02d", seconds / 60L, seconds % 60L)
 }

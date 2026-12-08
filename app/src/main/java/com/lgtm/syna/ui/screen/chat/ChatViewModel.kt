@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class ChatViewModel(
-    contacts: ContactRepository,
+    private val contacts: ContactRepository,
     private val chat: ChatRepository,
     private val attachments: AttachmentRepository,
     deliveries: MessageDeliveryRepository,
@@ -39,9 +39,25 @@ class ChatViewModel(
         .map { list -> list.firstOrNull { it.friend.friendId == friendId && it.friend.pairingState == com.lgtm.core.data.model.PairingState.MUTUAL } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private data class Thread(val messages: List<Message>, val loaded: Boolean = false)
+
+    /**
+     * One Room query drives both the timeline and the first-emission flag. Without the flag the
+     * UI renders its empty state for the first frame before Room emits the stored history.
+     */
+    private val thread = chat.observeDirectMessages(friendId)
+        .map { Thread(messages = it, loaded = true) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Thread(emptyList()))
+
     /** Persisted direct messages, oldest first. */
-    val messages: StateFlow<List<Message>> = chat.observeDirectMessages(friendId)
+    val messages: StateFlow<List<Message>> = thread
+        .map { it.messages }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** False until the first Room emission, so an existing chat never flashes "No messages yet". */
+    val threadLoaded: StateFlow<Boolean> = thread
+        .map { it.loaded }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Outgoing delivery state keyed by message id; incoming messages have no row. */
     val deliveries: StateFlow<Map<UUID, MessageDelivery>> =
@@ -52,6 +68,22 @@ class ChatViewModel(
 
     /** Queue failure from the local chat repository; null after a successful send. */
     val sendError: StateFlow<String?> = _sendError.asStateFlow()
+
+    private val _removeError = MutableStateFlow<String?>(null)
+    val removeError: StateFlow<String?> = _removeError.asStateFlow()
+
+    /** Removes the local contact and cascades its chat data; calls [onDone] on success. */
+    fun removeFriend(onDone: () -> Unit) {
+        viewModelScope.launch {
+            _removeError.value = null
+            runCatching { contacts.deleteFriend(friendId) }
+                .onSuccess { onDone() }
+                .onFailure { failure ->
+                    _removeError.value = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not remove this contact"
+                }
+        }
+    }
 
     fun nameOf(): String = friend.value?.friend?.displayName ?: "Unknown contact"
 
