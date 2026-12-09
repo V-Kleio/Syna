@@ -1,6 +1,7 @@
 package com.lgtm.syna.ui.screen.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -708,11 +709,30 @@ private fun ChatFilterChip(
     dotColor: Color?,
     onClick: () -> Unit,
 ) {
+    val background by animateColorAsState(
+        targetValue = if (selected) SynaSurfaceHighest else Color.Transparent,
+        animationSpec = tween(140),
+        label = "filterBackground",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) SynaTextHi else SynaTextLo,
+        animationSpec = tween(140),
+        label = "filterText",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.98f,
+        animationSpec = tween(140),
+        label = "filterScale",
+    )
     Row(
         Modifier
             .height(34.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) SynaSurfaceHighest else Color.Transparent)
+            .background(background)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -724,7 +744,7 @@ private fun ChatFilterChip(
         Text(
             text = label,
             style = SynaType.Label,
-            color = if (selected) SynaTextHi else SynaTextLo,
+            color = textColor,
         )
     }
 }
