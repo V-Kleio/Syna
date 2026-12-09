@@ -94,7 +94,18 @@ class ContactRepositoryTest {
             }
             val database = SynaDatabase.open(context, name)
             try {
-                assertEquals(DeviceProfileEntity(1, "hash", "Ada", true, 42), database.deviceProfileDao().find())
+                assertEquals(
+                    DeviceProfileEntity(
+                        id = 1,
+                        passwordHash = "hash",
+                        displayName = "Ada",
+                        locationSharingEnabled = true,
+                        biometricUnlockEnabled = false,
+                        biometricPromptSeen = false,
+                        createdAtMs = 42,
+                    ),
+                    database.deviceProfileDao().find(),
+                )
                 assertTrue(database.friendDao().observeAll().first().isEmpty())
             } finally {
                 database.close()
