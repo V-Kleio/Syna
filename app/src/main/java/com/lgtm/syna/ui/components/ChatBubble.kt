@@ -1,6 +1,13 @@
 package com.lgtm.syna.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -163,23 +170,34 @@ fun ChatBubble(
                             color = SynaTextLo,
                         )
                     }
-                    if (fromMe && deliveryStatus != null) {
-                        when (deliveryStatus) {
-                            DeliveryStatus.PENDING -> Text(
-                                text = "Queued",
-                                style = SynaType.LabelCodeSm,
-                                color = SynaTextLo,
-                            )
-                            DeliveryStatus.SENT -> SynaGlyph(
-                                kind = SynaGlyphKind.Done,
-                                size = 14.dp,
-                                tint = SynaGlowBright,
-                            )
-                            DeliveryStatus.DELIVERED -> SynaGlyph(
-                                kind = SynaGlyphKind.DoneAll,
-                                size = 14.dp,
-                                tint = SynaGlowBright,
-                            )
+                    val status = deliveryStatus
+                    if (fromMe && status != null) {
+                        AnimatedContent(
+                            targetState = status,
+                            transitionSpec = {
+                                (fadeIn(tween(140)) + scaleIn(initialScale = 0.9f, animationSpec = tween(140))) togetherWith
+                                    (fadeOut(tween(100)) + scaleOut(targetScale = 0.9f, animationSpec = tween(100)))
+                            },
+                            contentAlignment = Alignment.Center,
+                            label = "deliveryTick",
+                        ) { state ->
+                            when (state) {
+                                DeliveryStatus.PENDING -> Text(
+                                    text = "Queued",
+                                    style = SynaType.LabelCodeSm,
+                                    color = SynaTextLo,
+                                )
+                                DeliveryStatus.SENT -> SynaGlyph(
+                                    kind = SynaGlyphKind.Done,
+                                    size = 14.dp,
+                                    tint = SynaGlowBright,
+                                )
+                                DeliveryStatus.DELIVERED -> SynaGlyph(
+                                    kind = SynaGlyphKind.DoneAll,
+                                    size = 14.dp,
+                                    tint = SynaGlowBright,
+                                )
+                            }
                         }
                     }
                 }
