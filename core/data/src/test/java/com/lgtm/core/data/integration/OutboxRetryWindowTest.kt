@@ -9,7 +9,7 @@ import java.util.UUID
 
 class OutboxRetryWindowTest {
     @Test
-    fun oneRetryIsEligibleAfterTheDelayAndTheNextConnectionResetsTheLimit() {
+    fun retriesRepeatUntilTheDeliveryIsAcknowledged() {
         val id = UUID.randomUUID()
         val window = OutboxRetryWindow(11_000L)
         assertTrue(window.isEligible(id, 100))
@@ -18,9 +18,14 @@ class OutboxRetryWindowTest {
         assertEquals(11_100L, window.nextRetryAt())
         assertTrue(window.isEligible(id, 11_100))
         window.recordAttempt(id, 11_100)
-        assertFalse(window.isEligible(id, 30_000))
-        assertNull(window.nextRetryAt())
-        assertTrue(OutboxRetryWindow(11_000L).isEligible(id, 30_000))
+        assertFalse(window.isEligible(id, 22_099))
+        assertEquals(33_100L, window.nextRetryAt())
+        assertTrue(window.isEligible(id, 33_100))
+        window.recordAttempt(id, 33_100)
+        assertEquals(77_100L, window.nextRetryAt())
+        assertTrue(window.isEligible(id, 77_100))
+        window.recordAttempt(id, 77_100)
+        assertEquals(137_100L, window.nextRetryAt())
     }
 
     @Test
