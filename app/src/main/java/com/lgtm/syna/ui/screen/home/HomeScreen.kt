@@ -357,8 +357,8 @@ private enum class ChatFilter(val label: String, val dotColor: Color?) {
 
 private fun ChatFilter.matches(state: PeerState?): Boolean = when (this) {
     ChatFilter.ALL -> true
-    ChatFilter.CONNECTED -> state == PeerState.SECURED || state == PeerState.CONNECTING
-    ChatFilter.NEARBY -> state == PeerState.DISCOVERED
+    ChatFilter.CONNECTED -> state == PeerState.SECURED
+    ChatFilter.NEARBY -> state == PeerState.CONNECTING || state == PeerState.DISCOVERED
     ChatFilter.OUT_OF_RANGE -> state == PeerState.LOST || state == PeerState.NOT_MUTUAL
 }
 

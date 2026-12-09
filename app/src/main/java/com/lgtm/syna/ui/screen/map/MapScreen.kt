@@ -609,7 +609,7 @@ private fun SelectedPeerDrawer(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stateLabel(pin.state),
+                text = Format.peerState(pin.state),
                 style = SynaType.Label,
                 color = accent,
                 maxLines = 1,
@@ -683,14 +683,6 @@ private fun stateColor(state: PeerState): Color = when (state) {
     PeerState.SECURED, PeerState.CONNECTING -> SynaTealMuted
     PeerState.DISCOVERED -> SynaAmber
     PeerState.LOST, PeerState.NOT_MUTUAL -> SynaLost
-}
-
-private fun stateLabel(state: PeerState): String = when (state) {
-    PeerState.SECURED -> "Secured"
-    PeerState.CONNECTING -> "Connecting"
-    PeerState.DISCOVERED -> "Connecting"
-    PeerState.LOST -> "Lost"
-    PeerState.NOT_MUTUAL -> "Not mutual"
 }
 
 @Composable
