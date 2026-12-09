@@ -86,6 +86,24 @@ class SecureSynaNetworkTest {
     }
 
     @Test
+    fun `a re-pair request from an existing friend is surfaced`() = runTest {
+        val (alice, bob) = friends()
+        alice.start()
+        bob.start()
+        wait(1_000)
+        assertEquals(PeerState.SECURED, alice.stateOf(bob))
+
+        assertEquals(
+            com.lgtm.core.network.api.SendResult.Sent,
+            alice.net.requestPairing(bob.peerId, "alice"),
+        )
+        wait(1_000)
+
+        val request = bob.pairing.filterIsInstance<PairingEvent.Request>().single()
+        assertEquals("alice", request.displayName)
+    }
+
+    @Test
     fun `a request made before the link is ready is queued and delivered once it secures`() = runTest {
         val alice = Phone("alice", air, this)
         val bob = Phone("bob", air, this)

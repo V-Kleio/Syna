@@ -577,7 +577,7 @@ internal class SecureSynaNetwork(
             }
             when (val message = decoded.message) {
                 is WireMessage.PairRequest -> {
-                    if (from in friends) return
+                    // An existing friend may re-pair after one side removed the local contact.
                     if (!allowPairingAttempt(from)) {
                         log("rate-limited pairing request from ${link.hint}")
                         transport.disconnect(link.endpointId)
