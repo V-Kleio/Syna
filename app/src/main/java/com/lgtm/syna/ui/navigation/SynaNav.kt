@@ -125,9 +125,21 @@ fun SynaNav(
             }
             is AccountSession.Unlocked -> {
                 val route = navController.currentDestination?.route
-                // Registration now lands on the pair step; "Enter Mesh" owns the
-                // transition from there so the QR hand-off is not skipped.
-                if (route != Routes.HOME && route != Routes.ONBOARDING_PAIR_ROUTE && route != Routes.CHAT) {
+                // Profile edits also emit Unlocked. Only routes outside the signed-in
+                // graph may be redirected, so changing a setting never leaves its screen.
+                val signedInRoutes = setOf(
+                    Routes.HOME,
+                    Routes.ONBOARDING_PAIR_ROUTE,
+                    Routes.CHAT,
+                    Routes.PEER_ROUTE,
+                    Routes.PAIR_ROUTE,
+                    Routes.SETTINGS,
+                    Routes.PERMISSIONS,
+                    Routes.SEARCH_ROUTE,
+                    Routes.DEBUG,
+                    Routes.DEBUG_CHAT,
+                )
+                if (route !in signedInRoutes) {
                     navController.navigate(Routes.HOME) {
                         popUpTo(navController.graph.id) { inclusive = true }
                     }
