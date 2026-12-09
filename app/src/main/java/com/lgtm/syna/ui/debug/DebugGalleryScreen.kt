@@ -193,7 +193,6 @@ private fun ChatBubblesSection() {
         ChatBubble(
             text = bubble.text,
             fromMe = bubble.fromMe,
-            senderName = bubble.senderName,
             deliveryStatus = bubble.deliveryStatus,
             timeLabel = bubble.timeLabel,
         )
@@ -538,7 +537,6 @@ private data class BubbleVariant(
     val text: String,
     val fromMe: Boolean,
     val deliveryStatus: DeliveryStatus?,
-    val senderName: String?,
     val timeLabel: String,
 )
 
@@ -549,7 +547,6 @@ private fun bubbleVariants(): List<GalleryVariant<BubbleVariant>> = listOf(
             text = DebugFixtures.incoming.bodyText,
             fromMe = false,
             deliveryStatus = null,
-            senderName = DebugFixtures.mina.friend.displayName,
             timeLabel = Format.clockTime(DebugFixtures.incoming.sentAtMs),
         ),
         caption = "bubble = incoming",
@@ -560,7 +557,6 @@ private fun bubbleVariants(): List<GalleryVariant<BubbleVariant>> = listOf(
             text = DebugFixtures.outgoingPending.bodyText,
             fromMe = true,
             deliveryStatus = DeliveryStatus.PENDING,
-            senderName = null,
             timeLabel = Format.clockTime(DebugFixtures.outgoingPending.sentAtMs),
         ),
         caption = "delivery = PENDING",
@@ -571,7 +567,6 @@ private fun bubbleVariants(): List<GalleryVariant<BubbleVariant>> = listOf(
             text = DebugFixtures.outgoingSent.bodyText,
             fromMe = true,
             deliveryStatus = DeliveryStatus.SENT,
-            senderName = null,
             timeLabel = Format.clockTime(DebugFixtures.outgoingSent.sentAtMs),
         ),
         caption = "delivery = SENT",
@@ -582,7 +577,6 @@ private fun bubbleVariants(): List<GalleryVariant<BubbleVariant>> = listOf(
             text = DebugFixtures.outgoingShort.bodyText,
             fromMe = true,
             deliveryStatus = DeliveryStatus.DELIVERED,
-            senderName = null,
             timeLabel = Format.clockTime(DebugFixtures.outgoingShort.sentAtMs),
         ),
         caption = "delivery = DELIVERED",
@@ -593,7 +587,6 @@ private fun bubbleVariants(): List<GalleryVariant<BubbleVariant>> = listOf(
             text = DebugFixtures.outgoingLong.bodyText,
             fromMe = true,
             deliveryStatus = DeliveryStatus.DELIVERED,
-            senderName = null,
             timeLabel = Format.clockTime(DebugFixtures.outgoingLong.sentAtMs),
         ),
         caption = "bubble = long text (delivery = DELIVERED)",

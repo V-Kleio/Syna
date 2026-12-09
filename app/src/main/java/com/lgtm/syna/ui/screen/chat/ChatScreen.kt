@@ -495,7 +495,6 @@ internal fun ChatScreenContent(
                     ChatBubble(
                         text = if (message.attachments.isEmpty()) message.bodyText else "",
                         fromMe = fromMe,
-                        senderName = if (fromMe) null else vm.nameOf(),
                         deliveryStatus = deliveryStatusFor(message, deliveries),
                         timeLabel = Format.clockTime(message.createdAtMs),
                         attachments = message.attachments,
@@ -680,7 +679,14 @@ private fun ChatHeader(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenPeerDetails)
+                    .padding(vertical = 4.dp)
+                    .semantics { contentDescription = "Open peer details" },
+            ) {
                 Text(
                     text = name,
                     style = SynaType.Title.copy(fontSize = 18.sp, lineHeight = 22.sp),

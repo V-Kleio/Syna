@@ -69,7 +69,6 @@ fun ChatBubble(
     text: String,
     fromMe: Boolean,
     modifier: Modifier = Modifier,
-    senderName: String? = null,
     deliveryStatus: DeliveryStatus? = null,
     timeLabel: String? = null,
     maxWidth: Dp? = null,
@@ -124,15 +123,6 @@ fun ChatBubble(
                 border = if (highlighted) BorderStroke(1.dp, SynaGlowBright) else null,
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
-                    if (!fromMe && senderName != null) {
-                        Text(
-                            text = senderName,
-                            modifier = Modifier.padding(bottom = 2.dp),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            color = SynaTextLo,
-                        )
-                    }
                     attachments.forEachIndexed { index, attachment ->
                         AttachmentRow(
                             attachment = attachment,
@@ -385,15 +375,12 @@ private fun attachmentCaption(attachment: Attachment): String {
         AttachmentKind.AUDIO -> "Audio"
         AttachmentKind.DOCUMENT -> "Document"
     }
-    val state = when (attachment.status) {
-        AttachmentStatus.PENDING -> "queued"
-        AttachmentStatus.SENT -> "sent"
-        AttachmentStatus.DELIVERED -> "delivered"
-        AttachmentStatus.RECEIVING -> "receiving"
-        AttachmentStatus.RECEIVED -> "received"
-        AttachmentStatus.FAILED -> attachment.error ?: "failed"
+    val size = formatBytes(attachment.byteSize)
+    return if (attachment.status == AttachmentStatus.FAILED) {
+        "$kind · $size · ${attachment.error ?: "failed"}"
+    } else {
+        "$kind · $size"
     }
-    return "$kind · ${formatBytes(attachment.byteSize)} · $state"
 }
 
 private fun formatBytes(bytes: Long): String = when {
@@ -410,7 +397,6 @@ private fun ChatBubblePreview() {
             ChatBubble(
                 text = "Hey Elena, made it past the timberline. Radio silence on cell towers.",
                 fromMe = false,
-                senderName = "Rafael",
                 timeLabel = "16:40",
             )
             ChatBubble(
