@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,12 +62,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.data.model.FriendContact
+import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.network.api.NetworkStatus
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.auth.BiometricEnableDialog
+import com.lgtm.syna.ui.auth.BiometricUnlock
 import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.FloatingNavItem
 import com.lgtm.syna.ui.components.FloatingNavPill
@@ -102,6 +108,7 @@ import com.lgtm.syna.ui.util.Haptics
 import com.lgtm.syna.ui.util.RadarMath
 import com.lgtm.syna.ui.util.fixIn
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
@@ -142,6 +149,20 @@ fun HomeScreen(
 
     val status by vm.status.collectAsStateWithLifecycle()
     val radioState by container.radio.state.collectAsStateWithLifecycle()
+    val profileSession by container.profile.session.collectAsStateWithLifecycle(initialValue = AccountSession.Loading)
+    val profile = (profileSession as? AccountSession.Unlocked)?.profile
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    val biometric = remember(activity) { activity?.let(::BiometricUnlock) }
+    val biometricAvailable = remember(biometric) { biometric?.isAvailable == true }
+    var biometricOfferVisible by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(profile?.biometricPromptSeen, biometricAvailable) {
+        if (profile != null && !profile.biometricPromptSeen && biometricAvailable) {
+            biometricOfferVisible = true
+        }
+    }
     val bannerIssue = statusIssue(status)
     var dismissedIssue by rememberSaveable { mutableStateOf<String?>(null) }
     var showRadioDialog by rememberSaveable { mutableStateOf(false) }
@@ -278,6 +299,19 @@ fun HomeScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+        )
+    }
+
+    if (biometricOfferVisible && biometric != null) {
+        BiometricEnableDialog(
+            biometric = biometric,
+            onEnabled = {
+                scope.launch { container.profile.setBiometricUnlockEnabled(true) }
+            },
+            onDismiss = {
+                biometricOfferVisible = false
+                scope.launch { container.profile.markBiometricPromptSeen() }
+            },
         )
     }
 }

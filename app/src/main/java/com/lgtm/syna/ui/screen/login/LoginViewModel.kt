@@ -17,6 +17,11 @@ class LoginViewModel(
     /** Returns false for a wrong password or a missing account. */
     suspend fun unlock(password: CharArray): Boolean = profile.login(password)
 
+    /** Local convenience unlock after the platform biometric prompt succeeded. */
+    suspend fun unlockWithBiometric(): Boolean = profile.unlockWithBiometric()
+
+    suspend fun isBiometricUnlockEnabled(): Boolean = profile.isBiometricUnlockEnabled()
+
     /**
      * Recovery for a profile whose identity key no longer exists. The repository
      * moves the session to Unregistered, which sends the UI back to onboarding.

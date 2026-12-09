@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageDeliveryEntity::class, FriendLocationEntity::class, AttachmentEntity::class,
         AttachmentChunkEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 internal abstract class SynaDatabase : RoomDatabase() {
@@ -39,6 +39,7 @@ internal abstract class SynaDatabase : RoomDatabase() {
                     AllowMultipleAttachments,
                     AddPairingState,
                     AddOriginalFriendName,
+                    AddBiometricUnlock,
                 )
                 .build()
     }
@@ -113,6 +114,13 @@ private object AllowMultipleAttachments : Migration(5, 6) {
 private object AddPairingState : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE friends ADD COLUMN pairing_state TEXT NOT NULL DEFAULT 'MUTUAL'")
+    }
+}
+
+private object AddBiometricUnlock : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE device_profile ADD COLUMN biometric_unlock_enabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE device_profile ADD COLUMN biometric_prompt_seen INTEGER NOT NULL DEFAULT 0")
     }
 }
 

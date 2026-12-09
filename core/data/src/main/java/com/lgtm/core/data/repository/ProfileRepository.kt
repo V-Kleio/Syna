@@ -27,6 +27,22 @@ interface ProfileRepository {
      */
     suspend fun login(password: CharArray): Boolean
 
+    /**
+     * Local convenience unlock after the platform biometric prompt succeeded.
+     * It intentionally does not validate the password; callers must not expose it
+     * as a substitute for the password after a failed or unavailable biometric check.
+     */
+    suspend fun unlockWithBiometric(): Boolean
+
+    /** Reads the persisted gate before the account is unlocked, so the screen can offer biometrics. */
+    suspend fun isBiometricUnlockEnabled(): Boolean
+
+    /** Enables or disables the local biometric gate; enabling also marks the offer as seen. */
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean)
+
+    /** Marks the one-time post-onboarding biometric offer as answered. */
+    suspend fun markBiometricPromptSeen()
+
     suspend fun renameDisplayName(displayName: String)
 
     /** Returns the current identity's invitation using the saved display name. */

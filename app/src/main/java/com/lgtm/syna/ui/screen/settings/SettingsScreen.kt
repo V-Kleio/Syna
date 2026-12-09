@@ -1,6 +1,11 @@
 package com.lgtm.syna.ui.screen.settings
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,9 +49,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.auth.BiometricUnlock
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
@@ -86,8 +94,13 @@ fun SettingsScreen(
         )
     }
     val locationSharing by vm.locationSharing.collectAsStateWithLifecycle()
+    val biometricEnabled by vm.biometricUnlockEnabled.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    val biometric = remember(activity) { activity?.let(::BiometricUnlock) }
+    val biometricAvailable = remember(biometric) { biometric?.isAvailable == true }
+    var biometricError by rememberSaveable { mutableStateOf<String?>(null) }
 
     var wipeOpen by rememberSaveable { mutableStateOf(false) }
     var mapCacheOpen by rememberSaveable { mutableStateOf(false) }
@@ -118,6 +131,44 @@ fun SettingsScreen(
                 title = "Radio & permissions",
                 onClick = onOpenPermissions,
             )
+
+            Spacer(Modifier.height(20.dp))
+            SectionLabel("Security")
+            ToggleRow(
+                title = "Unlock with fingerprint",
+                subtitle = when {
+                    !biometricAvailable -> "Set up a fingerprint in Android settings"
+                    biometricEnabled -> "Use your fingerprint instead of your password"
+                    else -> "Use your fingerprint to unlock this device"
+                },
+                checked = biometricEnabled,
+                enabled = biometricAvailable || biometricEnabled,
+                onCheckedChange = { enabled ->
+                    biometricError = null
+                    if (!enabled) {
+                        vm.setBiometricUnlock(false)
+                    } else {
+                        biometric?.authenticate(
+                            onSuccess = { vm.setBiometricUnlock(true) },
+                            onError = { biometricError = it },
+                        )
+                    }
+                },
+            )
+            if (biometricError != null) {
+                Text(
+                    text = biometricError.orEmpty(),
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    style = SynaType.Caption,
+                    color = SynaDanger,
+                )
+            }
+            if (!biometricAvailable) {
+                LinkRow(
+                    title = "Set up fingerprint",
+                    onClick = { openBiometricSettings(context) },
+                )
+            }
 
             if (context.isDebuggable()) {
                 Spacer(Modifier.height(20.dp))
@@ -266,6 +317,7 @@ private fun ToggleRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp),
@@ -285,7 +337,7 @@ private fun ToggleRow(
                 maxLines = 2,
             )
         }
-        SynaSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        SynaSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 
@@ -341,20 +393,45 @@ private fun DangerRow(
 }
 
 @Composable
-private fun SynaSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SynaSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    val track by animateColorAsState(
+        targetValue = if (checked) SynaGlowBright else SynaSurfaceHigh,
+        animationSpec = tween(160),
+        label = "biometricTrack",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 24.dp else 0.dp,
+        animationSpec = tween(160),
+        label = "biometricThumb",
+    )
     Box(
         Modifier
             .size(width = 48.dp, height = 24.dp)
             .clip(CircleShape)
-            .background(if (checked) SynaGlowBright else SynaSurfaceHigh)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .background(track)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(2.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Box(
             Modifier
+                .offset(x = thumbOffset)
                 .size(20.dp)
                 .background(if (checked) SynaOnBrightTeal else SynaLost, CircleShape),
         )
     }
+}
+
+private fun openBiometricSettings(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_BIOMETRIC_ENROLL)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }

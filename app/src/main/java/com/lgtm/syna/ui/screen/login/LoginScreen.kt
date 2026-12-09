@@ -2,6 +2,7 @@ package com.lgtm.syna.ui.screen.login
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,18 +28,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.data.repository.ProfileRepository
+import com.lgtm.syna.ui.auth.BiometricUnlock
 import com.lgtm.syna.ui.components.AuthField
 import com.lgtm.syna.ui.components.AuthPrimaryButton
 import com.lgtm.syna.ui.components.AuthScaffold
+import com.lgtm.syna.ui.components.FingerprintMark
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
@@ -72,6 +78,12 @@ fun LoginScreen(
     var resetError by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    val biometric = remember(activity) { activity?.let(::BiometricUnlock) }
+    val biometricAvailable = remember(biometric) { biometric?.isAvailable == true }
+    var biometricPrompted by remember { mutableStateOf(false) }
+    var biometricEnabled by remember { mutableStateOf(false) }
     val missingIdentity = session == AccountSession.MissingIdentity
     val callsign = (session as? AccountSession.Unlocked)
         ?.profile
@@ -94,6 +106,44 @@ fun LoginScreen(
                 buffer.fill('\u0000')
                 state = UnlockState.Idle
             }
+        }
+    }
+
+    fun unlockWithBiometric() {
+        if (state != UnlockState.Idle) return
+        unlockError = null
+        state = UnlockState.Unlocking
+        scope.launch {
+            try {
+                if (!vm.unlockWithBiometric()) {
+                    unlockError = "Could not unlock. Use your password."
+                }
+            } catch (_: Exception) {
+                unlockError = "Could not unlock. Use your password."
+            } finally {
+                state = UnlockState.Idle
+            }
+        }
+    }
+
+    fun promptBiometric() {
+        val prompt = biometric ?: return
+        if (!biometricEnabled || state != UnlockState.Idle) return
+        unlockError = null
+        prompt.authenticate(
+            onSuccess = { unlockWithBiometric() },
+            onError = { message -> unlockError = message },
+        )
+    }
+
+    LaunchedEffect(session) {
+        if (!missingIdentity) biometricEnabled = vm.isBiometricUnlockEnabled()
+    }
+
+    LaunchedEffect(biometricAvailable, biometricEnabled, missingIdentity) {
+        if (biometricAvailable && biometricEnabled && !missingIdentity && !biometricPrompted) {
+            biometricPrompted = true
+            promptBiometric()
         }
     }
 
@@ -159,7 +209,11 @@ fun LoginScreen(
         AuthScaffold(
             stepLabel = null,
             title = "Welcome back",
-            subtitle = "Enter your password to unlock this device.",
+            subtitle = if (biometricAvailable && biometricEnabled) {
+                "Unlock with your fingerprint or enter your password."
+            } else {
+                "Enter your password to unlock this device."
+            },
             onBack = if (canGoBack) onBack else null,
         ) {
             Row(
@@ -204,12 +258,25 @@ fun LoginScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
             Spacer(Modifier.height(18.dp))
-            AuthPrimaryButton(
-                label = if (state == UnlockState.Unlocking) "Unlocking…" else "Unlock",
-                enabled = password.isNotEmpty(),
-                loading = state == UnlockState.Unlocking,
-                onClick = ::unlock,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AuthPrimaryButton(
+                    label = if (state == UnlockState.Unlocking) "Unlocking…" else "Unlock",
+                    enabled = password.isNotEmpty(),
+                    loading = state == UnlockState.Unlocking,
+                    onClick = ::unlock,
+                    modifier = Modifier.weight(1f),
+                )
+                if (biometricAvailable && biometricEnabled) {
+                    FingerprintButton(
+                        enabled = state == UnlockState.Idle,
+                        onClick = ::promptBiometric,
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             PanelTextAction(
                 label = "Use a different account",
@@ -281,6 +348,23 @@ private fun BackButton(onBack: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         SynaGlyph(SynaGlyphKind.ArrowBack, size = 18.dp, tint = SynaTextHi)
+    }
+}
+
+@Composable
+private fun FingerprintButton(enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Unlock with fingerprint" },
+        contentAlignment = Alignment.Center,
+    ) {
+        FingerprintMark(
+            size = 26.dp,
+            tint = SynaTextHi.copy(alpha = if (enabled) 1f else 0.35f),
+        )
     }
 }
 

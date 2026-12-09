@@ -18,6 +18,12 @@ internal interface DeviceProfileDao {
     @Query("UPDATE device_profile SET location_sharing_enabled = :enabled WHERE id = 1")
     suspend fun setLocationSharing(enabled: Boolean)
 
+    @Query("UPDATE device_profile SET biometric_unlock_enabled = :enabled, biometric_prompt_seen = 1 WHERE id = 1")
+    suspend fun setBiometricUnlock(enabled: Boolean)
+
+    @Query("UPDATE device_profile SET biometric_prompt_seen = 1 WHERE id = 1")
+    suspend fun markBiometricPromptSeen()
+
     @Query("DELETE FROM device_profile WHERE id = 1")
     suspend fun delete()
 }

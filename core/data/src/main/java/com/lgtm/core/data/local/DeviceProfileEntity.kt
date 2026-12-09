@@ -11,5 +11,9 @@ internal data class DeviceProfileEntity(
     @ColumnInfo(name = "display_name") val displayName: String,
     @ColumnInfo(name = "location_sharing_enabled", defaultValue = "0")
     val locationSharingEnabled: Boolean = false,
+    @ColumnInfo(name = "biometric_unlock_enabled", defaultValue = "0")
+    val biometricUnlockEnabled: Boolean = false,
+    @ColumnInfo(name = "biometric_prompt_seen", defaultValue = "0")
+    val biometricPromptSeen: Boolean = false,
     @ColumnInfo(name = "created_at_ms") val createdAtMs: Long,
 )

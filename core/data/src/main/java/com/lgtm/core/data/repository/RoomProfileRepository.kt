@@ -64,6 +64,39 @@ internal class RoomProfileRepository(
         true
     }
 
+    override suspend fun unlockWithBiometric(): Boolean = mutex.withLock {
+        val row = dao.find() ?: return@withLock false
+        if (!row.biometricUnlockEnabled) return@withLock false
+        if (!hasIdentity()) {
+            state.value = AccountSession.MissingIdentity
+            return@withLock false
+        }
+        unlock(row.toProfile())
+        true
+    }
+
+    override suspend fun isBiometricUnlockEnabled(): Boolean = mutex.withLock {
+        dao.find()?.biometricUnlockEnabled == true
+    }
+
+    override suspend fun setBiometricUnlockEnabled(enabled: Boolean) = mutex.withLock {
+        val profile = unlockedProfile()
+        withContext(NonCancellable) {
+            dao.setBiometricUnlock(enabled)
+            unlock(profile.copy(biometricUnlockEnabled = enabled, biometricPromptSeen = true))
+        }
+        Unit
+    }
+
+    override suspend fun markBiometricPromptSeen() = mutex.withLock {
+        val profile = unlockedProfile()
+        withContext(NonCancellable) {
+            dao.markBiometricPromptSeen()
+            unlock(profile.copy(biometricPromptSeen = true))
+        }
+        Unit
+    }
+
     override suspend fun logout() = mutex.withLock { refreshLockedState() }
 
     override suspend fun renameDisplayName(displayName: String) = mutex.withLock {
@@ -135,7 +168,13 @@ internal class RoomProfileRepository(
         return profile
     }
 
-    private fun DeviceProfileEntity.toProfile() = DeviceProfile(displayName, createdAtMs, locationSharingEnabled)
+    private fun DeviceProfileEntity.toProfile() = DeviceProfile(
+        displayName = displayName,
+        createdAtMs = createdAtMs,
+        locationSharingEnabled = locationSharingEnabled,
+        biometricUnlockEnabled = biometricUnlockEnabled,
+        biometricPromptSeen = biometricPromptSeen,
+    )
 }
 
 internal fun validatedName(displayName: String): String {

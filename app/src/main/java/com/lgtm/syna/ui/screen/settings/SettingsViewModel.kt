@@ -30,6 +30,15 @@ class SettingsViewModel(
         viewModelScope.launch { profile.setLocationSharingEnabled(enabled) }
     }
 
+    /** Persisted local biometric gate for the unlocked account. */
+    val biometricUnlockEnabled: StateFlow<Boolean> = profile.session
+        .map { (it as? AccountSession.Unlocked)?.profile?.biometricUnlockEnabled == true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setBiometricUnlock(enabled: Boolean) {
+        viewModelScope.launch { profile.setBiometricUnlockEnabled(enabled) }
+    }
+
     /** The only supported destructive action: removes the local identity key. */
     fun wipe() = identity.wipe(accountId)
 }

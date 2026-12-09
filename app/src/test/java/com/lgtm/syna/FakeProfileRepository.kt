@@ -24,6 +24,12 @@ class FakeProfileRepository(
 
     var loginCalls = 0
         private set
+    var biometricUnlockCalls = 0
+        private set
+    var biometricEnabled = false
+        private set
+    var biometricPromptSeen = false
+        private set
     var deleteCalls = 0
         private set
 
@@ -50,6 +56,24 @@ class FakeProfileRepository(
             state.value = AccountSession.Unlocked(DeviceProfile("Raven-1", createdAtMs = 0L))
         }
         return matches
+    }
+
+    override suspend fun unlockWithBiometric(): Boolean {
+        biometricUnlockCalls++
+        if (!biometricEnabled) return false
+        state.value = AccountSession.Unlocked(DeviceProfile("Raven-1", createdAtMs = 0L))
+        return true
+    }
+
+    override suspend fun isBiometricUnlockEnabled(): Boolean = biometricEnabled
+
+    override suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+        biometricEnabled = enabled
+        biometricPromptSeen = true
+    }
+
+    override suspend fun markBiometricPromptSeen() {
+        biometricPromptSeen = true
     }
 
     override suspend fun renameDisplayName(displayName: String) = Unit
