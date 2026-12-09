@@ -10,6 +10,11 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -1132,6 +1138,27 @@ private fun ChatComposer(
         }
 
         if (recording) {
+            val pulse = rememberInfiniteTransition(label = "recordingPulse")
+            val animatedScale by pulse.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.18f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 700),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "recordingDotScale",
+            )
+            val animatedAlpha by pulse.animateFloat(
+                initialValue = 0.65f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 700),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "recordingDotAlpha",
+            )
+            val dotScale = if (paused) 1f else animatedScale
+            val dotAlpha = if (paused) 0.6f else animatedAlpha
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
@@ -1142,6 +1169,11 @@ private fun ChatComposer(
                     Box(
                         Modifier
                             .size(6.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                                alpha = dotAlpha
+                            }
                             .background(if (paused) SynaTextLo else SynaDanger, CircleShape),
                     )
                     Spacer(Modifier.width(8.dp))
