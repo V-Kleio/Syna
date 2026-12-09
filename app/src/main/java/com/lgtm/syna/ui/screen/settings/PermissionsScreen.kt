@@ -47,7 +47,6 @@ import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
-import com.lgtm.syna.ui.theme.SynaLost
 import com.lgtm.syna.ui.theme.SynaOnGlow
 import com.lgtm.syna.ui.theme.SynaTealMuted
 import com.lgtm.syna.ui.theme.SynaTextHi
@@ -55,7 +54,6 @@ import com.lgtm.syna.ui.theme.SynaTextLo
 import com.lgtm.syna.ui.theme.SynaType
 
 private val ScreenTitleStyle = SynaType.Title
-private val BodyStyle = SynaType.Body
 private val LabelStyle = SynaType.Label
 private val CaptionStyle = SynaType.Caption
 
@@ -108,13 +106,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 .padding(top = 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Text(
-                text = "Syna's local radio needs these Android permissions. They are read " +
-                    "from the app manifest; this screen does not request new permissions.",
-                style = BodyStyle,
-                color = SynaTextLo,
-            )
-
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -145,29 +136,16 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 }
             }
 
-            Text(
-                text = "This build runs the scripted fake transport, so permission state " +
-                    "does not gate the fake network yet. When the real Nearby transport lands, " +
-                    "missing permissions will stop discovery until they are granted.",
-                style = CaptionStyle,
-                color = SynaLost,
-            )
-
-            OpenSettingsButton(
-                onClick = {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                    runCatching { context.startActivity(intent) }
-                },
-            )
-
-            Text(
-                text = "Syna only uses the permissions its transport declares. There is no " +
-                    "camera, microphone or notification permission in this build.",
-                style = CaptionStyle,
-                color = SynaLost,
-            )
+            if (!allGranted) {
+                OpenSettingsButton(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        runCatching { context.startActivity(intent) }
+                    },
+                )
+            }
         }
     }
 }
@@ -219,8 +197,8 @@ private fun PermissionRow(group: PermissionGroup, granted: Boolean) {
             Text(
                 text = group.detail,
                 style = CaptionStyle,
-                color = SynaLost,
-                maxLines = 2,
+                color = SynaTextLo,
+                maxLines = 1,
             )
         }
         Text(
@@ -273,16 +251,16 @@ private fun labelFor(permission: String): String = when (permission) {
     Manifest.permission.BLUETOOTH_CONNECT,
     -> "Nearby devices"
 
-    Manifest.permission.ACCESS_FINE_LOCATION -> "Precise location"
-    Manifest.permission.ACCESS_COARSE_LOCATION -> "Approximate location"
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+    -> "Location"
     Manifest.permission.NEARBY_WIFI_DEVICES -> "Nearby Wi-Fi"
     else -> permission.substringAfterLast('.')
 }
 
 private fun detailFor(label: String): String = when (label) {
-    "Nearby devices" -> "Find, connect to and exchange messages with Syna nodes in range."
-    "Precise location" -> "Share your exact position with paired nodes."
-    "Approximate location" -> "Required alongside precise location on Android 12+."
-    "Nearby Wi-Fi" -> "Lets Nearby use Wi-Fi on Android 13+."
-    else -> "Required by the Nearby transport."
+    "Nearby devices" -> "Bluetooth discovery and connections"
+    "Location" -> "Distance, map and location sharing"
+    "Nearby Wi-Fi" -> "Higher-throughput local links"
+    else -> "Required by nearby discovery"
 }
