@@ -8,7 +8,7 @@ The project is an Android client built with Kotlin and Jetpack Compose. It is a 
 
 ## Features
 
-- **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name.
+- **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name. An optional fingerprint prompt can unlock the screen on this device.
 - **Mutual QR pairing.** A scan creates a pending contact and sends a signed pairing request. The contact becomes usable only after the other phone explicitly accepts; a one-sided scan never appears as connected.
 - **Nearby map.** Friends' last known locations appear on a MapLibre map with distance and bearing. Track mode follows one friend and shows a heading-aware arrow.
 - **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file. The composer supports multiline text, separate file attach and tap-to-record voice notes.
@@ -157,6 +157,7 @@ Syna asks for permissions only when the related screen needs them.
 | Notifications | Show incoming messages and the location-sharing foreground service |
 | Camera | Scan a pairing QR code. Optional; the rest of the app works without it |
 | Microphone | Record tap-to-record voice notes. Requested only when the microphone button is used |
+| Biometrics (`USE_BIOMETRIC`) | Optional local screen unlock. Password remains the fallback |
 
 ## Limits and known gaps
 
@@ -169,6 +170,7 @@ Syna asks for permissions only when the related screen needs them.
 - **Mutual pairing needs two phones.** The signed request, accept, decline and cancel frames are covered by local tests and `LoopbackTransport`, but a real two-phone request/accept has not been field-tested. The temporary unknown-endpoint path is active while the unlocked app is open, so a request can arrive off the pairing screen; unknown sessions still accept pairing frames only.
 - **Voice notes need a real microphone.** The recorder writes m4a/`audio/mp4` through the existing attachment pipeline. Recording, playback and the 60 s limit still need a physical-device pass.
 - **Location is map-only.** A friend with sharing off is shown as stale or off, not as a live fix. There is no chat location event model.
+- **Fingerprint unlock is a screen gate.** It does not bind the identity key to biometric authentication; the password remains the fallback.
 - **Chat ordering uses local receipt time.** `created_at_ms` is the sort key and the visible time; the sender clock is retained only as metadata.
 - **Two-phone verification is still required.** The QR scanner, Nearby pairing, bearing, delivery ticks, notifications and offline behavior have been exercised locally and on an emulator, but the complete flow needs two physical phones.
 - **Release signing is not configured.** The repository builds debug APKs for development and review.
