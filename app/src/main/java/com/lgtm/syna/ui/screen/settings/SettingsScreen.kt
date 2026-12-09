@@ -182,7 +182,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(20.dp))
 
             SectionLabel("Data")
-            LinkRow(
+            InfoRow(
                 title = "Map cache",
                 onClick = { mapCacheOpen = true },
             )
@@ -338,6 +338,30 @@ private fun ToggleRow(
             )
         }
         SynaSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun InfoRow(
+    title: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = SynaType.Body.copy(fontWeight = FontWeight.SemiBold),
+            color = SynaTextHi,
+        )
+        SynaGlyph(SynaGlyphKind.Info, size = 18.dp, tint = SynaTextLo)
     }
 }
 
