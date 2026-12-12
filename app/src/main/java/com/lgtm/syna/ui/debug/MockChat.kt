@@ -233,9 +233,13 @@ internal class MockChatStore(
             )
         }
 
-    override suspend fun enqueueDirectMessage(friendId: UUID, text: String): Message {
+    override suspend fun enqueueDirectMessage(
+        friendId: UUID,
+        text: String,
+        replyToMessageId: UUID?,
+    ): Message {
         require(text.isNotBlank()) { "Enter a message" }
-        val message = outgoing(text.trim(), System.currentTimeMillis())
+        val message = outgoing(text.trim(), System.currentTimeMillis(), replyToMessageId)
         append(message)
         scheduleDelivery(message.messageId)
         return message
@@ -316,13 +320,14 @@ internal class MockChatStore(
         receivedAtMs: Long,
     ): IncomingAttachmentSaved? = null
 
-    private fun outgoing(text: String, atMs: Long) = Message(
+    private fun outgoing(text: String, atMs: Long, replyToMessageId: UUID? = null) = Message(
         messageId = UUID.randomUUID(),
         conversationId = friendId,
         direction = MessageDirection.OUT,
         bodyText = text,
         sentAtMs = atMs,
         createdAtMs = atMs,
+        replyToMessageId = replyToMessageId,
     )
 
     private fun append(message: Message) {

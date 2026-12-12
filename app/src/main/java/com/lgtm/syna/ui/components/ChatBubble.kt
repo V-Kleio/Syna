@@ -7,6 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -37,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +64,7 @@ import com.lgtm.core.data.model.Attachment
 import com.lgtm.core.data.model.AttachmentKind
 import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.data.model.DeliveryStatus
+import com.lgtm.core.data.model.Message
 import com.lgtm.syna.ui.media.AttachmentImageLoader
 import com.lgtm.syna.ui.theme.SynaBubbleMine
 import com.lgtm.syna.ui.theme.SynaGlowBright
@@ -70,6 +76,7 @@ import com.lgtm.syna.ui.theme.SynaTextMine
 import com.lgtm.syna.ui.theme.SynaTheme
 import com.lgtm.syna.ui.theme.SynaType
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 /**
  * One Stitch chat message (PLAN.md §2.6).
@@ -97,6 +104,11 @@ fun ChatBubble(
     onAttachmentClick: ((Attachment) -> Unit)? = null,
     imageLoader: AttachmentImageLoader? = null,
     onPhotoClick: ((Attachment) -> Unit)? = null,
+    replyToMessageId: UUID? = null,
+    replyToMessage: Message? = null,
+    peerName: String = "",
+    onReplyClick: (() -> Unit)? = null,
+    onSwipeReply: (() -> Unit)? = null,
     audioPlayingId: UUID? = null,
     audioIsPlaying: Boolean = false,
     audioProgress: Float = 0f,
@@ -110,11 +122,14 @@ fun ChatBubble(
     } else {
         RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
     }
-    val photoOnly = text.isEmpty() &&
+    val photoOnly = replyToMessageId == null &&
+        text.isEmpty() &&
         attachments.isNotEmpty() &&
         attachments.all { it.kind == AttachmentKind.PHOTO && it.status.isComplete() } &&
         imageLoader != null &&
         onPhotoClick != null
+    var swipeOffset by remember { mutableStateOf(0f) }
+    val swipeScope = rememberCoroutineScope()
     val longPressModifier = if (onLongPress != null) {
         Modifier
             .pointerInput(onLongPress) {
@@ -129,9 +144,51 @@ fun ChatBubble(
     } else {
         Modifier
     }
+    val swipeModifier = if (onSwipeReply != null) {
+        Modifier.pointerInput(onSwipeReply) {
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onHorizontalDrag = { change, dragAmount ->
+                    total = (total + dragAmount).coerceIn(0f, size.width * 0.36f)
+                    swipeOffset = total
+                    change.consume()
+                },
+                onDragEnd = {
+                    if (total > size.width * 0.18f) onSwipeReply.invoke()
+                    swipeScope.launch {
+                        animate(
+                            initialValue = swipeOffset,
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ) { value, _ -> swipeOffset = value }
+                    }
+                },
+                onDragCancel = {
+                    swipeScope.launch {
+                        animate(
+                            initialValue = swipeOffset,
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ) { value, _ -> swipeOffset = value }
+                    }
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { translationX = swipeOffset },
         horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start,
     ) {
         Column(
@@ -143,7 +200,7 @@ fun ChatBubble(
             horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start,
         ) {
             Surface(
-                modifier = longPressModifier,
+                modifier = longPressModifier.then(swipeModifier),
                 shape = bubbleShape,
                 color = when {
                     photoOnly -> Color.Transparent
@@ -158,6 +215,15 @@ fun ChatBubble(
                         vertical = if (photoOnly) 0.dp else 9.dp,
                     ),
                 ) {
+                    if (replyToMessageId != null) {
+                        ReplyQuote(
+                            message = replyToMessage,
+                            peerName = peerName,
+                            fromMe = fromMe,
+                            onClick = onReplyClick,
+                        )
+                        if (attachments.isNotEmpty() || text.isNotEmpty()) Spacer(Modifier.height(4.dp))
+                    }
                     attachments.forEachIndexed { index, attachment ->
                         if (attachment.kind == AttachmentKind.PHOTO &&
                             attachment.status.isComplete() &&
