@@ -50,6 +50,11 @@ object Format {
         DateTimeFormatter.ofPattern("HH:mm", Locale.US)
             .format(Instant.ofEpochMilli(epochMillis).atZone(zone))
 
+    /** Date and time for media metadata, e.g. "12 Dec 2026, 22:04". */
+    fun mediaDate(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.US)
+            .format(Instant.ofEpochMilli(epochMillis).atZone(zone))
+
     /**
      * Latitude/longitude as degrees, minutes and seconds with a hemisphere
      * suffix, e.g. `46°51'10" N · 121°45'32" W` (PLAN.md §2.6).

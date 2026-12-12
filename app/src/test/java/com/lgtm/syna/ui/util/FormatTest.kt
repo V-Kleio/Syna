@@ -86,6 +86,12 @@ class FormatTest {
     }
 
     @Test
+    fun mediaDateIncludesDayAndTime() {
+        val epoch = Instant.parse("2026-11-16T09:05:00Z").toEpochMilli()
+        assertEquals("16 Nov 2026, 09:05", Format.mediaDate(epoch, ZoneOffset.UTC))
+    }
+
+    @Test
     fun coordinatesUseDegreeMinuteSecondHemispheres() {
         assertEquals(
             "46°51'10\" N · 121°45'32\" W",

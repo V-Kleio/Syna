@@ -103,6 +103,7 @@ enum class SynaGlyphKind {
     Pause,
     Stop,
     Bluetooth,
+    Download,
 }
 
 @Composable
@@ -442,6 +443,12 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
 
         SynaGlyphKind.Done -> {
             g.poly(4.5f, 12.3f, 9.7f, 17.5f, 19.5f, 6.5f)
+        }
+
+        SynaGlyphKind.Download -> {
+            g.line(12f, 3.5f, 12f, 15f)
+            g.poly(7.5f, 10.5f, 12f, 15f, 16.5f, 10.5f)
+            g.poly(4.5f, 17.5f, 4.5f, 20.5f, 19.5f, 20.5f, 19.5f, 17.5f)
         }
 
         SynaGlyphKind.DoneAll -> {

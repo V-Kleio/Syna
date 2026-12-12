@@ -83,6 +83,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lgtm.core.data.model.Attachment
+import com.lgtm.core.data.model.AttachmentKind
 import com.lgtm.core.data.model.AttachmentPolicy
 import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.data.model.AttachmentUpload
@@ -98,6 +99,10 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
+import com.lgtm.syna.ui.media.AttachmentImageLoader
+import com.lgtm.syna.ui.media.MediaViewer
+import com.lgtm.syna.ui.media.MediaViewerItem
+import com.lgtm.syna.ui.media.PhotoDownloader
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaDanger
 import com.lgtm.syna.ui.theme.SynaGlowBright
@@ -195,6 +200,28 @@ internal fun ChatScreenContent(
     var removeConfirmOpen by rememberSaveable { mutableStateOf(false) }
     var chatQuery by rememberSaveable { mutableStateOf("") }
     var chatMatch by rememberSaveable { mutableIntStateOf(0) }
+    var viewerPhotoId by remember { mutableStateOf<UUID?>(null) }
+    val imageLoader = remember(vm) {
+        AttachmentImageLoader(readBytes = { attachmentId -> vm.attachmentBytes(attachmentId) })
+    }
+    DisposableEffect(imageLoader) {
+        onDispose { imageLoader.clear() }
+    }
+    val viewerPhotos = remember(messages) {
+        messages.flatMap { message ->
+            message.attachments.mapNotNull { attachment ->
+                if (attachment.kind == AttachmentKind.PHOTO &&
+                    (attachment.status == AttachmentStatus.SENT ||
+                        attachment.status == AttachmentStatus.DELIVERED ||
+                        attachment.status == AttachmentStatus.RECEIVED)
+                ) {
+                    MediaViewerItem(attachment = attachment, sentAtMs = message.sentAtMs)
+                } else {
+                    null
+                }
+            }
+        }
+    }
     val visibleMessages = if (chatSearchOpen && chatQuery.isNotBlank()) {
         messages.filter { it.bodyText.contains(chatQuery.trim(), ignoreCase = true) }
     } else {
@@ -504,6 +531,8 @@ internal fun ChatScreenContent(
                         deliveryStatus = deliveryStatusFor(message, deliveries),
                         timeLabel = Format.clockTime(message.createdAtMs),
                         attachments = message.attachments,
+                        imageLoader = imageLoader,
+                        onPhotoClick = { attachment -> viewerPhotoId = attachment.id },
                         audioPlayingId = audioPlayingId,
                         audioIsPlaying = audioIsPlaying,
                         audioProgress = audioProgress,
@@ -629,6 +658,43 @@ internal fun ChatScreenContent(
                 }
             },
         )
+    }
+
+    LaunchedEffect(viewerPhotoId, viewerPhotos) {
+        val selected = viewerPhotoId
+        if (selected != null && viewerPhotos.none { it.attachment.id == selected }) {
+            viewerPhotoId = null
+        }
+    }
+    viewerPhotoId?.let { selectedId ->
+        if (viewerPhotos.any { it.attachment.id == selectedId }) {
+            MediaViewer(
+                images = viewerPhotos,
+                initialId = selectedId,
+                loader = imageLoader,
+                onDownload = { item ->
+                    val bytes = withContext(Dispatchers.IO) {
+                        vm.attachmentBytes(item.attachment.id)
+                    }
+                    if (bytes == null) {
+                        "Photo is not complete yet"
+                    } else {
+                        PhotoDownloader.save(
+                            context = context,
+                            fileName = item.attachment.fileName,
+                            mimeType = item.attachment.mimeType,
+                            bytes = bytes,
+                        ).fold(
+                            onSuccess = { null },
+                            onFailure = { failure ->
+                                failure.message?.takeIf { it.isNotBlank() } ?: "Could not save photo"
+                            },
+                        )
+                    }
+                },
+                onClose = { viewerPhotoId = null },
+            )
+        }
     }
 }
 
