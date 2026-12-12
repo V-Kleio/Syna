@@ -104,6 +104,9 @@ enum class SynaGlyphKind {
     Stop,
     Bluetooth,
     Download,
+    Camera,
+    Flash,
+    FlipCamera,
 }
 
 @Composable
@@ -449,6 +452,24 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
             g.line(12f, 3.5f, 12f, 15f)
             g.poly(7.5f, 10.5f, 12f, 15f, 16.5f, 10.5f)
             g.poly(4.5f, 17.5f, 4.5f, 20.5f, 19.5f, 20.5f, 19.5f, 17.5f)
+        }
+
+        SynaGlyphKind.Camera -> {
+            g.rect(3.5f, 7f, 20.5f, 19.5f, 3f)
+            g.circle(12f, 13.2f, 3.8f)
+            g.circle(12f, 13.2f, 1.7f)
+            g.poly(7.5f, 7f, 9.2f, 4.2f, 14.8f, 4.2f, 16.5f, 7f)
+        }
+
+        SynaGlyphKind.Flash -> {
+            g.poly(13.2f, 2.5f, 6.5f, 13.2f, 11.5f, 13.2f, 10.2f, 21.5f, 17.5f, 10.2f, 12.5f, 10.2f, closed = true)
+        }
+
+        SynaGlyphKind.FlipCamera -> {
+            g.line(4f, 9f, 19f, 9f)
+            g.poly(16f, 6f, 20f, 9f, 16f, 12f)
+            g.line(20f, 15f, 5f, 15f)
+            g.poly(8f, 12f, 4f, 15f, 8f, 18f)
         }
 
         SynaGlyphKind.DoneAll -> {
