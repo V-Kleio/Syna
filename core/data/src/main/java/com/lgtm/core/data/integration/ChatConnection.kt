@@ -163,7 +163,15 @@ internal class ChatConnection(
                     window.discard(message.messageId)
                     continue
                 }
-                val result = network.send(peerId, Outgoing.Chat(message.messageId.toString(), message.bodyText, message.sentAtMs))
+                val result = network.send(
+                    peerId,
+                    Outgoing.Chat(
+                        message.messageId.toString(),
+                        message.bodyText,
+                        message.sentAtMs,
+                        message.replyToMessageId?.toString(),
+                    ),
+                )
                 window.recordAttempt(message.messageId, SystemClock.elapsedRealtime())
                 if (result == SendResult.Sent) chat.markSent(ready.delivery.key, peerId, attempt)
             }

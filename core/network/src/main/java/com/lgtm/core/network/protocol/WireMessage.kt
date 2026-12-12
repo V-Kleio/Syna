@@ -28,7 +28,12 @@ import java.util.Base64
  * a friend's phone with a bug should not be able to crash ours.
  */
 internal sealed interface WireMessage {
-    data class Chat(val id: String, val sentAt: Long, val text: String) : WireMessage
+    data class Chat(
+        val id: String,
+        val sentAt: Long,
+        val text: String,
+        val replyTo: String? = null,
+    ) : WireMessage
     data class Location(val lat: Double, val lon: Double, val accuracyM: Float, val fixTime: Long) : WireMessage
     data class Attachment(
         val attachmentId: String,
@@ -72,7 +77,12 @@ internal object WireCodec {
     }
 
     // Wire shapes with the short JSON names. "k" is added and read separately.
-    @Serializable private class ChatBody(val id: String, @SerialName("t") val sentAt: Long, val text: String)
+    @Serializable private class ChatBody(
+        val id: String,
+        @SerialName("t") val sentAt: Long,
+        val text: String,
+        @SerialName("rto") val replyTo: String? = null,
+    )
 
     @Serializable private class LocBody(val lat: Double, val lon: Double, @SerialName("acc") val accuracyM: Float, @SerialName("t") val fixTime: Long)
 
@@ -112,7 +122,11 @@ internal object WireCodec {
     fun encode(message: WireMessage): ByteArray {
         require(isValid(message)) { "Invalid ${message::class.simpleName}" }
         val obj = when (message) {
-            is WireMessage.Chat -> withKind("chat", ChatBody.serializer(), ChatBody(message.id, message.sentAt, message.text))
+            is WireMessage.Chat -> withKind(
+                "chat",
+                ChatBody.serializer(),
+                ChatBody(message.id, message.sentAt, message.text, message.replyTo),
+            )
             is WireMessage.Location -> withKind(
                 "loc", LocBody.serializer(), LocBody(message.lat, message.lon, message.accuracyM, message.fixTime),
             )
@@ -154,7 +168,9 @@ internal object WireCodec {
         val kind = (obj["k"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return Decoded.Malformed
         val message = try {
             when (kind) {
-                "chat" -> json.decodeFromJsonElement(ChatBody.serializer(), obj).let { WireMessage.Chat(it.id, it.sentAt, it.text) }
+                "chat" -> json.decodeFromJsonElement(ChatBody.serializer(), obj).let {
+                    WireMessage.Chat(it.id, it.sentAt, it.text, it.replyTo)
+                }
                 "loc" -> json.decodeFromJsonElement(LocBody.serializer(), obj).let { WireMessage.Location(it.lat, it.lon, it.accuracyM, it.fixTime) }
                 "att" -> {
                     val body = json.decodeFromJsonElement(AttachmentBody.serializer(), obj)
@@ -195,7 +211,10 @@ internal object WireCodec {
     }
 
     private fun isValid(message: WireMessage): Boolean = when (message) {
-        is WireMessage.Chat -> validId(message.id) && message.text.length <= Outgoing.Chat.MAX_CHAT_CHARS
+        is WireMessage.Chat ->
+            validId(message.id) &&
+                message.text.length <= Outgoing.Chat.MAX_CHAT_CHARS &&
+                (message.replyTo == null || validId(message.replyTo))
         is WireMessage.Location ->
             message.lat in -90.0..90.0 && message.lon in -180.0..180.0 &&
                 message.accuracyM.isFinite() && message.accuracyM >= 0f
@@ -231,7 +250,7 @@ internal object WireCodec {
 // ---------------------------------------------------------------- mapping to the public API (used in step 7)
 
 internal fun Outgoing.toWire(): WireMessage = when (this) {
-    is Outgoing.Chat -> WireMessage.Chat(messageId, sentAt, text)
+    is Outgoing.Chat -> WireMessage.Chat(messageId, sentAt, text, replyTo)
     is Outgoing.Location -> WireMessage.Location(lat, lon, accuracyM, fixTime)
     is Outgoing.Attachment -> WireMessage.Attachment(
         attachmentId, messageId, fileName, mimeType, byteSize, sha256, index, count, data, sentAt,
@@ -243,7 +262,7 @@ internal fun Outgoing.toWire(): WireMessage = when (this) {
 
 /** What M2 sees. null for protocol-only messages (ack, ping), which the network layer handles itself. */
 internal fun WireMessage.toIncoming(from: PeerId): Incoming? = when (this) {
-    is WireMessage.Chat -> Incoming.Chat(from, id, text, sentAt)
+    is WireMessage.Chat -> Incoming.Chat(from, id, text, sentAt, replyTo)
     is WireMessage.Location -> Incoming.Location(from, lat, lon, accuracyM, fixTime)
     is WireMessage.Attachment -> Incoming.Attachment(
         from, attachmentId, messageId, fileName, mimeType, byteSize, sha256, index, count, data, sentAt,

@@ -59,7 +59,11 @@ class FakeChatRepository : ChatRepository, MessageDeliveryRepository {
             )
         }
 
-    override suspend fun enqueueDirectMessage(friendId: UUID, text: String): Message {
+    override suspend fun enqueueDirectMessage(
+        friendId: UUID,
+        text: String,
+        replyToMessageId: UUID?,
+    ): Message {
         enqueueFailure?.let { throw it }
         require(text.isNotBlank()) { "Enter a message" }
         val now = System.currentTimeMillis()
@@ -70,6 +74,7 @@ class FakeChatRepository : ChatRepository, MessageDeliveryRepository {
             bodyText = text,
             sentAtMs = now,
             createdAtMs = now,
+            replyToMessageId = replyToMessageId,
         )
         timelines.update { it + (friendId to (it[friendId].orEmpty() + message)) }
         deliveries.update { all ->

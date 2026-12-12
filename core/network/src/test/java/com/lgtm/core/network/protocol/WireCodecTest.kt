@@ -185,6 +185,21 @@ class WireCodecTest {
     }
 
     @Test
+    fun `reply ids round-trip and remain optional`() {
+        val replyId = "7f1c2b4e-8f0a-4c1d-9b7e-3a2d1c0b9a88"
+        val message = WireMessage.Chat(id, 5, "reply", replyId)
+        assertEquals(Decoded.Ok(message), roundTrip(message))
+
+        val encoded = Json.parseToJsonElement(WireCodec.encode(message).decodeToString()).jsonObject
+        assertEquals(replyId, encoded["rto"]?.toString()?.trim('"'))
+
+        assertEquals(
+            Decoded.Ok(WireMessage.Chat(id, 5, "plain")),
+            decode("""{"k":"chat","id":"$id","t":5,"text":"plain"}"""),
+        )
+    }
+
+    @Test
     fun `maps to and from the public API`() {
         val from = PeerId("ba7816bf8f01cfea414140de5dae2223")
         val chat = Outgoing.Chat(id, "hi", 5)

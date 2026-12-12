@@ -32,5 +32,9 @@ interface ChatRepository {
      * plus its PENDING delivery in one transaction. Returns the persisted message with its
      * generated UUID. A successful return means the message is queued for delivery.
      */
-    suspend fun enqueueDirectMessage(friendId: UUID, text: String): Message
+    suspend fun enqueueDirectMessage(
+        friendId: UUID,
+        text: String,
+        replyToMessageId: UUID? = null,
+    ): Message
 }

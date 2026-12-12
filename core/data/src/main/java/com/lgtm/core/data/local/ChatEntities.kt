@@ -38,6 +38,7 @@ internal data class MessageEntity(
     @ColumnInfo(name = "sent_at_ms") val sentAtMs: Long,
     @ColumnInfo(name = "received_at_ms") val receivedAtMs: Long?,
     @ColumnInfo(name = "created_at_ms") val createdAtMs: Long,
+    @ColumnInfo(name = "reply_to_message_id") val replyToMessageId: String? = null,
 )
 
 @Entity(

@@ -87,16 +87,16 @@ class ChatViewModel(
 
     fun nameOf(): String = friend.value?.friend?.displayName ?: "Unknown contact"
 
-    fun send(text: String) {
+    fun send(text: String, replyToMessageId: UUID? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { enqueue(trimmed) }
+        viewModelScope.launch { enqueue(trimmed, replyToMessageId) }
     }
 
     /** Persists an outgoing message and its PENDING delivery, surfacing repository errors. */
-    internal suspend fun enqueue(text: String): Result<Message> {
+    internal suspend fun enqueue(text: String, replyToMessageId: UUID? = null): Result<Message> {
         _sendError.value = null
-        return runCatching { chat.enqueueDirectMessage(friendId, text) }
+        return runCatching { chat.enqueueDirectMessage(friendId, text, replyToMessageId) }
             .onFailure { failure ->
                 _sendError.value = failure.message?.takeIf { it.isNotBlank() }
                     ?: "Could not queue message"

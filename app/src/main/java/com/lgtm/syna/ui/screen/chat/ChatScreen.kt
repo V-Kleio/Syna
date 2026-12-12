@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -87,11 +88,13 @@ import com.lgtm.core.data.model.AttachmentKind
 import com.lgtm.core.data.model.AttachmentPolicy
 import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.data.model.AttachmentUpload
+import com.lgtm.core.data.model.Message
 import com.lgtm.core.data.model.MessageDirection
 import com.lgtm.core.model.PeerId
 import com.lgtm.core.network.api.Outgoing
 import com.lgtm.core.network.api.PeerState
 import com.lgtm.syna.AppContainer
+import com.lgtm.syna.ui.components.CameraCaptureDialog
 import com.lgtm.syna.ui.components.ChatBubble
 import com.lgtm.syna.ui.components.InitialsAvatar
 import com.lgtm.syna.ui.components.PresenceDot
@@ -99,6 +102,8 @@ import com.lgtm.syna.ui.components.SynaGlyph
 import com.lgtm.syna.ui.components.SynaGlyphKind
 import com.lgtm.syna.ui.components.SynaState
 import com.lgtm.syna.ui.components.SynaStateKind
+import com.lgtm.syna.ui.components.replyAuthorName
+import com.lgtm.syna.ui.components.replyPreviewText
 import com.lgtm.syna.ui.media.AttachmentImageLoader
 import com.lgtm.syna.ui.media.MediaViewer
 import com.lgtm.syna.ui.media.MediaViewerItem
@@ -201,6 +206,10 @@ internal fun ChatScreenContent(
     var chatQuery by rememberSaveable { mutableStateOf("") }
     var chatMatch by rememberSaveable { mutableIntStateOf(0) }
     var viewerPhotoId by remember { mutableStateOf<UUID?>(null) }
+    var replyingTo by remember { mutableStateOf<Message?>(null) }
+    var actionMessage by remember { mutableStateOf<Message?>(null) }
+    var cameraOpen by remember { mutableStateOf(false) }
+    val messagesById = remember(messages) { messages.associateBy { it.messageId } }
     val imageLoader = remember(vm) {
         AttachmentImageLoader(readBytes = { attachmentId -> vm.attachmentBytes(attachmentId) })
     }
@@ -250,6 +259,36 @@ internal fun ChatScreenContent(
         if (next == chatMatch) return
         chatMatch = next
         scope.launch { listState.animateScrollToItem(next) }
+    }
+
+    fun focusMessage(messageId: UUID) {
+        val list = if (chatSearchOpen && chatQuery.isNotBlank()) visibleMessages else messages
+        val index = list.indexOfFirst { it.messageId == messageId }
+        if (index < 0) return
+        highlightId = messageId.toString()
+        scope.launch { listState.animateScrollToItem(index) }
+        scope.launch {
+            delay(1_800)
+            if (highlightId == messageId.toString()) highlightId = null
+        }
+    }
+
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            cameraOpen = true
+        } else {
+            attachmentError = "Camera permission is needed to take a photo"
+        }
+    }
+
+    fun openCamera() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            cameraOpen = true
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -533,6 +572,16 @@ internal fun ChatScreenContent(
                         attachments = message.attachments,
                         imageLoader = imageLoader,
                         onPhotoClick = { attachment -> viewerPhotoId = attachment.id },
+                        replyToMessageId = message.replyToMessageId,
+                        replyToMessage = message.replyToMessageId?.let(messagesById::get),
+                        peerName = name,
+                        onReplyClick = {
+                            message.replyToMessageId?.let(::focusMessage)
+                        },
+                        onSwipeReply = {
+                            replyingTo = message
+                            haptics.tap()
+                        },
                         audioPlayingId = audioPlayingId,
                         audioIsPlaying = audioIsPlaying,
                         audioProgress = audioProgress,
@@ -549,8 +598,7 @@ internal fun ChatScreenContent(
                             }
                         },
                         onLongPress = {
-                            clipboard.setText(AnnotatedString(message.bodyText))
-                            copiedAt = System.currentTimeMillis()
+                            actionMessage = message
                             haptics.tap()
                         },
                         highlighted = message.messageId.toString() == highlightId ||
@@ -601,12 +649,20 @@ internal fun ChatScreenContent(
         }
 
         ChatComposer(
-            onSend = { text ->
+            replyTo = replyingTo,
+            peerName = name,
+            onCancelReply = { replyingTo = null },
+            onSend = { text, replyToId ->
                 haptics.tap()
-                vm.send(text)
+                vm.send(text, replyToId)
+                replyingTo = null
             },
             onPickAttachment = { picker.launch(AttachmentPolicy.acceptedMimeTypes.toTypedArray()) },
-            onVoice = { bytes, _ -> vm.attach("Voice note.m4a", "audio/mp4", bytes) },
+            onOpenCamera = { openCamera() },
+            onVoice = { bytes, _ ->
+                replyingTo = null
+                vm.attach("Voice note.m4a", "audio/mp4", bytes)
+            },
         )
     }
 
@@ -657,6 +713,34 @@ internal fun ChatScreenContent(
                     Text("Cancel", color = SynaTextLo)
                 }
             },
+        )
+    }
+
+    if (cameraOpen) {
+        CameraCaptureDialog(
+            onDismiss = { cameraOpen = false },
+            onCaptured = { bytes ->
+                cameraOpen = false
+                replyingTo = null
+                vm.attach("Photo ${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
+            },
+        )
+    }
+
+    actionMessage?.let { message ->
+        MessageActionsDialog(
+            message = message,
+            peerName = name,
+            onReply = {
+                replyingTo = message
+                actionMessage = null
+            },
+            onCopy = {
+                clipboard.setText(AnnotatedString(message.bodyText))
+                copiedAt = System.currentTimeMillis()
+                actionMessage = null
+            },
+            onDismiss = { actionMessage = null },
         )
     }
 
@@ -1086,8 +1170,12 @@ private fun CopiedChip(modifier: Modifier = Modifier) {
 
 @Composable
 private fun ChatComposer(
-    onSend: (String) -> Unit,
+    replyTo: Message?,
+    peerName: String,
+    onCancelReply: () -> Unit,
+    onSend: (String, UUID?) -> Unit,
     onPickAttachment: () -> Unit,
+    onOpenCamera: () -> Unit,
     onVoice: (ByteArray, Long) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1119,7 +1207,7 @@ private fun ChatComposer(
     fun submit() {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        onSend(trimmed)
+        onSend(trimmed, replyTo?.messageId)
         text = ""
     }
 
@@ -1354,55 +1442,125 @@ private fun ChatComposer(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Row(
+                Column(
                     Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp, max = 132.dp)
+                        .weight(1f)
+                        .heightIn(min = 52.dp, max = 190.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(SynaSurface)
                         .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .padding(vertical = 8.dp),
-                    ) {
-                        if (text.isEmpty()) {
-                            Text(
-                                text = "Message",
-                                style = SynaType.Body,
-                                color = SynaTextLo.copy(alpha = 0.5f),
-                            )
-                        }
-                        BasicTextField(
-                            value = text,
-                            onValueChange = { text = it.take(Outgoing.Chat.MAX_CHAT_CHARS) },
-                            modifier = Modifier.fillMaxWidth(),
-                            textStyle = SynaType.Body.copy(color = SynaTextHi),
-                            cursorBrush = SolidColor(SynaGlowBright),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    if (replyTo != null) {
+                        ComposerReplyPreview(
+                            message = replyTo,
+                            peerName = peerName,
+                            onCancel = onCancelReply,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onPickAttachment)
-                            .semantics { contentDescription = "Attach a file" },
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SynaGlyph(SynaGlyphKind.Attach, size = 20.dp, tint = SynaTextLo)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .padding(vertical = 8.dp),
+                        ) {
+                            if (text.isEmpty()) {
+                                Text(
+                                    text = "Message",
+                                    style = SynaType.Body,
+                                    color = SynaTextLo.copy(alpha = 0.5f),
+                                )
+                            }
+                            BasicTextField(
+                                value = text,
+                                onValueChange = { text = it.take(Outgoing.Chat.MAX_CHAT_CHARS) },
+                                modifier = Modifier.fillMaxWidth(),
+                                textStyle = SynaType.Body.copy(color = SynaTextHi),
+                                cursorBrush = SolidColor(SynaGlowBright),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onPickAttachment)
+                                .semantics { contentDescription = "Attach a file" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SynaGlyph(SynaGlyphKind.Attach, size = 20.dp, tint = SynaTextLo)
+                        }
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenCamera)
+                                .semantics { contentDescription = "Take a photo" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SynaGlyph(SynaGlyphKind.Camera, size = 20.dp, tint = SynaTextLo)
+                        }
                     }
-                    ComposerAction(
-                        canSend = canSend,
-                        onSend = { submit() },
-                        onStartVoice = { startRecording() },
-                    )
                 }
+                Spacer(Modifier.width(6.dp))
+                ComposerAction(
+                    canSend = canSend,
+                    onSend = { submit() },
+                    onStartVoice = { startRecording() },
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun ComposerReplyPreview(
+    message: Message,
+    peerName: String,
+    onCancel: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(2.dp)
+                .height(30.dp)
+                .background(SynaGlowBright, RoundedCornerShape(1.dp)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = replyAuthorName(message, peerName, fromMe = false),
+                style = SynaType.Label,
+                color = SynaGlowBright,
+                maxLines = 1,
+            )
+            Text(
+                text = replyPreviewText(message),
+                style = SynaType.Caption,
+                color = SynaTextLo,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onCancel)
+                .semantics { contentDescription = "Cancel reply" },
+            contentAlignment = Alignment.Center,
+        ) {
+            SynaGlyph(SynaGlyphKind.Close, size = 15.dp, tint = SynaTextLo)
         }
     }
 }

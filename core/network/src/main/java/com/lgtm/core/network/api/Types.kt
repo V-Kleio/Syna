@@ -32,9 +32,15 @@ enum class PeerState {
 
 sealed interface Outgoing {
     /** @param messageId UUID made by M2; used for ACKs and de-duplication. */
-    data class Chat(val messageId: String, val text: String, val sentAt: Long) : Outgoing {
+    data class Chat(
+        val messageId: String,
+        val text: String,
+        val sentAt: Long,
+        val replyTo: String? = null,
+    ) : Outgoing {
         init {
             require(text.length <= MAX_CHAT_CHARS) { "Chat text is ${text.length} chars; max is $MAX_CHAT_CHARS" }
+            require(replyTo == null || replyTo.length <= 64) { "Invalid reply id" }
         }
 
         companion object {
@@ -113,6 +119,7 @@ sealed interface Incoming {
         val messageId: String,
         val text: String,
         val sentAt: Long,
+        val replyTo: String? = null,
     ) : Incoming
 
     data class Location(

@@ -456,6 +456,37 @@ class ChatRepositoryTest {
         }
     }
 
+    @Test
+    fun storesReplyReferencesAndRejectsUnknownTargets() = withChat { fixture ->
+        val (profile, contacts, chat, friend, peer) = fixture
+        val root = chat.enqueueDirectMessage(friend.friendId, "Root")
+        val reply = chat.enqueueDirectMessage(friend.friendId, "Reply", root.messageId)
+        assertEquals(root.messageId, reply.replyToMessageId)
+        assertEquals(root.messageId, chat.observeDirectMessages(friend.friendId).first().last().replyToMessageId)
+
+        val incomingId = UUID.randomUUID()
+        chat.saveIncoming(
+            Incoming.Chat(peer, incomingId.toString(), "Incoming reply", 15, root.messageId.toString()),
+            16,
+        )
+        assertEquals(
+            root.messageId,
+            chat.observeDirectMessages(friend.friendId).first().first { it.messageId == incomingId }.replyToMessageId,
+        )
+
+        val unknownId = UUID.randomUUID()
+        chat.saveIncoming(
+            Incoming.Chat(peer, unknownId.toString(), "Unknown target", 17, UUID.randomUUID().toString()),
+            18,
+        )
+        assertNull(
+            chat.observeDirectMessages(friend.friendId).first().first { it.messageId == unknownId }.replyToMessageId,
+        )
+
+        profile.logout()
+        assertTrue(profile.login("test password".toCharArray()))
+    }
+
     private fun withChat(block: suspend (ChatFixture) -> Unit) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "syna-chat-test-${UUID.randomUUID()}.db"
