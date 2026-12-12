@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,16 +29,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +59,7 @@ import com.lgtm.core.data.model.Attachment
 import com.lgtm.core.data.model.AttachmentKind
 import com.lgtm.core.data.model.AttachmentStatus
 import com.lgtm.core.data.model.DeliveryStatus
+import com.lgtm.syna.ui.media.AttachmentImageLoader
 import com.lgtm.syna.ui.theme.SynaBubbleMine
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaHairlineSoft
@@ -83,6 +95,8 @@ fun ChatBubble(
     highlighted: Boolean = false,
     attachments: List<Attachment> = emptyList(),
     onAttachmentClick: ((Attachment) -> Unit)? = null,
+    imageLoader: AttachmentImageLoader? = null,
+    onPhotoClick: ((Attachment) -> Unit)? = null,
     audioPlayingId: UUID? = null,
     audioIsPlaying: Boolean = false,
     audioProgress: Float = 0f,
@@ -96,6 +110,11 @@ fun ChatBubble(
     } else {
         RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
     }
+    val photoOnly = text.isEmpty() &&
+        attachments.isNotEmpty() &&
+        attachments.all { it.kind == AttachmentKind.PHOTO && it.status.isComplete() } &&
+        imageLoader != null &&
+        onPhotoClick != null
     val longPressModifier = if (onLongPress != null) {
         Modifier
             .pointerInput(onLongPress) {
@@ -126,23 +145,44 @@ fun ChatBubble(
             Surface(
                 modifier = longPressModifier,
                 shape = bubbleShape,
-                color = if (fromMe) SynaBubbleMine else SynaSurface,
-                border = if (highlighted) BorderStroke(1.dp, SynaGlowBright) else null,
+                color = when {
+                    photoOnly -> Color.Transparent
+                    fromMe -> SynaBubbleMine
+                    else -> SynaSurface
+                },
+                border = if (!photoOnly && highlighted) BorderStroke(1.dp, SynaGlowBright) else null,
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Column(
+                    Modifier.padding(
+                        horizontal = if (photoOnly) 0.dp else 16.dp,
+                        vertical = if (photoOnly) 0.dp else 9.dp,
+                    ),
+                ) {
                     attachments.forEachIndexed { index, attachment ->
-                        AttachmentRow(
-                            attachment = attachment,
-                            fromMe = fromMe,
-                            onOpen = onAttachmentClick?.let { click -> { click(attachment) } },
-                            audioActive = attachment.id == audioPlayingId,
-                            audioPlaying = attachment.id == audioPlayingId && audioIsPlaying,
-                            audioProgress = if (attachment.id == audioPlayingId) audioProgress else 0f,
-                            audioPositionMs = if (attachment.id == audioPlayingId) audioPositionMs else 0L,
-                            audioDurationMs = if (attachment.id == audioPlayingId) audioDurationMs else 0L,
-                            onAudioSeek = onAudioSeek,
-                            onAudioToggle = onAudioToggle?.let { toggle -> { toggle(attachment) } },
-                        )
+                        if (attachment.kind == AttachmentKind.PHOTO &&
+                            attachment.status.isComplete() &&
+                            imageLoader != null &&
+                            onPhotoClick != null
+                        ) {
+                            PhotoAttachmentRow(
+                                attachment = attachment,
+                                loader = imageLoader,
+                                onOpen = { onPhotoClick(attachment) },
+                            )
+                        } else {
+                            AttachmentRow(
+                                attachment = attachment,
+                                fromMe = fromMe,
+                                onOpen = onAttachmentClick?.let { click -> { click(attachment) } },
+                                audioActive = attachment.id == audioPlayingId,
+                                audioPlaying = attachment.id == audioPlayingId && audioIsPlaying,
+                                audioProgress = if (attachment.id == audioPlayingId) audioProgress else 0f,
+                                audioPositionMs = if (attachment.id == audioPlayingId) audioPositionMs else 0L,
+                                audioDurationMs = if (attachment.id == audioPlayingId) audioDurationMs else 0L,
+                                onAudioSeek = onAudioSeek,
+                                onAudioToggle = onAudioToggle?.let { toggle -> { toggle(attachment) } },
+                            )
+                        }
                         if (index != attachments.lastIndex) Spacer(Modifier.height(4.dp))
                     }
                     if (text.isNotEmpty()) {
@@ -207,6 +247,69 @@ fun ChatBubble(
 }
 
 @Composable
+private fun PhotoAttachmentRow(
+    attachment: Attachment,
+    loader: AttachmentImageLoader,
+    onOpen: () -> Unit,
+) {
+    var state by remember(attachment.id) { mutableStateOf<PhotoThumbnailState>(PhotoThumbnailState.Loading) }
+    LaunchedEffect(attachment.id) {
+        state = runCatching { loader.thumbnail(attachment.id) }
+            .fold(
+                onSuccess = { image ->
+                    if (image == null) PhotoThumbnailState.Failed else PhotoThumbnailState.Ready(image)
+                },
+                onFailure = { PhotoThumbnailState.Failed },
+            )
+    }
+
+    val stateValue = state
+    val imageRatio = (stateValue as? PhotoThumbnailState.Ready)?.let { ready ->
+        (ready.image.width.toFloat() / ready.image.height.toFloat()).coerceIn(0.72f, 1.78f)
+    } ?: (4f / 3f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(imageRatio)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SynaSurface)
+            .clickable(onClick = onOpen)
+            .semantics { contentDescription = "Open photo ${attachment.fileName}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        when (val current = stateValue) {
+            PhotoThumbnailState.Loading -> CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = SynaGlowBright,
+            )
+
+            PhotoThumbnailState.Failed -> Text(
+                text = "Photo unavailable",
+                style = SynaType.Caption,
+                color = SynaTextLo,
+            )
+
+            is PhotoThumbnailState.Ready -> Image(
+                bitmap = current.image,
+                contentDescription = attachment.fileName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+private sealed interface PhotoThumbnailState {
+    data object Loading : PhotoThumbnailState
+    data class Ready(val image: ImageBitmap) : PhotoThumbnailState
+    data object Failed : PhotoThumbnailState
+}
+
+private fun AttachmentStatus.isComplete(): Boolean =
+    this == AttachmentStatus.SENT || this == AttachmentStatus.DELIVERED || this == AttachmentStatus.RECEIVED
+
+@Composable
 private fun AttachmentRow(
     attachment: Attachment,
     fromMe: Boolean,
@@ -231,14 +334,35 @@ private fun AttachmentRow(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(enabled = audio || openable) {
-                    (if (audio) onAudioToggle else onOpen)?.invoke()
-                }
+                .then(
+                    if (audio) {
+                        Modifier
+                    } else {
+                        Modifier.clickable(enabled = openable) { onOpen?.invoke() }
+                    },
+                )
                 .padding(vertical = 5.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(32.dp),
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (audio) {
+                                Modifier
+                                    .clickable { onAudioToggle?.invoke() }
+                                    .semantics {
+                                        contentDescription = if (audioPlaying) {
+                                            "Pause voice note"
+                                        } else {
+                                            "Play voice note"
+                                        }
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (audio) {
