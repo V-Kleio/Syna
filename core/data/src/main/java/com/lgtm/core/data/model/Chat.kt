@@ -23,6 +23,7 @@ data class Message(
     val senderFriendId: UUID? = null,
     val receivedAtMs: Long? = null,
     val attachments: List<Attachment> = emptyList(),
+    val replyToMessageId: UUID? = null,
 ) {
     /** Compatibility accessor for the common one-file case. */
     val attachment: Attachment? get() = attachments.firstOrNull()

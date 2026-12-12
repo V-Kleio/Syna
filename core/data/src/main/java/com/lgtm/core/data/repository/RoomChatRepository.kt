@@ -90,7 +90,11 @@ internal class RoomChatRepository(
             dao.observeDeliveries(friendId.toString()).map { rows -> rows.map { it.toDelivery() }.associateBy { it.key.messageId } }
         }
 
-    override suspend fun enqueueDirectMessage(friendId: UUID, text: String): Message = profile.whileUnlocked {
+    override suspend fun enqueueDirectMessage(
+        friendId: UUID,
+        text: String,
+        replyToMessageId: UUID?,
+    ): Message = profile.whileUnlocked {
         require(text.isNotBlank() && text.length <= Outgoing.Chat.MAX_CHAT_CHARS) { "Enter a message of up to 4000 characters" }
         database.withTransaction {
             val recipient = friendId.toString()
@@ -100,8 +104,12 @@ internal class RoomChatRepository(
             }
             val now = System.currentTimeMillis()
             val conversation = conversationFor(recipient, now)
+            val replyId = replyToMessageId?.takeIf { id ->
+                dao.findMessage(id.toString())?.conversationId == conversation.conversationId
+            }
             val message = MessageEntity(
                 UUID.randomUUID().toString(), conversation.conversationId, null, "OUT", text, now, null, now,
+                replyId?.toString(),
             )
             dao.insertMessage(message)
             dao.insertDelivery(MessageDeliveryEntity(message.messageId, recipient))
@@ -321,9 +329,14 @@ internal class RoomChatRepository(
                 val friend = friends.findByPeerId(chat.from.value) ?: return@withTransaction null
                 if (dao.messageExists(id.toString())) return@withTransaction null
                 val conversation = conversationFor(friend.friendId, receivedAtMs)
+                val replyId = chat.replyTo
+                    ?.let(::canonicalChatId)
+                    ?.takeIf { reply ->
+                        dao.findMessage(reply.toString())?.conversationId == conversation.conversationId
+                    }
                 dao.insertMessage(MessageEntity(
                     id.toString(), conversation.conversationId, friend.friendId, "IN", chat.text,
-                    chat.sentAt, receivedAtMs, receivedAtMs,
+                    chat.sentAt, receivedAtMs, receivedAtMs, replyId?.toString(),
                 ))
                 IncomingChatSaved(UUID.fromString(friend.friendId), friend.displayName)
             }
@@ -397,6 +410,7 @@ internal class RoomChatRepository(
     private fun MessageEntity.toMessage() = Message(
         UUID.fromString(messageId), UUID.fromString(conversationId), MessageDirection.valueOf(direction),
         bodyText, sentAtMs, createdAtMs, senderFriendId?.let(UUID::fromString), receivedAtMs,
+        replyToMessageId = replyToMessageId?.let(UUID::fromString),
     )
 
     private fun MessageDeliveryEntity.toDelivery() = MessageDelivery(
