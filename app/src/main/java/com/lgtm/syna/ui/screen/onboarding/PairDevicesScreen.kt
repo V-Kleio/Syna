@@ -1,6 +1,10 @@
 package com.lgtm.syna.ui.screen.onboarding
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -25,15 +29,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import com.lgtm.syna.AppContainer
 import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.components.AuthScaffold
 import com.lgtm.syna.ui.components.PairMode
 import com.lgtm.syna.ui.components.PairModeSwitch
 import com.lgtm.syna.ui.components.PairingPanel
-import com.lgtm.syna.ui.components.RadioIssueDialog
 import com.lgtm.syna.ui.components.RadioRequiredPanel
 import com.lgtm.syna.ui.components.RadioStatusIcon
+import com.lgtm.core.network.NearbyPermissions
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaGlowBright
 import com.lgtm.syna.ui.theme.SynaSurfaceHigh
@@ -58,15 +63,38 @@ fun PairDevicesScreen(
     var mode by rememberSaveable { mutableStateOf(PairMode.SCAN) }
     var payload by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var showRadioDialog by rememberSaveable { mutableStateOf(false) }
     var showFinishConfirm by rememberSaveable { mutableStateOf(false) }
     val radioState by container.radio.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val enableLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { container.radio.refresh() }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { container.radio.refresh() }
+
+    fun requestRadio() {
+        when (val state = radioState) {
+            RadioState.BluetoothOff -> runCatching {
+                enableLauncher.launch(container.radio.enableIntent())
+            }.onFailure {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                }
+            }
+
+            is RadioState.MissingPermissions ->
+                permissionLauncher.launch(state.permissions.toTypedArray())
+
+            RadioState.Unavailable ->
+                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+
+            RadioState.Ready -> Unit
+        }
+    }
 
     BackHandler(enabled = !showFinishConfirm) { showFinishConfirm = true }
-
-    LaunchedEffect(radioState) {
-        if (radioState is RadioState.Ready) showRadioDialog = false
-    }
 
     LaunchedEffect(Unit) {
         runCatching { container.pairing.myPayload() }
@@ -98,7 +126,7 @@ fun PairDevicesScreen(
         } else if (radioState !is RadioState.Ready) {
             RadioRequiredPanel(
                 state = radioState,
-                onAction = { showRadioDialog = true },
+                onAction = ::requestRadio,
             )
         } else {
             PairingPanel(
@@ -112,9 +140,7 @@ fun PairDevicesScreen(
                     RadioStatusIcon(
                         state = radioState,
                         connected = false,
-                        onClick = {
-                            if (radioState !is RadioState.Ready) showRadioDialog = true
-                        },
+                        onClick = ::requestRadio,
                     )
                 },
             )
@@ -133,14 +159,6 @@ fun PairDevicesScreen(
             label = "Skip for now",
             color = SynaTextLo,
             onClick = onDone,
-        )
-    }
-
-    if (showRadioDialog && radioState !is RadioState.Ready) {
-        RadioIssueDialog(
-            state = radioState,
-            onDismiss = { showRadioDialog = false },
-            onRefresh = { container.radio.refresh() },
         )
     }
 
