@@ -89,6 +89,7 @@ import com.lgtm.syna.ui.screen.map.MapTab
 import com.lgtm.syna.ui.screen.profile.ProfileTab
 import com.lgtm.syna.ui.theme.SynaAmber
 import com.lgtm.syna.ui.theme.SynaBg
+import com.lgtm.syna.ui.theme.SynaBlue
 import com.lgtm.syna.ui.theme.SynaDangerContainer
 import com.lgtm.syna.ui.theme.SynaGlow
 import com.lgtm.syna.ui.theme.SynaGlowBright
@@ -123,8 +124,6 @@ fun HomeScreen(
     onOpenSearch: (String) -> Unit,
     onOpenPermissions: () -> Unit,
     onCreateIdentity: () -> Unit,
-    trackRequest: UUID? = null,
-    onTrackRequestConsumed: () -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(
@@ -168,7 +167,6 @@ fun HomeScreen(
     var dismissedIssue by rememberSaveable { mutableStateOf<String?>(null) }
     var showRadioDialog by rememberSaveable { mutableStateOf(false) }
     var pendingPairMode by rememberSaveable { mutableStateOf<String?>(null) }
-    var mapResetKey by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(radioState) {
         if (radioState is RadioState.Ready) {
@@ -188,12 +186,6 @@ fun HomeScreen(
             pendingPairMode = mode
             showRadioDialog = true
         }
-    }
-
-    // A cross-screen "Track on map" request always lands on the Map tab; MapTab
-    // then owns the friend and consumes the request.
-    LaunchedEffect(trackRequest) {
-        if (trackRequest != null) tabIndex = HomeTab.MAP.ordinal
     }
 
     BackHandler(enabled = tab == HomeTab.PROFILE) {
@@ -217,9 +209,6 @@ fun HomeScreen(
                     onOpenPair = { requestPair("show") },
                     radioState = radioState,
                     onRadioClick = { showRadioDialog = true },
-                    trackRequest = trackRequest,
-                    onTrackRequestConsumed = onTrackRequestConsumed,
-                    resetToMapKey = mapResetKey,
                     visible = tab == HomeTab.MAP,
                 )
             }
@@ -293,7 +282,6 @@ fun HomeScreen(
             items = HomeTab.entries.map { FloatingNavItem(it.label, it.glyph) },
             selectedIndex = tabIndex,
             onSelect = { index ->
-                if (index == HomeTab.MAP.ordinal) mapResetKey++
                 tabIndex = index
             },
             modifier = Modifier
@@ -404,8 +392,10 @@ private data class PresenceStyle(
 )
 
 private fun presenceStyle(state: PeerState): PresenceStyle = when (state) {
-    PeerState.SECURED, PeerState.CONNECTING ->
+    PeerState.SECURED ->
         PresenceStyle(SynaSurfaceHigh, SynaTextHi, SynaTealMuted)
+    PeerState.CONNECTING ->
+        PresenceStyle(SynaSurfaceHigh, SynaTextHi, SynaBlue)
     PeerState.DISCOVERED ->
         PresenceStyle(SynaSurfaceHigh, SynaTextHi, SynaAmber)
     PeerState.LOST, PeerState.NOT_MUTUAL ->

@@ -107,6 +107,7 @@ import com.lgtm.syna.ui.components.replyPreviewText
 import com.lgtm.syna.ui.media.AttachmentImageLoader
 import com.lgtm.syna.ui.media.MediaViewer
 import com.lgtm.syna.ui.media.MediaViewerItem
+import com.lgtm.syna.ui.media.PhotoCompressor
 import com.lgtm.syna.ui.media.PhotoDownloader
 import com.lgtm.syna.ui.theme.SynaBg
 import com.lgtm.syna.ui.theme.SynaDanger
@@ -137,7 +138,6 @@ fun ChatScreen(
     friendId: UUID,
     initialMessageId: String? = null,
     onBack: () -> Unit,
-    onTrack: (UUID) -> Unit,
     onOpenPeerDetails: (PeerId) -> Unit = {},
 ) {
     val vm: ChatViewModel = viewModel(key = "chat-$friendId") {
@@ -155,7 +155,6 @@ fun ChatScreen(
         friendId = friendId,
         initialMessageId = initialMessageId,
         onBack = onBack,
-        onTrack = onTrack,
         onOpenPeerDetails = onOpenPeerDetails,
     )
 }
@@ -170,7 +169,6 @@ internal fun ChatScreenContent(
     friendId: UUID,
     initialMessageId: String? = null,
     onBack: () -> Unit,
-    onTrack: (UUID) -> Unit,
     onOpenPeerDetails: (PeerId) -> Unit = {},
 ) {
     val messages by vm.messages.collectAsStateWithLifecycle()
@@ -266,7 +264,7 @@ internal fun ChatScreenContent(
         val index = list.indexOfFirst { it.messageId == messageId }
         if (index < 0) return
         highlightId = messageId.toString()
-        scope.launch { listState.animateScrollToItem(index) }
+        scope.launch { listState.scrollToItem(index) }
         scope.launch {
             delay(1_800)
             if (highlightId == messageId.toString()) highlightId = null
@@ -456,16 +454,20 @@ internal fun ChatScreenContent(
         }
     }
 
-    LaunchedEffect(messages, initialMessageId) {
-        if (didInitialScroll || initialMessageId == null) return@LaunchedEffect
+    LaunchedEffect(messages, initialMessageId, threadLoaded) {
+        if (didInitialScroll || initialMessageId == null || !threadLoaded) return@LaunchedEffect
         val index = messages.indexOfFirst { it.messageId.toString() == initialMessageId }
         if (index < 0) {
             // The matched message is gone; open the thread at the latest message.
-            if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
-            didInitialScroll = true
+            if (messages.isNotEmpty()) {
+                listState.scrollToItem(messages.lastIndex)
+                didInitialScroll = true
+            }
             return@LaunchedEffect
         }
-        listState.animateScrollToItem(index)
+        // Land directly on the match. A long animated scroll makes a search result
+        // feel like it is running away before the highlighted message appears.
+        listState.scrollToItem(index)
         didInitialScroll = true
         delay(1_800)
         highlightId = null
@@ -495,7 +497,6 @@ internal fun ChatScreenContent(
                 chatMatch = 0
                 if (!chatSearchOpen) chatQuery = ""
             },
-            onTrack = { onTrack(friendId) },
             onOpenPeerDetails = { peer?.let(onOpenPeerDetails) },
             onRemove = { removeConfirmOpen = true },
         )
@@ -666,10 +667,11 @@ internal fun ChatScreenContent(
         )
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
+    LaunchedEffect(messages.size, initialMessageId) {
+        // A search result must stay on the matched message. The initial-focus effect
+        // handles that case; this bottom-follow effect is only for a normal chat open.
+        if (messages.isEmpty() || initialMessageId != null) return@LaunchedEffect
+        listState.animateScrollToItem(messages.lastIndex)
     }
 
     if (removeConfirmOpen) {
@@ -722,7 +724,12 @@ internal fun ChatScreenContent(
             onCaptured = { bytes ->
                 cameraOpen = false
                 replyingTo = null
-                vm.attach("Photo ${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
+                scope.launch {
+                    val compressed = withContext(Dispatchers.IO) {
+                        PhotoCompressor.compressJpeg(bytes)?.takeIf { it.size < bytes.size } ?: bytes
+                    }
+                    vm.attach("Photo ${System.currentTimeMillis()}.jpg", "image/jpeg", compressed)
+                }
             },
         )
     }
@@ -793,7 +800,6 @@ private fun ChatHeader(
     searchOpen: Boolean,
     onBack: () -> Unit,
     onSearch: () -> Unit,
-    onTrack: () -> Unit,
     onOpenPeerDetails: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -874,15 +880,6 @@ private fun ChatHeader(
                     tonalElevation = 0.dp,
                     shadowElevation = 8.dp,
                 ) {
-                    MenuRow(
-                        label = "Track on map",
-                        kind = SynaGlyphKind.Compass,
-                        tint = SynaGlowBright,
-                        onClick = {
-                            menuOpen = false
-                            onTrack()
-                        },
-                    )
                     MenuRow(
                         label = "Peer details",
                         kind = SynaGlyphKind.User,
@@ -987,11 +984,13 @@ private fun ChatSearchBar(
                 }
             }
         }
-        CircleIconButton(
-            kind = SynaGlyphKind.Close,
-            label = "Close chat search",
+        TextButton(
             onClick = onClose,
-        )
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.semantics { contentDescription = "Close chat search" },
+        ) {
+            Text("Cancel", style = SynaType.Label, color = SynaTextHi)
+        }
     }
 }
 
@@ -1114,8 +1113,14 @@ private fun readPickedFile(context: Context, uri: Uri): Result<PickedFile> = run
         }
         output.toByteArray()
     } ?: throw IllegalArgumentException("Could not read that file")
-    AttachmentPolicy.requireValid(displayName, mime, bytes)
-    PickedFile(displayName, mime, bytes)
+    val compressed = if (mime == "image/jpeg") {
+        PhotoCompressor.compressJpeg(bytes)?.takeIf { it.size < bytes.size }
+    } else {
+        null
+    }
+    val finalBytes = compressed ?: bytes
+    AttachmentPolicy.requireValid(displayName, mime, finalBytes)
+    PickedFile(displayName, mime, finalBytes)
 }
 
 // ---------------------------------------------------------------------------
@@ -1508,11 +1513,13 @@ private fun ChatComposer(
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                ComposerAction(
-                    canSend = canSend,
-                    onSend = { submit() },
-                    onStartVoice = { startRecording() },
-                )
+                Box(Modifier.padding(bottom = 6.dp)) {
+                    ComposerAction(
+                        canSend = canSend,
+                        onSend = { submit() },
+                        onStartVoice = { startRecording() },
+                    )
+                }
             }
         }
     }

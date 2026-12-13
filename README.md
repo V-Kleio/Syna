@@ -10,11 +10,11 @@ The project is an Android client built with Kotlin and Jetpack Compose. It is a 
 
 - **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name. An optional fingerprint prompt can unlock the screen on this device.
 - **Mutual QR pairing.** A scan creates a pending contact and sends a signed pairing request. The contact becomes usable only after the other phone explicitly accepts; a one-sided scan never appears as connected.
-- **Nearby map.** Friends' last known locations appear on a MapLibre map with distance and bearing. Track mode follows one friend and shows a heading-aware arrow.
+- **Nearby map.** Friends' last known locations appear on a MapLibre map with distance and reported accuracy. The selected-friend sheet offers `Ping` and `Chat`; there is no unreliable heading or track mode.
 - **Direct chat.** Messages are stored in Room and retried while a friend is disconnected. Delivery state is honest: `PENDING`, `SENT` after the peer acknowledges, and `DELIVERED` only after the receiver confirms the message or file. The composer supports multiline text, separate file attach and tap-to-record voice notes.
-- **Full-history and per-chat search.** Search runs over all locally stored messages, groups hits by chat, and opens the chat at the matched message. Results load 30 at a time while scrolling. Each conversation also has a local search field.
-- **File attachments.** Photos, audio and documents can be attached to a message. Files are sent in 32 KiB chunks, checked with SHA-256, and confirmed with a receiver receipt. Up to five files can share one message.
-- **Location on the map.** Location sharing is the single source of live location. The chat keeps no fixed location card and no separate one-shot broadcast action.
+- **Full-history and per-chat search.** Search runs over all locally stored messages, groups hits by chat, and opens the chat at the matched message. Results load 30 at a time while scrolling. Each conversation also has a local search field. A search result lands directly on the matched message and highlights it.
+- **File attachments.** Photos, audio and documents can be attached to a message. JPEG photos larger than 600 KB are resized to at most 2048 px and re-encoded at quality 82 before chunking. Files are sent in 32 KiB chunks, checked with SHA-256, and confirmed with a receiver receipt. Up to five files can share one message.
+- **Location on the map.** Location sharing is the single source of live location. The map shows distance and accuracy, never an invented bearing. The chat keeps no fixed location card and no separate one-shot broadcast action.
 - **Offline awareness.** The map shows an offline indicator that explains cached areas. There is no fake cache size and no bulk map download.
 - **Dark, minimal UI.** Compose Material 3, Inter for interface text, IBM Plex Mono for technical values, and a flat dark surface system.
 
@@ -153,26 +153,26 @@ Syna asks for permissions only when the related screen needs them.
 | Permission | Why |
 | --- | --- |
 | Nearby devices (`BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`, `NEARBY_WIFI_DEVICES`) | Discover and connect to friends through Nearby Connections |
-| Precise and approximate location | Show the user and friends on the map and compute distance and bearing |
+| Precise and approximate location | Show the user and friends on the map and compute distance and accuracy |
 | Notifications | Show incoming messages and the location-sharing foreground service |
-| Camera | Scan a pairing QR code. Optional; the rest of the app works without it |
+| Camera | Scan a pairing QR code and take a photo from the chat composer. Optional; the rest of the app works without it |
 | Microphone | Record tap-to-record voice notes. Requested only when the microphone button is used |
 | Biometrics (`USE_BIOMETRIC`) | Optional local screen unlock. Password remains the fallback |
 
 ## Limits and known gaps
 
-- **Attachments:** photos are JPEG, PNG or WebP up to 10 MB; audio is MP3, M4A or OGG up to 20 MB; documents are PDF, TXT or DOCX up to 25 MB. A message can hold at most five files and 25 MB in total. Video and executables are rejected.
+- **Attachments:** photos are JPEG, PNG or WebP up to 10 MB; audio is MP3, M4A or OGG up to 20 MB; documents are PDF, TXT or DOCX up to 25 MB. JPEG photos larger than 600 KB are compressed before sending. A message can hold at most five files and 25 MB in total. Video and executables are rejected.
 - **Delivery is not a guarantee.** `SENT` means the peer acknowledged every chunk. `DELIVERED` means the receiver verified the whole file and returned a receipt. If the link drops before the receipt, the sender stays at `SENT` instead of pretending the file arrived.
 - **Files are chunked in Room.** There is no blob column on the message row. A transfer in progress can be resumed from the stored chunks, but a reinstall deletes local attachments with the rest of the database.
 - **Offline maps are partial.** Only map areas previously viewed on that device are cached.
 - **Chat is direct only.** There are no group conversations or server-side history.
 - **Search uses SQLite `LIKE`.** It is sufficient for the current message volume; FTS would be the next step if history grows to tens of thousands of messages.
-- **Mutual pairing needs two phones.** The signed request, accept, decline and cancel frames are covered by local tests and `LoopbackTransport`, but a real two-phone request/accept has not been field-tested. The temporary unknown-endpoint path is active while the unlocked app is open, so a request can arrive off the pairing screen; unknown sessions still accept pairing frames only.
-- **Voice notes need a real microphone.** The recorder writes m4a/`audio/mp4` through the existing attachment pipeline. Recording, playback and the 60 s limit still need a physical-device pass.
+- **Mutual pairing has been exercised on two phones.** The signed request, accept, decline and cancel frames are covered by local tests and `LoopbackTransport`; the real two-phone flow has been exercised for pairing, chat, attachments and removal. The temporary unknown-endpoint path is active while the unlocked app is open, so a request can arrive off the pairing screen; unknown sessions still accept pairing frames only.
+- **Voice notes need a real microphone.** The recorder writes m4a/`audio/mp4` through the existing attachment pipeline. Recording, playback and the 60 s limit have been exercised on a physical device.
 - **Location is map-only.** A friend with sharing off is shown as stale or off, not as a live fix. There is no chat location event model.
 - **Fingerprint unlock is a screen gate.** It does not bind the identity key to biometric authentication; the password remains the fallback.
 - **Chat ordering uses local receipt time.** `created_at_ms` is the sort key and the visible time; the sender clock is retained only as metadata.
-- **Two-phone verification is still required.** The QR scanner, Nearby pairing, bearing, delivery ticks, notifications and offline behavior have been exercised locally and on an emulator, but the complete flow needs two physical phones.
+- **More two-phone passes are still required.** QR pairing, delivery ticks, photo transfer, search and removal have been exercised on two phones. Re-pairing after removal, long Bluetooth-only transfers and longer sessions still need regression coverage.
 - **Release signing is not configured.** The repository builds debug APKs for development and review.
 
 ## Design notes

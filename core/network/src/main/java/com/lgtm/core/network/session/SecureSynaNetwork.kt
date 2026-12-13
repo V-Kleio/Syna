@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
 
@@ -189,6 +190,11 @@ internal class SecureSynaNetwork(
 
     override suspend fun broadcastLocation(location: Outgoing.Location): Map<PeerId, SendResult> =
         ask(emptyMap()) { broadcast(location) }
+
+    override suspend fun refreshTrust() {
+        val run = current ?: return
+        post(run) { run.refreshTrust() }
+    }
 
     override suspend fun requestPairing(to: PeerId, displayName: String): SendResult =
         ask(SendResult.NotConnected) { beginPairing(to, displayName) }
@@ -341,6 +347,10 @@ internal class SecureSynaNetwork(
                 is TransportEvent.BytesReceived -> links[event.endpointId]?.let { onBytes(it, event.bytes) }
                 is TransportEvent.Started, TransportEvent.Stopped, is TransportEvent.Error -> Unit
             }
+        }
+
+        suspend fun refreshTrust() {
+            onFriends(session.trustStore.friends.first())
         }
 
         private suspend fun onFriends(ids: Set<PeerId>) {

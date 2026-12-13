@@ -111,11 +111,6 @@ fun PeerDetailsScreen(
     } else {
         null
     }
-    val bearing = if (myFix != null && fix != null) {
-        RadarMath.bearingDeg(myFix, fix)
-    } else {
-        null
-    }
 
     Column(
         Modifier
@@ -155,7 +150,6 @@ fun PeerDetailsScreen(
 
                 LocationLine(
                     distanceMeters = distance,
-                    bearingDeg = bearing,
                     fixTime = fix?.fixTime,
                     accuracyM = fix?.accuracyM,
                     myAccuracyM = myFix?.accuracyM,
@@ -441,17 +435,11 @@ private fun IdentityBlock(
 @Composable
 private fun LocationLine(
     distanceMeters: Double?,
-    bearingDeg: Float?,
     fixTime: Long?,
     accuracyM: Float?,
     myAccuracyM: Float?,
 ) {
-    val meta = when {
-        distanceMeters != null && bearingDeg != null ->
-            "${Format.distance(distanceMeters)} · ${RadarMath.cardinalLong(bearingDeg)}"
-        distanceMeters != null -> Format.distance(distanceMeters)
-        else -> "Awaiting location fix"
-    }
+    val meta = distanceMeters?.let(Format::distance) ?: "Awaiting location fix"
     val age = fixTime
         ?.takeIf { it > 0L }
         ?.let { "Last fix " + Format.shortAgo(it, System.currentTimeMillis()) }

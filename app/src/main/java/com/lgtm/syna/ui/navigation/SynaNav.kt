@@ -97,10 +97,6 @@ fun SynaNav(
     var nameOverride by rememberSaveable { mutableStateOf("") }
     val displayName = nameOverride.ifBlank { sessionName }
 
-    // One-shot cross-screen track request: Chat asks for a peer, Home switches to
-    // the Map tab, and MapTab consumes it into its own saveable state.
-    var pendingTrack by rememberSaveable { mutableStateOf<String?>(null) }
-
     // The repository owns the access state. Splash covers the initial Loading query;
     // once the state resolves, the matching entry screen replaces it.
     LaunchedEffect(session) {
@@ -177,16 +173,6 @@ fun SynaNav(
         }
     }
 
-    // Track is local Map state, so return to the single Home instance and hand it
-    // the friend instead of stacking a second radar destination.
-    fun openTrack(friendId: UUID) {
-        pendingTrack = friendId.toString()
-        navController.navigate(Routes.HOME) {
-            launchSingleTop = true
-            popUpTo(Routes.HOME) { inclusive = false }
-        }
-    }
-
     Box(Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
@@ -259,8 +245,6 @@ fun SynaNav(
                             popUpTo(Routes.HOME) { inclusive = true }
                         }
                     },
-                    trackRequest = pendingTrack?.let { runCatching { UUID.fromString(it) }.getOrNull() },
-                    onTrackRequestConsumed = { pendingTrack = null },
                 )
             }
             composable(
@@ -286,7 +270,6 @@ fun SynaNav(
                         friendId = friendId,
                         initialMessageId = initialMessageId,
                         onBack = { navController.popBackStack() },
-                        onTrack = { trackingFriendId -> openTrack(trackingFriendId) },
                         onOpenPeerDetails = { peer ->
                             navController.navigate("${Routes.PEER}/${peer.value}") {
                                 launchSingleTop = true

@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.network.NearbyPermissions
 import com.lgtm.syna.notify.MessageNotifier
+import com.lgtm.syna.radio.RadioState
 import com.lgtm.syna.ui.navigation.SynaNav
 import com.lgtm.syna.ui.screen.launch.LaunchScreen
 
@@ -37,6 +38,7 @@ fun SynaApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val container = remember { AppContainer(context.applicationContext) }
     val session by container.session.collectAsState(initial = AccountSession.Loading)
+    val radioState by container.radio.state.collectAsState()
     val notifier = remember { MessageNotifier(context.applicationContext) }
 
     // One short brand moment per cold start; tapping skips it.
@@ -44,6 +46,7 @@ fun SynaApp(
 
     // The radio needs Bluetooth (plus location) permissions, not just GPS.
     var permissionsGranted by remember { mutableStateOf(NearbyPermissions.missing(context).isEmpty()) }
+    var resumeTick by remember { mutableStateOf(0) }
     val requestPermissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
@@ -75,6 +78,7 @@ fun SynaApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionsGranted = NearbyPermissions.missing(context).isEmpty()
                 container.radio.refresh()
+                resumeTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -82,8 +86,13 @@ fun SynaApp(
     }
 
     // One connection, only while the account is unlocked and the radio can start.
-    LaunchedEffect(session, permissionsGranted) {
-        if (session is AccountSession.Unlocked && permissionsGranted) {
+    // A Bluetooth toggle changes radioState, so the network is restarted after
+    // the user turns Bluetooth back on.
+    LaunchedEffect(session, permissionsGranted, radioState, resumeTick) {
+        if (session is AccountSession.Unlocked &&
+            permissionsGranted &&
+            radioState is RadioState.Ready
+        ) {
             container.startConnection(
                 onNewMessage = { friendId, name, text, atMs ->
                     notifier.notify(friendId, name, text, atMs)

@@ -93,7 +93,6 @@ fun MockChatScreen(onBack: () -> Unit) {
         vm = vm,
         friendId = friend.friend.friendId,
         onBack = onBack,
-        onTrack = {},
         onOpenPeerDetails = { showPeerDetails = true },
     )
 

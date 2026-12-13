@@ -195,13 +195,37 @@ internal class ChatConnection(
                     continue
                 }
                 val result = network.send(peerId, chunk.toOutgoing())
-                delay(if (result is SendResult.Error) 2_000 else 80)
+                when {
+                    result is SendResult.Sent -> awaitChunkAck(friendId, chunk)
+                    result is SendResult.Error -> delay(2_000)
+                    else -> delay(1_000)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 delay(2_000)
             }
         }
+    }
+
+    /**
+     * The sender may only advance after this chunk is acknowledged. Sending the next
+     * chunk every 80 ms used to retransmit the same chunk several times while its ACK
+     * was still in flight, flooding the link and leaving the progress bar near zero.
+     */
+    private suspend fun awaitChunkAck(friendId: UUID, chunk: AttachmentChunk) {
+        val deadline = SystemClock.elapsedRealtime() + CHUNK_ACK_TIMEOUT_MS
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val stillPending = attachments.pendingAttachmentChunks(friendId).any {
+                it.attachmentId == chunk.attachmentId && it.index == chunk.index
+            }
+            if (!stillPending) return
+            delay(100)
+        }
+    }
+
+    private companion object {
+        const val CHUNK_ACK_TIMEOUT_MS = 5_000L
     }
 }
 

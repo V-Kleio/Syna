@@ -23,6 +23,7 @@ import com.lgtm.core.sensors.LocationSource
 import com.lgtm.core.sensors.RotationHeadingSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 object ModuleWiring {
@@ -54,15 +55,12 @@ object ModuleWiring {
         context: Context,
         onNewMessage: suspend (friendId: UUID, senderName: String, text: String, sentAtMs: Long) -> Unit = { _, _, _, _ -> },
     ) {
-        check(connection.tryLock()) { "A local chat connection is already active" }
-        try {
+        connection.withLock {
             val repositories = repositories(context)
             ChatConnection(
                 SynaNetworks.network(context), repositories.profile, repositories.contacts, repositories.chat,
                 repositories.chat, repositories.locations, repositories.localLocation, onNewMessage,
             ).run(networkSession(context))
-        } finally {
-            connection.unlock()
         }
     }
 

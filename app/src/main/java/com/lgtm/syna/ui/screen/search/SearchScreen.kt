@@ -216,16 +216,14 @@ fun SearchScreen(
                         )
                     }
                 }
-                Text(
-                    text = if (state.hasMore) {
-                        if (state.loadingMore) "Loading more results…" else "Scroll for more results"
-                    } else {
-                        "Local messages only · nothing is sent to search"
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                    style = CaptionStyle,
-                    color = SynaLost,
-                )
+                if (state.hasMore) {
+                    Text(
+                        text = if (state.loadingMore) "Loading more results…" else "Scroll for more results",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        style = CaptionStyle,
+                        color = SynaLost,
+                    )
+                }
             }
         }
     }
@@ -290,6 +288,8 @@ private fun SearchField(
                     text = "Search messages and contacts",
                     style = BodyStyle,
                     color = SynaTextLo.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             BasicTextField(
@@ -302,7 +302,7 @@ private fun SearchField(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             )
         }
-        if (total > 0) {
+        if (query.isNotEmpty() && total > 0) {
             Text(
                 text = "$current / $total",
                 style = MonoMetaStyle,
