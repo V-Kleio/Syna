@@ -39,6 +39,9 @@ interface SynaNetwork {
     /** Enables the temporary unknown-endpoint path while the pairing screen is open. */
     fun setPairingActive(enabled: Boolean)
 
+    /** Re-evaluates the trusted friend set after a contact pairing state changes. */
+    suspend fun refreshTrust() {}
+
     /** Sends a signed pairing request after the QR was scanned. */
     suspend fun requestPairing(to: PeerId, displayName: String): SendResult
 

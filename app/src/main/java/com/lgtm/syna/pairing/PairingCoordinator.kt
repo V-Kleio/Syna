@@ -147,6 +147,7 @@ class PairingCoordinator(
             request.displayName,
         )
         contacts.setPairingState(request.from, PairingState.MUTUAL)
+        network.refreshTrust()
         val contact = contacts.findByActivePeerId(request.from)
             ?: error("The paired contact was not stored")
         expiryJob?.cancel()
@@ -245,6 +246,7 @@ class PairingCoordinator(
 
             is PairingEvent.Accepted -> {
                 contacts.setPairingState(event.from, PairingState.MUTUAL)
+                network.refreshTrust()
                 val contact = contacts.findByActivePeerId(event.from)
                 pending = null
                 expiryJob?.cancel()
