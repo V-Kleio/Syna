@@ -3,7 +3,6 @@ package com.lgtm.syna.ui.screen.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lgtm.core.data.model.FriendContact
-import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.model.FriendLastLocation
 import com.lgtm.core.data.repository.ChatRepository
 import com.lgtm.core.data.repository.ContactRepository
@@ -16,7 +15,6 @@ import com.lgtm.core.network.api.SynaNetwork
 import com.lgtm.core.sensors.HeadingSource
 import com.lgtm.core.sensors.LocationSource
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +31,6 @@ class MapViewModel(
     contacts: ContactRepository,
     private val chat: ChatRepository,
     lastKnownLocations: LastKnownLocationRepository,
-    private val observeFinder: (UUID) -> Flow<FriendFinderState>,
 ) : ViewModel() {
     val peers: StateFlow<Map<PeerId, PeerState>> = network.peers
     val friends: StateFlow<List<FriendContact>> = contacts.observeContacts()
@@ -51,16 +48,13 @@ class MapViewModel(
         .map<GeoFix, GeoFix?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Finder data (saved fix, distance and screen-relative arrow) for one contact. */
-    fun finder(friendId: UUID): Flow<FriendFinderState> = observeFinder(friendId)
-
     private val _pingStatus = MutableStateFlow<String?>(null)
 
-    /** Transient confirmation line for the track-mode Ping action; null when idle. */
+    /** Transient confirmation line for the map Ping action; null when idle. */
     val pingStatus: StateFlow<String?> = _pingStatus.asStateFlow()
 
     /**
-     * Queues a real chat message to the tracked contact. It goes through the normal
+     * Queues a real chat message to the selected contact. It goes through the normal
      * persisted outbox, so the receiver sees it as a message and it survives a temporary
      * disconnect. "Queued" is used because the repository cannot promise delivery yet.
      */

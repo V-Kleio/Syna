@@ -308,8 +308,7 @@ private fun DrawScope.drawGlyph(kind: SynaGlyphKind, color: Color) {
         }
 
         SynaGlyphKind.ArrowBack -> {
-            g.line(4f, 12f, 20f, 12f)
-            g.poly(9f, 7.5f, 4f, 12f, 9f, 16.5f)
+            g.poly(14.5f, 5f, 7.5f, 12f, 14.5f, 19f)
         }
 
         SynaGlyphKind.MoreVert -> {

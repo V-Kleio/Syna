@@ -1,7 +1,6 @@
 package com.lgtm.syna.ui.screen.map
 
 import android.graphics.PointF
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,9 +94,6 @@ fun MapTab(
     onOpenPair: () -> Unit,
     radioState: RadioState,
     onRadioClick: () -> Unit,
-    trackRequest: UUID? = null,
-    onTrackRequestConsumed: () -> Unit = {},
-    resetToMapKey: Int = 0,
     visible: Boolean = true,
 ) {
     val vm: MapViewModel = viewModel {
@@ -108,7 +104,6 @@ fun MapTab(
             container.contacts,
             container.chat,
             container.locations,
-            observeFinder = container::observeFinder,
         )
     }
     val my by vm.myLocation.collectAsStateWithLifecycle()
@@ -120,7 +115,6 @@ fun MapTab(
     val online by rememberIsOnline()
     val haptics = Haptics.remember()
 
-    var trackedFriendId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedValue by rememberSaveable { mutableStateOf<String?>(null) }
     var emptyHintDismissed by rememberSaveable { mutableStateOf(false) }
     var showOfflineInfo by remember { mutableStateOf(false) }
@@ -137,49 +131,15 @@ fun MapTab(
         if (showOfflineInfo) dontShowOfflineTipAgain = false
     }
 
-    LaunchedEffect(trackRequest) {
-        if (trackRequest != null) {
-            trackedFriendId = trackRequest.toString()
-            onTrackRequestConsumed()
-        }
-    }
-
-    LaunchedEffect(resetToMapKey) {
-        if (resetToMapKey > 0) trackedFriendId = null
-    }
-
-    BackHandler(enabled = visible && trackedFriendId != null) {
-        trackedFriendId = null
-    }
-
-    val trackedId = trackedFriendId
-    if (trackedId != null) {
-        val friendId = remember(trackedId) { UUID.fromString(trackedId) }
-        val contact = friends.firstOrNull { it.friend.friendId.toString() == trackedId }
-        MapTrackMode(
-            friendId = friendId,
-            contact = contact,
-            peerState = peers[contact?.activePeerId] ?: PeerState.LOST,
-            finder = remember(trackedId) { vm.finder(friendId) },
-            pingStatus = pingStatus,
-            onPing = { vm.ping(friendId) },
-            onOpenChat = onOpenChat,
-            onExit = { trackedFriendId = null },
-        )
-        return
-    }
-
     val myFix = my
     val pins = friends.map { contact ->
         val fix = contact.fixIn(locations)
         val distance = if (myFix != null && fix != null) RadarMath.distanceMeters(myFix, fix) else null
-        val bearing = if (myFix != null && fix != null) RadarMath.bearingDeg(myFix, fix) else null
         MapPinData(
             contact = contact,
             state = peers[contact.activePeerId] ?: PeerState.LOST,
             fix = fix,
             distanceMeters = distance,
-            bearingDeg = bearing,
         )
     }
 
@@ -283,10 +243,10 @@ fun MapTab(
             selected?.let { pin ->
                 SelectedPeerDrawer(
                     pin = pin,
-                    onTrack = {
+                    pingStatus = pingStatus,
+                    onPing = {
                         haptics.confirm()
-                        selectedValue = pin.contact.activePeerId.value
-                        trackedFriendId = pin.contact.friend.friendId.toString()
+                        vm.ping(pin.contact.friend.friendId)
                     },
                     onChat = { onOpenChat(pin.contact.friend.friendId) },
                     modifier = Modifier
@@ -491,7 +451,6 @@ private data class MapPinData(
     val state: PeerState,
     val fix: GeoFix?,
     val distanceMeters: Double?,
-    val bearingDeg: Float?,
 )
 
 @Composable
@@ -580,7 +539,8 @@ private fun MapRecenter(onRecenter: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun SelectedPeerDrawer(
     pin: MapPinData,
-    onTrack: () -> Unit,
+    pingStatus: String?,
+    onPing: () -> Unit,
     onChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -616,25 +576,23 @@ private fun SelectedPeerDrawer(
             )
         }
 
-        if (pin.distanceMeters != null && pin.bearingDeg != null) {
-            Row(
+        if (pin.distanceMeters != null) {
+            DrawerStat(
+                label = "Distance",
+                value = Format.distance(pin.distanceMeters),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                DrawerStat(
-                    label = "Distance",
-                    value = Format.distance(pin.distanceMeters),
-                    modifier = Modifier.weight(1f),
-                )
-                DrawerStat(
-                    label = "Direction",
-                    value = RadarMath.cardinal(pin.bearingDeg),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            )
         } else {
             Text(
                 text = "Awaiting location fix",
+                style = SynaType.Caption,
+                color = SynaTextLo,
+            )
+        }
+
+        pingStatus?.let { status ->
+            Text(
+                text = status,
                 style = SynaType.Caption,
                 color = SynaTextLo,
             )
@@ -646,11 +604,11 @@ private fun SelectedPeerDrawer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DrawerAction(
-                label = "Track",
+                label = "Ping",
                 container = SynaGlowBright,
                 content = SynaOnBrightTeal,
                 weight = 1f,
-                onClick = onTrack,
+                onClick = onPing,
             )
             DrawerIconAction(
                 kind = SynaGlyphKind.Chat,

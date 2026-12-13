@@ -2,7 +2,6 @@ package com.lgtm.syna
 
 import android.content.Context
 import com.lgtm.core.data.ModuleWiring
-import com.lgtm.core.data.model.FriendFinderState
 import com.lgtm.core.data.repository.AccountSession
 import com.lgtm.core.data.repository.AttachmentRepository
 import com.lgtm.core.data.repository.ChatRepository
@@ -73,10 +72,6 @@ class AppContainer(context: Context) {
         radioReady = { radio.state.value is RadioState.Ready },
         log = { message -> android.util.Log.d("SynaPairing", message) },
     )
-
-    /** Distance and screen-relative direction to a contact, driven by the live finder. */
-    fun observeFinder(friendId: UUID): Flow<FriendFinderState> =
-        ModuleWiring.observeFinder(appContext, friendId)
 
     private val fusedLocation = FusedLocationSource(appContext)
     val location: LocationSource = SafeLocationSource(fusedLocation)
