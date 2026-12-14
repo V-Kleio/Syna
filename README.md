@@ -16,17 +16,6 @@ https://github.com/V-Kleio/Syna/releases/latest
 
 The release APK is a non-debuggable build. The debug state gallery and debug chat are not reachable in release builds.
 
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/chat.png" width="320" alt="Chat timeline with delivery state"><br><sub>Chat, replies and delivery state</sub></td>
-    <td align="center"><img src="docs/screenshots/profile.png" width="320" alt="Local profile and QR pairing entry"><br><sub>Local profile and QR pairing</sub></td>
-  </tr>
-</table>
-
-The screenshots use demo data. The profile ID is redacted.
-
 ## Features
 
 - **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name. An optional fingerprint prompt can unlock the screen on this device.
