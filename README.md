@@ -16,6 +16,12 @@ https://github.com/V-Kleio/Syna/releases/latest
 
 The release APK is a non-debuggable build. The debug state gallery and debug chat are not reachable in release builds.
 
+## Demo
+
+[Watch the Syna demo video on Google Drive](https://drive.google.com/file/d/1vMRy3ZoR0xbH-HJr58qjKaS1ZOnQiAUI/view?usp=sharing)
+
+The Google Drive file must be shared as `Anyone with the link`. GitHub renders it as a normal link, not an embedded player.
+
 ## Features
 
 - **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name. An optional fingerprint prompt can unlock the screen on this device.
