@@ -6,6 +6,27 @@ Syna is a local-first Android mesh messenger for people who are physically near 
 
 The project is an Android client built with Kotlin and Jetpack Compose. It is a student project, not a production messenger, so the limitations below are part of the design.
 
+## Download
+
+The latest installable APK is attached to the repository's GitHub Releases:
+
+```text
+https://github.com/V-Kleio/Syna/releases/latest
+```
+
+The release APK is a non-debuggable build. The debug state gallery and debug chat are not reachable in release builds.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/chat.png" width="320" alt="Chat timeline with delivery state"><br><sub>Chat, replies and delivery state</sub></td>
+    <td align="center"><img src="docs/screenshots/profile.png" width="320" alt="Local profile and QR pairing entry"><br><sub>Local profile and QR pairing</sub></td>
+  </tr>
+</table>
+
+The screenshots use demo data. The profile ID is redacted.
+
 ## Features
 
 - **Local identity.** Each install creates a P-256 identity key in the Android Keystore. The account is unlocked with a password, and the QR code carries the public key plus a display name. An optional fingerprint prompt can unlock the screen on this device.
@@ -73,11 +94,25 @@ Open the repository root in Android Studio and let it create `local.properties`.
 ./gradlew :app:assembleDebug
 ```
 
-The APK is written to:
+The debug APK is written to:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Release build:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+The release APK is written to:
+
+```text
+app/build/outputs/apk/release/app-release.apk
+```
+
+Release signing reads `SYNA_RELEASE_STORE_FILE`, `SYNA_RELEASE_STORE_PASSWORD`, `SYNA_RELEASE_KEY_ALIAS` and `SYNA_RELEASE_KEY_PASSWORD` from `local.properties`. The keystore and credentials are intentionally not committed. If those values are absent, the release build falls back to the debug signing key so it remains installable for local testing.
 
 Install it on a connected device or emulator:
 
@@ -173,7 +208,7 @@ Syna asks for permissions only when the related screen needs them.
 - **Fingerprint unlock is a screen gate.** It does not bind the identity key to biometric authentication; the password remains the fallback.
 - **Chat ordering uses local receipt time.** `created_at_ms` is the sort key and the visible time; the sender clock is retained only as metadata.
 - **More two-phone passes are still required.** QR pairing, delivery ticks, photo transfer, search and removal have been exercised on two phones. Re-pairing after removal, long Bluetooth-only transfers and longer sessions still need regression coverage.
-- **Release signing is not configured.** The repository builds debug APKs for development and review.
+- **Release signing uses a local keystore.** The keystore and credentials are not committed. The published APK is a non-debuggable release build; a clone without signing properties falls back to the debug key for local testing.
 
 ## Design notes
 
