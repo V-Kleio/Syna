@@ -18,9 +18,9 @@ The release APK is a non-debuggable build. The debug state gallery and debug cha
 
 ## Demo
 
-[Watch the Syna demo video on Google Drive](https://drive.google.com/file/d/1vMRy3ZoR0xbH-HJr58qjKaS1ZOnQiAUI/view?usp=sharing)
+https://github.com/user-attachments/assets/cf50f974-1a9c-4bfd-8524-1b389996c13c
 
-The Google Drive file must be shared as `Anyone with the link`. GitHub renders it as a normal link, not an embedded player.
+[Watch on YouTube](https://youtu.be/hVIFRG1l_JU)
 
 ## Features
 
