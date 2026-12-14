@@ -1,7 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val releaseStoreFile = localProperties.getProperty("SYNA_RELEASE_STORE_FILE")
+val releaseStorePassword = localProperties.getProperty("SYNA_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = localProperties.getProperty("SYNA_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = localProperties.getProperty("SYNA_RELEASE_KEY_PASSWORD")
 
 android {
     namespace = "com.lgtm.syna"
@@ -14,13 +24,29 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null && releaseStorePassword != null &&
+            releaseKeyAlias != null && releaseKeyPassword != null
+        ) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            isDebuggable = false
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
             optimization {
                 enable = false
             }
