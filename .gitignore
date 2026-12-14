@@ -17,3 +17,5 @@ local.properties
 
 context/promo/
 .idea/deviceManager.xml
+
+/context/
